@@ -110,6 +110,16 @@ def dizer_no_notebook(texto):
     assert conexao.getresponse().status == 200
 
 
+def conferir_travamentos():
+    """Os avisos de erro ficam escondidos no teste; por isso, lê o registro."""
+    registro = adb("logcat", "-d", "-b", "main,system,crash").decode(errors="replace")
+    for linha in registro.splitlines():
+        if "ANR in app.ultron" in linha or "Process: app.ultron" in linha:
+            print(registro[-6000:])
+            raise SystemExit(f"FALHOU: o aplicativo travou: {linha}")
+    print("ok: o aplicativo não travou nenhuma vez")
+
+
 def versao_instalada():
     pacote = adb("shell", "dumpsys package app.ultron").decode()
     return int(re.search(r"versionCode=(\d+)", pacote).group(1))
@@ -183,6 +193,7 @@ def main():
         time.sleep(1)
         foto("4-impostor")
         print("ok: bloqueia um notebook impostor")
+        conferir_travamentos()
     finally:
         impostor.terminate()
 

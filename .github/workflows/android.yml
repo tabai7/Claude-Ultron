@@ -43,7 +43,7 @@ jobs:
           (yes 2> /dev/null || true) | sdkmanager --install emulator platform-tools "$IMAGEM" > /dev/null
           echo no | avdmanager create avd -n teste -k "$IMAGEM" -d pixel_6
           df -h / | tail -1
-          nohup emulator -avd teste -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -partition-size 2048 > emulador.txt 2>&1 &
+          nohup emulator -avd teste -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -partition-size 2048 -cores 4 -memory 4096 > emulador.txt 2>&1 &
           EMULADOR=$!
           for vez in $(seq 90); do
             [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
@@ -52,7 +52,20 @@ jobs:
           done
           tail -20 emulador.txt
           [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
-          adb shell settings put global window_animation_scale 0
+          for escala in window_animation transition_animation animator_duration; do
+            adb shell settings put global "${escala}_scale" 0
+          done
+          # Uma tela menor e uma pausa: a máquina do teste não tem placa de vídeo, e o
+          # Android trava se for usado enquanto ainda termina de ligar.
+          adb shell wm size 720x1600
+          adb shell wm density 280
+          adb shell settings put global hide_error_dialogs 1
+          for vez in $(seq 12); do
+            carga=$(adb shell cat /proc/loadavg | cut -d. -f1)
+            [ "$carga" -lt 4 ] && break
+            sleep 10
+          done
+          adb shell cat /proc/loadavg
           adb install android/pronto/antigo.apk
       - name: Testar o aplicativo
         run: python android/testar.py
