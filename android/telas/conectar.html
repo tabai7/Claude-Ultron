@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conectar</title>
+  <link rel="stylesheet" href="estilo.css">
+  <link rel="stylesheet" href="conectar.css">
+  <script src="nucleo.js" defer></script>
+  <script src="conectar.js" defer></script>
+</head>
+<body data-estado="espera">
+  <main class="conectar">
+    <canvas id="nucleo" aria-hidden="true"></canvas>
+    <h1>Ultron</h1>
+    <p id="aviso" role="status">Abra o Ultron no notebook e use o mesmo Wi-Fi.</p>
+    <button id="procurar" class="principal">Procurar meu notebook</button>
+    <form id="manual">
+      <label for="endereco">Ou digite o endereço mostrado no notebook</label>
+      <div>
+        <input id="endereco" inputmode="decimal" placeholder="192.168.0.10" autocomplete="off">
+        <button>Conectar</button>
+      </div>
+    </form>
+    <button id="esquecer" hidden>Esquecer o notebook salvo</button>
+  </main>
+</body>
+</html>

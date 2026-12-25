@@ -1,0 +1,6 @@
+.conectar { height: 100%; padding: 1rem 1.4rem 1.6rem; gap: .9rem; overflow-y: auto; }
+.conectar canvas { flex: 1; min-height: 180px; }
+.conectar h1 { font-size: 2.2rem; font-weight: 600; text-align: center; line-height: 1; }
+.conectar p { text-align: center; color: var(--fraco); min-height: 3em; }
+.conectar label { color: var(--fraco); }
+#manual div { display: grid; grid-template-columns: 1fr auto; gap: .8rem; }

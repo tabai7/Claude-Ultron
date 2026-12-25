@@ -2,11 +2,14 @@
 
 import base64
 import contextlib
+import hashlib
 import http.client
 import io
 import json
 import os
+import socket
 import sqlite3
+import ssl
 import tempfile
 import threading
 import time
@@ -19,6 +22,7 @@ from urllib.parse import quote
 import arquivos
 import atalhos
 import banco
+import celular
 import comandos
 import conversa
 import copias
@@ -326,6 +330,46 @@ class TesteTela(unittest.TestCase):
     def test_sem_senha_definida_o_celular_nao_entra(self):
         self.assistente.senha_celular = ""
         self.assertEqual(self.chamar("/api/estado", chave="")[0], 401)
+
+    def test_conexao_do_celular_e_criptografada(self):
+        classe = type("Atendente", (tela.Atendente,), {"assistente": self.assistente})
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch("celular.ARQUIVO", Path(pasta, "celular.pem")),
+        ):
+            servidor = tela.ServidorCelular(("127.0.0.1", 0), classe)
+            codigo = celular.codigo()
+            celular.criptografia()  # abrir de novo não troca o certificado
+            self.assertEqual(celular.codigo(), codigo)
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        self.addCleanup(servidor.server_close)
+        self.addCleanup(servidor.shutdown)
+
+        contexto = ssl.create_default_context()
+        contexto.check_hostname = False
+        contexto.verify_mode = ssl.CERT_NONE
+        conexao = http.client.HTTPSConnection(
+            "127.0.0.1", servidor.server_port, timeout=5, context=contexto
+        )
+        # Uma conexão parada não pode travar as outras.
+        parada = socket.create_connection(("127.0.0.1", servidor.server_port))
+        senha = quote("senha-do-celular-é-boa")
+        conexao.request("GET", "/api/estado", headers={"X-Acesso": senha})
+        resumo = hashlib.sha256(conexao.sock.getpeercert(True)).hexdigest().upper()
+        self.assertEqual(resumo[:16], codigo.replace(" ", ""))
+        self.assertEqual(conexao.getresponse().status, 200)
+        conexao.close()
+        parada.close()
+
+    def test_celular_encontra_o_notebook(self):
+        servidor = celular.responder_buscas(0)
+        self.addCleanup(servidor.close)
+        porta = servidor.getsockname()[1]
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as busca:
+            busca.settimeout(2)
+            busca.sendto(b"outra coisa", ("127.0.0.1", porta))
+            busca.sendto(celular.PERGUNTA, ("127.0.0.1", porta))
+            self.assertEqual(busca.recv(64), celular.RESPOSTA)
 
     def test_so_entrega_os_arquivos_da_pagina(self):
         for pagina in tela.PAGINAS:

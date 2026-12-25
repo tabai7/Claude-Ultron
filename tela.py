@@ -8,7 +8,6 @@ import hmac
 import json
 import os
 import secrets
-import socket
 import subprocess
 import sys
 import threading
@@ -20,6 +19,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import banco
+import celular
 import comandos
 import conversa
 import copias
@@ -40,7 +40,6 @@ PAGINAS = {
     "/nucleo.js": ("nucleo.js", "text/javascript"),
     "/estilo.css": ("estilo.css", "text/css"),
     "/icone.svg": ("icone.svg", "image/svg+xml"),
-    "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
 }
 for fonte in ("chakra-500", "chakra-600", "saira-400", "saira-600"):
     PAGINAS[f"/fontes/{fonte}.woff2"] = (f"fontes/{fonte}.woff2", "font/woff2")
@@ -226,14 +225,24 @@ class Servidor(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
 
-def endereco_na_rede():
-    """Descobre o endereço do notebook no Wi-Fi. Nenhum dado é enviado."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as conexao:
-        try:
-            conexao.connect(("192.0.2.1", 9))
-            return conexao.getsockname()[0]
-        except OSError:
-            return None
+class ServidorCelular(Servidor):
+    """Igual ao servidor da janela, mas com criptografia."""
+
+    def __init__(self, *dados):
+        self.criptografia = celular.criptografia()
+        super().__init__(*dados)
+
+    def get_request(self):
+        conexao, origem = super().get_request()
+        # A troca de chaves fica para depois, para um aparelho lento não travar os
+        # outros.
+        segura = self.criptografia.wrap_socket(
+            conexao, server_side=True, do_handshake_on_connect=False
+        )
+        return segura, origem
+
+    def handle_error(self, *_):
+        """Ignora conexões que caem ou que não aceitam o certificado."""
 
 
 def abrir_janela(endereco):
@@ -244,6 +253,20 @@ def abrir_janela(endereco):
             subprocess.Popen([str(edge), f"--app={endereco}"])
             return
     webbrowser.open(endereco)
+
+
+def ligar_celular():
+    """Aceita o aplicativo do celular, no mesmo Wi-Fi."""
+    try:
+        servidor = ServidorCelular(("0.0.0.0", celular.PORTA), Atendente)
+        celular.responder_buscas()
+    except OSError as erro:
+        print(f"Não consegui ligar o acesso pelo celular: {erro}")
+        return
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    print("\nAcesso pelo aplicativo do celular LIGADO.")
+    print(f"  Endereço:            {celular.endereco_na_rede()}")
+    print(f"  Código de segurança: {celular.codigo()}\n")
 
 
 def main():
@@ -257,17 +280,15 @@ def main():
         print(aviso)
 
     Atendente.assistente = assistente
-    # 127.0.0.1 só aceita este computador; 0.0.0.0 aceita também o Wi-Fi.
-    origem = "0.0.0.0" if assistente.senha_celular else "127.0.0.1"
     try:
-        servidor = Servidor((origem, PORTA), Atendente)
+        # 127.0.0.1 só aceita este computador.
+        servidor = Servidor(("127.0.0.1", PORTA), Atendente)
     except OSError:
         sys.exit(f"Não consegui abrir. O {NOME} já está aberto em outra janela?")
 
     print(f"{NOME} online. Deixe esta janela aberta; feche-a para encerrar.")
     if assistente.senha_celular:
-        print("Acesso pelo celular LIGADO. Use só no Wi-Fi da sua casa.")
-        print(f"No celular, abra: http://{endereco_na_rede()}:{PORTA}")
+        ligar_celular()
     # A chave vai depois do "#", parte que o navegador não envia pela rede.
     abrir_janela(f"http://127.0.0.1:{PORTA}/#{assistente.chave_local}")
     servidor.serve_forever()

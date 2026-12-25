@@ -2,8 +2,9 @@
 
 const $ = (id) => document.getElementById(id);
 
-// Na janela do notebook, a chave chega depois do "#". Tiramos da barra de endereço.
-let acesso = location.hash.slice(1) || sessionStorage.getItem("acesso") || "";
+// A janela e o aplicativo entregam a chave ou a senha depois do "#", parte do
+// endereço que não é enviada pela rede. Depois de lida, ela é apagada dali.
+let acesso = decodeURIComponent(location.hash.slice(1)) || sessionStorage.getItem("acesso") || "";
 history.replaceState(null, "", location.pathname);
 
 let ocupado = false;
@@ -34,7 +35,9 @@ function mudarEstado() {
 
 function mostrarHora() {
   const agora = new Date();
-  $("hora").textContent = agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const hora = agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  if ($("hora").textContent === hora) return;
+  $("hora").textContent = hora;
   $("data").textContent = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
 }
 
@@ -199,7 +202,7 @@ async function enviar(texto) {
   } catch (erro) {
     espera.remove();
     const semRede = erro instanceof TypeError;
-    falar("aviso", semRede ? "Não consegui falar com o notebook. Ele está ligado e no mesmo Wi-Fi?" : erro.message);
+    falar("aviso", semRede ? "Não consegui falar com o notebook. Ele está ligado com o Ultron aberto e no mesmo Wi-Fi?" : erro.message);
   }
   clearInterval(relogio);
   ocupado = false;
@@ -235,6 +238,8 @@ $("entrada").onsubmit = async (evento) => {
   evento.preventDefault();
   acesso = $("senha").value;
   const entrou = await atualizar();
+  // No aplicativo, guarda a senha para não pedir de novo.
+  if (entrou) window.Aparelho?.guardarSenha(acesso);
   $("senha").value = "";
   $("erro-senha").textContent = entrou ? "" : "Não entrou. Confira a senha; após 5 erros, espere 1 minuto.";
 };
