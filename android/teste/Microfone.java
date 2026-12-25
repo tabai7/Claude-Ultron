@@ -6,6 +6,7 @@ import android.os.RemoteException;
 import android.provider.Settings;
 import android.speech.RecognitionService;
 import android.speech.SpeechRecognizer;
+import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,6 +18,7 @@ public class Microfone extends RecognitionService {
     @Override
     protected void onStartListening(Intent pedido, Callback ouvinte) {
         String frase = Settings.Global.getString(getContentResolver(), "frase_falsa");
+        Log.i("Microfone", "ouvindo: " + frase);
         try {
             ouvinte.readyForSpeech(new Bundle());
             if (frase == null || frase.equals(ultima)) {

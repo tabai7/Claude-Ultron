@@ -43,6 +43,20 @@ def elementos():
         return []
 
 
+def mostrar_voz():
+    """Mostra qual serviço de voz o Android usa e o que ele anotou sobre isso."""
+    for comando in (
+        "settings get secure voice_recognition_service",
+        "cmd package query-services --brief -a android.speech.RecognitionService",
+        "dumpsys package app.vozfalsa | grep -E 'RECORD_AUDIO|enabled='",
+        "dumpsys package app.ultron | grep RECORD_AUDIO",
+        "appops get app.vozfalsa RECORD_AUDIO",
+        "appops get app.ultron RECORD_AUDIO",
+        "logcat -d | grep -iE 'recogni|speech|Microfone' | tail -40",
+    ):
+        print(f"$ {comando}\n" + adb("shell", comando).decode(errors="replace")[:6000])
+
+
 def mostrar_registro():
     """Mostra o que o Android anotou sobre o aplicativo e a tela da frente."""
     registro = adb("logcat", "-d", "-b", "main,system,crash").decode(errors="replace")
@@ -70,6 +84,7 @@ def esperar(procurado, tipo="", segundos=40):
     janela = adb("shell", "dumpsys window | grep -E 'mCurrentFocus|mInputMethodWindow'")
     print(janela.decode())
     mostrar_registro()
+    mostrar_voz()
     raise SystemExit(1)
 
 
@@ -266,6 +281,7 @@ def main():
         esperar("Aplicativos, Google, Permissões")
         print("ok: explica quando o serviço de voz está sem o microfone")
         adb("shell", "pm grant app.vozfalsa android.permission.RECORD_AUDIO")
+        mostrar_voz()
         tocar(esperar("Falar", tipo="Button"))
         esperar("oi ultron")
         esperar("recusou a chave")  # É o que o Gemini responde à chave falsa.
