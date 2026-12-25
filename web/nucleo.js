@@ -9,7 +9,13 @@
 const nucleo = (() => {
   const tela = document.getElementById("nucleo");
   const palco = document.getElementById("palco");
-  const gl = tela.getContext("webgl", { antialias: true, alpha: false, powerPreference: "low-power" });
+  const gl = tela.getContext("webgl", { alpha: false, powerPreference: "low-power" });
+  // Sem placa de vídeo, o processador faz todo o desenho. Nesse caso, entra o modo
+  // leve: imagem menos nítida e menos quadros por segundo.
+  const placa = gl?.getExtension("WEBGL_debug_renderer_info");
+  const nomeDaPlaca = placa ? gl.getParameter(placa.UNMASKED_RENDERER_WEBGL) : "";
+  const rapido = !/swiftshader|basic render|llvmpipe|software/i.test(nomeDaPlaca);
+  const nitidezMaxima = rapido ? 1.5 : 0.8;
   const parado = matchMedia("(prefers-reduced-motion: reduce)");
   const VOLTA = Math.PI * 2;
 
@@ -235,7 +241,7 @@ const nucleo = (() => {
   // Acompanha o palco: quando a tela muda de arrumação, o holograma desliza até lá.
   let lugarAtual = null;
   function medir(passo) {
-    const nitidez = Math.min(devicePixelRatio || 1, 1.5);
+    const nitidez = Math.min(devicePixelRatio || 1, nitidezMaxima);
     const [largura, altura] = [Math.round(tela.clientWidth * nitidez), Math.round(tela.clientHeight * nitidez)];
     if (tela.width !== largura || tela.height !== altura) {
       tela.width = largura;
@@ -275,7 +281,8 @@ const nucleo = (() => {
 
   function quadro(instante) {
     let espera = alvo === ESTADOS.espera && instante - mudou > 2500 ? 50 : 30;
-    if (!document.hasFocus()) espera = 110;
+    if (!rapido) espera *= 2.5;
+    if (!document.hasFocus()) espera = Math.max(espera, 110);
     if (parado.matches) espera = 1000;
     // Só pede o próximo quadro quando precisa, para o processador poder descansar.
     setTimeout(() => requestAnimationFrame(quadro), espera - 8);

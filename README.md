@@ -1,6 +1,6 @@
 # Ultron
 
-Assistente pessoal em Python que roda no terminal e usa a Gemini API.
+Assistente pessoal em Python, para notebook e celular, que usa a Gemini API.
 
 O nome e a personalidade ficam em `personalidade.py`.
 
@@ -34,8 +34,9 @@ O `iniciar.bat` abre a **tela**, com conversa, lista de tarefas e os botões
 Para usar só o terminal, rode `iniciar.bat terminal` (ou `python terminal.py`) e
 digite `sair` para encerrar. No Linux ou macOS, a tela abre com `python tela.py`.
 
-A esfera no centro mostra o estado: azul em espera, dourada pensando e vermelha
-quando aguarda a sua autorização. Cada fatia do anel é uma tarefa pendente. Se o
+O holograma mostra o estado: âmbar em espera, azul enquanto pensa e vermelho quando
+aguarda a sua autorização, com a contagem em volta. Um fio liga cada tarefa a ele.
+Se o computador não tiver placa de vídeo, entra sozinho um modo mais leve. Se o
 aparelho tiver uma voz em português instalada, aparece o botão para ligar a voz.
 
 A tela mostra avisos do sistema com as tarefas atrasadas e de hoje, se você clicar
@@ -43,14 +44,28 @@ em "Ativar avisos". Ela precisa estar aberta para isso.
 
 ## No celular
 
+O Ultron tem um aplicativo Android próprio, para Android 8 ou mais novo. Ele mostra
+o que está no notebook, que precisa estar ligado, com o Ultron aberto e no mesmo
+Wi-Fi.
+
 1. No `.env` do notebook, crie uma senha em `CELULAR_SENHA` e abra o `iniciar.bat`.
 2. Se o Windows perguntar sobre o firewall, permita só **redes privadas**.
-3. Com o celular no mesmo Wi-Fi, abra o endereço que aparece na janela preta.
-4. No Chrome, use o menu e "Adicionar à tela inicial" para criar o ícone.
+3. No celular, abra o arquivo `ultron.apk`. O Android vai pedir para permitir a
+   instalação, porque o aplicativo não vem da Play Store.
+4. Abra o Ultron e toque em "Procurar meu notebook".
+5. Compare o código do celular com o da janela preta do notebook. Só continue se
+   forem iguais. Depois, digite a senha.
 
-O notebook precisa estar ligado. A senha e as mensagens passam pelo Wi-Fi sem
-criptografia: use só na rede da sua casa, nunca em Wi-Fi público. Para desligar o
-acesso, apague a senha do `.env`.
+A conexão é criptografada. O código é a identidade do notebook: se outro aparelho
+tentar se passar por ele, o aplicativo bloqueia e não envia nada. O arquivo
+`celular.pem` guarda essa identidade; não o envie a ninguém. Se ele for apagado,
+toque em "Esquecer o notebook salvo" e conecte de novo.
+
+Para desligar o acesso, apague a senha do `.env`.
+
+O código do aplicativo está na pasta `android`. O GitHub monta o `ultron.apk` a cada
+mudança: ele fica na aba "Actions", em "Aplicativo Android". Cada montagem tem uma
+assinatura nova; para atualizar, desinstale a versão anterior.
 
 ## Tarefas
 
@@ -156,3 +171,4 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 9. Tela no notebook e no celular
 - [x] 10. GitHub, somente para leitura
 - [x] 11. Interface holográfica
+- [x] 12. Aplicativo Android com conexão criptografada

@@ -31,6 +31,7 @@ function mudarEstado() {
   document.body.dataset.estado = estado;
   $("estado").textContent = NOMES_DOS_ESTADOS[estado];
   nucleo.mudar(estado);
+  desenharFios();
 }
 
 function mostrarHora() {
