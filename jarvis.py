@@ -13,6 +13,7 @@ from google.genai import errors, types
 
 import arquivos
 import atalhos
+import memorias
 import tarefas
 
 # Esconde o aviso técnico que a biblioteca mostra quando o Gemini usa uma ferramenta.
@@ -27,7 +28,10 @@ INSTRUCOES = (
     "Antes de concluir ou mudar uma tarefa, consulte a lista para achar o número. "
     "Você não consegue apagar tarefas: para isso, oriente a usar /apagar e o número. "
     "Você só abre sites e programas com a ferramenta abrir_atalho. "
-    "Para procurar arquivos, oriente a usar /procurar e parte do nome."
+    "Para procurar arquivos, oriente a usar /procurar e parte do nome. "
+    "Use guardar_memoria só quando o usuário pedir para lembrar um fato sobre "
+    "ele, e nunca para senhas. Coisas a fazer são tarefas, não memórias. "
+    "Para apagar uma memória, oriente a usar /memorias e /esquecer com o número."
 )
 
 DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
@@ -40,6 +44,9 @@ AJUDA = """/tarefa comprar pão    adiciona uma tarefa
 /abrir youtube         abre um site ou programa da lista
 /abrir                 mostra a lista do que pode ser aberto
 /procurar contrato     procura arquivos pelo nome
+/lembrar gosto de café guarda um fato sobre você
+/memorias              mostra os fatos guardados
+/esquecer 1            apaga o fato 1 de vez
 /ajuda                 mostra esta ajuda
 sair                   encerra o Jarvis"""
 
@@ -91,16 +98,40 @@ def criar_ferramentas(banco):
         """Abre um site ou programa da lista, somente quando o usuário pedir."""
         return avisar(atalhos.abrir(nome))
 
+    def guardar_memoria(fato: str) -> str:
+        """Guarda um fato sobre o usuário para as próximas conversas."""
+        numero = memorias.guardar(banco, fato)
+        return avisar(f"Memória {numero} guardada: {fato}")
+
     return [
         adicionar_tarefa,
         listar_tarefas,
         concluir_tarefa,
         definir_prazo,
         abrir_atalho,
+        guardar_memoria,
     ]
 
 
-def criar_chat(banco):
+def criar_configuracao(banco):
+    """Monta as instruções com a data, os atalhos e as memórias de agora."""
+    hoje = date.today()
+    # O Gemini não sabe que dia é hoje, então o programa informa.
+    partes = [
+        INSTRUCOES,
+        f"Hoje é {DIAS[hoje.weekday()]}, {hoje:%d/%m/%Y}.",
+        f"Atalhos que você pode abrir: {', '.join(atalhos.nomes())}.",
+    ]
+    fatos = [texto for _, texto in memorias.listar(banco)]
+    if fatos:
+        partes.append("Fatos que o usuário pediu para lembrar: " + "; ".join(fatos))
+    return types.GenerateContentConfig(
+        system_instruction=" ".join(partes),
+        tools=criar_ferramentas(banco),
+    )
+
+
+def criar_chat():
     """Lê o arquivo .env e abre uma conversa com o Gemini."""
     load_dotenv()
     chave = os.getenv("GEMINI_API_KEY")
@@ -110,23 +141,15 @@ def criar_chat(banco):
         sys.exit("Chave não encontrada. Coloque a GEMINI_API_KEY no arquivo .env.")
 
     cliente = genai.Client(api_key=chave)
-    hoje = date.today()
-    # O Gemini não sabe que dia é hoje, então o programa informa.
-    data = f" Hoje é {DIAS[hoje.weekday()]}, {hoje:%d/%m/%Y}."
-    lista = f" Atalhos que você pode abrir: {', '.join(atalhos.nomes())}."
-    configuracao = types.GenerateContentConfig(
-        system_instruction=INSTRUCOES + data + lista,
-        tools=criar_ferramentas(banco),
-    )
     # O chat guarda o histórico na memória enquanto o programa está aberto.
-    return cliente, cliente.chats.create(model=modelo, config=configuracao)
+    return cliente, cliente.chats.create(model=modelo)
 
 
-def responder(chat, mensagem):
+def responder(chat, mensagem, configuracao):
     """Envia a mensagem e mostra a resposta conforme ela vai chegando."""
     print("Jarvis: ", end="", flush=True)
     try:
-        for pedaco in chat.send_message_stream(mensagem):
+        for pedaco in chat.send_message_stream(mensagem, configuracao):
             print(pedaco.text or "", end="", flush=True)
         print("\n")
     except errors.APIError as erro:
@@ -182,6 +205,25 @@ def executar_comando(banco, mensagem):
             print(atalhos.abrir(texto))
         else:
             print("Posso abrir:", ", ".join(atalhos.nomes()))
+    elif comando == "/lembrar":
+        if texto:
+            print(f"Memória {memorias.guardar(banco, texto)} guardada: {texto}")
+        else:
+            print("Escreva o fato. Exemplo: /lembrar gosto de café")
+    elif comando == "/memorias":
+        fatos = memorias.listar(banco)
+        for numero, fato in fatos:
+            print(f"{numero}. {fato}")
+        if not fatos:
+            print("Nenhuma memória ainda.")
+    elif comando == "/esquecer":
+        numero = ler_numero(texto)
+        if numero is None:
+            print("Informe o número da memória. Exemplo: /esquecer 1")
+        elif memorias.esquecer(banco, numero):
+            print(f"Memória {numero} apagada.")
+        else:
+            print(f"Não encontrei a memória {numero}.")
     elif comando == "/procurar":
         procurar_arquivos(texto)
     elif comando == "/tarefa":
@@ -230,7 +272,8 @@ def executar_comando(banco, mensagem):
 def main():
     # "cliente" precisa continuar existindo enquanto o chat estiver em uso.
     banco = tarefas.abrir_banco()
-    cliente, chat = criar_chat(banco)
+    memorias.criar_tabela(banco)
+    cliente, chat = criar_chat()
     print("Jarvis pronto! Digite 'sair' para encerrar.")
     print("Digite /ajuda para ver os comandos.\n")
 
@@ -250,7 +293,7 @@ def main():
         if mensagem.startswith("/"):
             executar_comando(banco, mensagem)
         else:
-            responder(chat, mensagem)
+            responder(chat, mensagem, criar_configuracao(banco))
 
     banco.close()
     print("Até logo!")

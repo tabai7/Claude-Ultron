@@ -47,6 +47,12 @@ As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto, e não vão para o
 GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
 das tarefas é enviado ao Gemini.
 
+## Memória
+
+Peça "lembre que eu sou vegetariano" ou use `/lembrar`. Veja a lista com
+`/memorias` e apague com `/esquecer 1`. Os fatos ficam no `jarvis.db` e são
+enviados ao Gemini em cada conversa, então não guarde senhas nem dados sensíveis.
+
 ## Abrir sites e programas
 
 Use `/abrir youtube` ou peça na conversa: "abre a calculadora". O Jarvis só abre
@@ -69,3 +75,4 @@ e não envia nada ao Gemini.
 - [x] 3. Tarefas pela conversa, prazos e apagar
 - [x] 4. Aviso de tarefas atrasadas e de hoje ao abrir
 - [x] 5. Abrir atalhos e procurar arquivos
+- [x] 6. Memória e testes automáticos no Windows

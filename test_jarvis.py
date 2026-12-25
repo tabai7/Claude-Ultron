@@ -12,6 +12,7 @@ from unittest import mock
 import arquivos
 import atalhos
 import jarvis
+import memorias
 import tarefas
 
 
@@ -19,6 +20,7 @@ class TesteJarvis(unittest.TestCase):
     def setUp(self):
         # ":memory:" cria um banco temporário, sem tocar nas tarefas reais.
         self.banco = tarefas.abrir_banco(":memory:")
+        memorias.criar_tabela(self.banco)
         self.addCleanup(self.banco.close)
 
     def comando(self, texto):
@@ -40,6 +42,14 @@ class TesteJarvis(unittest.TestCase):
         for texto in ("/concluir abc", "/apagar", "/prazo 1 31/02/2026"):
             self.assertIn("Exemplo", self.comando(texto))
         self.assertIn("Não encontrei", self.comando("/apagar 9"))
+
+    def test_memorias_entram_e_saem_das_instrucoes(self):
+        self.comando("/lembrar gosto de café")
+        instrucoes = jarvis.criar_configuracao(self.banco).system_instruction
+        self.assertIn("gosto de café", instrucoes)
+        self.comando("/esquecer 1")
+        instrucoes = jarvis.criar_configuracao(self.banco).system_instruction
+        self.assertNotIn("gosto de café", instrucoes)
 
     def test_urgentes_so_inclui_pendentes_ate_hoje(self):
         hoje = date.today()
