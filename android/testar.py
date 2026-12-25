@@ -130,8 +130,20 @@ def marcados():
 
 def aviso_na_tela(texto):
     avisos = adb("shell", "dumpsys notification --noredact").decode(errors="replace")
-    ativos = avisos.split("Notification List:")[-1].split("mArchive")[0]
+    ativos = avisos.split("Notification List:", 1)[-1].split("mArchive")[0]
     return "pkg=app.ultron" in ativos and texto in ativos
+
+
+def app_fechado():
+    """Encerra o aplicativo como o Android faz quando precisa de memória.
+
+    Não usa "force-stop", que também apagaria os lembretes marcados.
+    """
+    processo = adb("shell", "pidof", "app.ultron").decode().strip()
+    if processo:
+        adb("shell", "am", "kill", "app.ultron")
+        adb("shell", "su", "0", "kill", "-9", processo)
+    return not processo
 
 
 def esperar_que(condicao, falha, segundos=20):
@@ -220,7 +232,7 @@ def main():
         assert not [n for n in elementos() if n.get("text") == "Atualizar aplicativo"]
         print("ok: depois de atualizar, entra direto e continua conectado")
 
-        horario = datetime.now() + timedelta(minutes=2)
+        horario = datetime.now() + timedelta(minutes=3)
         relogio = adb("shell", "date '+%d %H:%M'").decode().strip()
         assert abs(ler(relogio) - ler(f"{datetime.now():%d %H:%M}")) <= timedelta(
             minutes=1
@@ -235,11 +247,10 @@ def main():
     # O lembrete precisa tocar sozinho: aplicativo fechado e notebook desligado.
     adb("shell", "input", "keyevent", "HOME")
     time.sleep(2)
-    adb("shell", "am", "kill", "app.ultron")
-    esperar_que(lambda: not adb("shell", "pidof", "app.ultron").strip(), "não fechou")
+    esperar_que(app_fechado, "o aplicativo não fechou")
     assert not aviso_na_tela("pedida no notebook")
     esperar_que(
-        lambda: aviso_na_tela("pedida no notebook"), "o lembrete não tocou", 150
+        lambda: aviso_na_tela("pedida no notebook"), "o lembrete não tocou", 220
     )
     atraso = (datetime.now() - horario.replace(second=0)).total_seconds()
     assert atraso >= 0, atraso
