@@ -43,6 +43,14 @@ def elementos():
         return []
 
 
+def mostrar_registro():
+    """Mostra o que o Android anotou sobre o aplicativo e a tela da frente."""
+    registro = adb("logcat", "-d", "-b", "main,system,crash").decode(errors="replace")
+    assuntos = ("app.ultron", "AndroidRuntime", "topResumedActivity", "Process: ")
+    linhas = [n for n in registro.splitlines() if any(a in n for a in assuntos)]
+    print("REGISTRO:", *(linha[:230] for linha in linhas[-70:]), sep="\n  ")
+
+
 def esperar(procurado, tipo="", segundos=40):
     """Espera um texto (ou tipo) aparecer e devolve o elemento."""
     limite = time.time() + segundos
@@ -61,7 +69,7 @@ def esperar(procurado, tipo="", segundos=40):
         print("  ", *dados, no.get("content-desc"))
     janela = adb("shell", "dumpsys window | grep -E 'mCurrentFocus|mInputMethodWindow'")
     print(janela.decode())
-    print(adb("logcat", "-d", "-t", "25", "*:E").decode(errors="replace"))
+    mostrar_registro()
     raise SystemExit(1)
 
 
@@ -152,6 +160,7 @@ def esperar_que(condicao, falha, segundos=20):
         if time.time() > limite:
             foto("falha")
             print(adb("shell", "dumpsys alarm | grep -A8 app.ultron").decode()[-4000:])
+            mostrar_registro()
             raise SystemExit(f"FALHOU: {falha}")
         time.sleep(1)
 
