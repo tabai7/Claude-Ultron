@@ -28,6 +28,7 @@ def adb(*comando):
 
 def elementos():
     """Lê o que está na tela: texto, tipo e posição de cada elemento."""
+    adb("shell", "rm", "-f", "/sdcard/tela.xml")
     adb("shell", "uiautomator", "dump", "/sdcard/tela.xml")
     conteudo = adb("exec-out", "cat", "/sdcard/tela.xml")
     try:
@@ -39,17 +40,23 @@ def elementos():
 def esperar(procurado, tipo="", segundos=40):
     """Espera um texto (ou tipo) aparecer e devolve o elemento."""
     limite = time.time() + segundos
-    vistos = []
+    nos = []
     while time.time() < limite:
         nos = elementos()
-        vistos = [no.get("text") or no.get("content-desc") for no in nos]
         for no in nos:
             texto = no.get("text") or no.get("content-desc") or ""
             if procurado in texto and no.get("class", "").endswith(tipo):
                 return no
         time.sleep(1)
     foto("falha")
-    raise SystemExit(f"FALHOU: não apareceu {procurado!r}. Na tela: {vistos}")
+    print(f"FALHOU: não apareceu {procurado!r} {tipo}. Na tela:")
+    for no in nos[:60]:
+        dados = [no.get(campo) for campo in ("package", "class", "text", "bounds")]
+        print("  ", *dados, no.get("content-desc"))
+    janela = adb("shell", "dumpsys window | grep -E 'mCurrentFocus|mInputMethodWindow'")
+    print(janela.decode())
+    print(adb("logcat", "-d", "-t", "25", "*:E").decode(errors="replace"))
+    raise SystemExit(1)
 
 
 def tocar(no):
