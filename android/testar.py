@@ -16,11 +16,13 @@ FOTOS = RAIZ / "android" / "pronto" / "fotos"
 SENHA = "senha-de-teste-123"
 sys.path.insert(0, str(RAIZ))
 
-import celular  # noqa: E402  (precisa da linha acima)
+import celular  # depois da linha acima, que mostra onde ele está
 
 
 def adb(*comando):
-    resposta = subprocess.run(["adb", *comando], capture_output=True, timeout=60)
+    resposta = subprocess.run(
+        ["adb", *comando], capture_output=True, check=False, timeout=60
+    )
     return resposta.stdout
 
 

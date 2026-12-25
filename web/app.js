@@ -17,7 +17,7 @@ const NOMES_DOS_ESTADOS = {
   pensando: "Processando",
   falando: "Falando",
   permissao: "Aguardando sua autorização",
-  desligado: "Sem conexão",
+  desligado: "Sem conexão com o notebook",
 };
 
 // Escolhe o estado atual e muda a cor da tela e o movimento do núcleo.
@@ -72,14 +72,15 @@ function falar(tipo, texto) {
 
 function mostrarTarefas(tarefas) {
   const pendentes = tarefas.filter((tarefa) => !tarefa.concluida);
-  const contar = (situacao) => pendentes.filter((tarefa) => tarefa.situacao === situacao).length;
   $("total").textContent = pendentes.length || "";
   $("vazio").hidden = pendentes.length > 0;
-  $("n-hoje").textContent = contar("HOJE");
-  $("n-atrasadas").textContent = contar("ATRASADA");
-  nucleo.mostrarTarefas(pendentes.map((tarefa) => tarefa.situacao));
+  // Sem novidades, não mexe na lista: assim ela não perde a rolagem nem o foco.
+  const retrato = JSON.stringify(pendentes);
+  if ($("tarefas").dataset.retrato === retrato) return;
+  $("tarefas").dataset.retrato = retrato;
   $("tarefas").replaceChildren(...pendentes.map((tarefa) => {
     const item = document.createElement("li");
+    item.dataset.situacao = tarefa.situacao || "";
     const botao = document.createElement("button");
     botao.className = "marcar";
     botao.setAttribute("aria-label", `Concluir: ${tarefa.descricao}`);
@@ -93,6 +94,40 @@ function mostrarTarefas(tarefas) {
     texto.append(nota);
     item.append(botao, texto);
     return item;
+  }));
+  desenharFios();
+}
+
+// Liga cada tarefa à borda do holograma, como as anotações de um projeto.
+function desenharFios() {
+  const criar = (nome, dados) => {
+    const forma = document.createElementNS("http://www.w3.org/2000/svg", nome);
+    Object.entries(dados).forEach(([campo, valor]) => forma.setAttribute(campo, valor));
+    return forma;
+  };
+  const lista = $("tarefas").getBoundingClientRect();
+  const palco = $("palco").getBoundingClientRect();
+  // 0.48 é a borda da casca interna do holograma, desenhada em nucleo.js.
+  const [x, y, raio] = [palco.left + palco.width / 2, palco.top + palco.height / 2, palco.width * 0.24];
+  const itens = [...$("tarefas").children].filter((item) => {
+    const base = item.getBoundingClientRect().bottom;
+    return base > lista.top + 10 && base < lista.bottom + 14;
+  });
+  $("fios").replaceChildren(...itens.map((item) => {
+    const area = item.getBoundingClientRect();
+    const base = Math.round(area.bottom) - 0.5;
+    // Cada fio toca a esfera perto da própria altura e chega a ela em 45 graus.
+    const altura = 0.93 * Math.tanh((base - y) / (raio * 1.5));
+    const fim = [x - Math.sqrt(1 - altura ** 2) * raio, y + altura * raio];
+    const dobra = Math.max(area.right, fim[0] - Math.abs(fim[1] - base));
+    const fio = criar("g", { class: item.dataset.situacao });
+    fio.append(
+      criar("path", { d: `M${area.left} ${base}H${dobra}L${fim[0]} ${fim[1]}` }),
+      criar("circle", { cx: fim[0], cy: fim[1], r: 2.5 }),
+    );
+    item.onpointerenter = () => fio.classList.add("aceso");
+    item.onpointerleave = () => fio.classList.remove("aceso");
+    return fio;
   }));
 }
 
@@ -168,9 +203,8 @@ async function atualizar() {
     document.querySelectorAll("[data-nome]").forEach((e) => { e.textContent = estado.nome; });
     $("entrada").hidden = true;
     $("app").hidden = false;
-    $("conexao").textContent = "";
-    $("n-memorias").textContent = estado.memorias;
-    $("copia").textContent = estado.copia || "nenhuma";
+    const memorias = estado.memorias === 1 ? "1 memória" : `${estado.memorias} memórias`;
+    $("guardado").textContent = `${memorias}. ${estado.copia ? `Última cópia: ${estado.copia}` : "Nenhuma cópia ainda"}.`;
     conectado = true;
     mostrarTarefas(estado.tarefas);
     mostrarPedido(estado.pedido);
@@ -178,7 +212,6 @@ async function atualizar() {
     avisarUrgentes(estado.tarefas);
     return true;
   } catch {
-    $("conexao").textContent = "Sem conexão com o notebook";
     conectado = false;
     mudarEstado();
     return false;
@@ -257,6 +290,10 @@ $("ver-tarefas").onclick = () => {
   const aberto = document.body.classList.toggle("com-tarefas");
   $("ver-tarefas").setAttribute("aria-expanded", aberto);
 };
+
+$("tarefas").onscroll = desenharFios;
+addEventListener("resize", desenharFios);
+document.fonts.ready.then(desenharFios);
 
 prepararVoz();
 if (sintese) sintese.onvoiceschanged = prepararVoz;

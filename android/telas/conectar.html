@@ -10,17 +10,16 @@
   <script src="conectar.js" defer></script>
 </head>
 <body data-estado="espera">
+  <canvas id="nucleo" aria-hidden="true"></canvas>
+  <div id="palco" aria-hidden="true"></div>
   <main class="conectar">
-    <canvas id="nucleo" aria-hidden="true"></canvas>
     <h1>Ultron</h1>
     <p id="aviso" role="status">Abra o Ultron no notebook e use o mesmo Wi-Fi.</p>
-    <button id="procurar" class="principal">Procurar meu notebook</button>
+    <button id="procurar">Procurar meu notebook</button>
     <form id="manual">
       <label for="endereco">Ou digite o endereço mostrado no notebook</label>
-      <div>
-        <input id="endereco" inputmode="decimal" placeholder="192.168.0.10" autocomplete="off">
-        <button>Conectar</button>
-      </div>
+      <input id="endereco" inputmode="decimal" placeholder="192.168.0.10" autocomplete="off">
+      <button class="principal">Conectar</button>
     </form>
     <button id="esquecer" hidden>Esquecer o notebook salvo</button>
   </main>

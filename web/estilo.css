@@ -1,139 +1,153 @@
-@font-face { font-family: Chakra; font-weight: 500; src: url(fontes/chakra-500.woff2) format("woff2"); }
-@font-face { font-family: Chakra; font-weight: 600; src: url(fontes/chakra-600.woff2) format("woff2"); }
-@font-face { font-family: Saira; font-weight: 400; src: url(fontes/saira-400.woff2) format("woff2"); }
-@font-face { font-family: Saira; font-weight: 600; src: url(fontes/saira-600.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 300; src: url(fontes/barlow-300.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 400; src: url(fontes/barlow-400.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; src: url(fontes/barlow-600.woff2) format("woff2"); }
 
-/* A cor --tom acompanha o estado do núcleo e tinge toda a tela. */
-@property --tom { syntax: "<color>"; inherits: true; initial-value: #76cdff; }
+/* A cor --tom acompanha o holograma: âmbar, azul, vermelho ou cinza. */
+@property --tom { syntax: "<color>"; inherits: true; initial-value: #ffa24a; }
 :root {
   color-scheme: dark;
-  --fundo: #05090f;
-  --texto: #dcebf5;
-  --fraco: #8ba1b3;
-  --linha: rgb(140 190 220 / .18);
-  --alerta: #ff6a62;
-  --canto: 12px;
+  --fundo: #060608;
+  --texto: #f3eee8;
+  --fraco: #a39c94;
+  --linha: rgb(243 238 232 / .2);
+  --alerta: #ff6d57;
+  --margem: clamp(1.1rem, 2.4vw, 2.4rem);
 }
-body { --tom: #76cdff; transition: --tom .6s; }
-body[data-estado=pensando] { --tom: #ffba5c; }
-body[data-estado=permissao] { --tom: #ff544c; }
-body[data-estado=desligado] { --tom: #687688; }
+body { --tom: #ffa24a; transition: --tom .7s; }
+body[data-estado=pensando] { --tom: #7dbbff; }
+body[data-estado=permissao] { --tom: #ff6d57; }
+body[data-estado=desligado] { --tom: #9a9a9e; }
 
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
-body {
-  margin: 0; color: var(--texto); font: 400 17px/1.5 Saira, "Segoe UI", Roboto, sans-serif;
-  background: radial-gradient(60rem 42rem at 47% 42%, color-mix(in srgb, var(--tom) 13%, transparent), transparent 70%) var(--fundo);
-}
-h1, h2, time, dd, button, #estado { font-family: Chakra, Bahnschrift, "Segoe UI", sans-serif; }
-h1, h2, p, dl, dd { margin: 0; font-weight: 500; }
-p { font-weight: 400; }
-button, input, textarea { font-size: 1rem; color: inherit; border-radius: 0; }
-input, textarea { font-family: inherit; }
+html, body { height: 100%; overflow: hidden; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 400 17px/1.45 Barlow, "Segoe UI", Roboto, sans-serif; }
+h1, h2, p, ul { margin: 0; padding: 0; font-weight: 400; }
+button, input, textarea { font: inherit; color: inherit; border-radius: 0; }
 
-/* Botões e campos com um canto cortado, como painéis de uma armadura. */
-button, .minha, .moldura { clip-path: polygon(0 0, calc(100% - var(--canto)) 0, 100% var(--canto), 100% 100%, var(--canto) 100%, 0 calc(100% - var(--canto))); }
-button { --canto: 9px; cursor: pointer; min-height: 44px; padding: .4rem 1.1rem; border: 0; font-weight: 500; background: color-mix(in srgb, var(--tom) 15%, transparent); transition: background .2s; }
-button:hover { background: color-mix(in srgb, var(--tom) 32%, transparent); }
-.principal { background: var(--tom); color: #05090f; font-weight: 600; }
-.principal:hover { background: color-mix(in srgb, var(--tom) 75%, #fff); }
-input, textarea { width: 100%; min-height: 44px; padding: .55rem .2rem; background: transparent; border: 0; border-bottom: 1px solid var(--linha); transition: border-color .2s; }
+/* Camadas: holograma no fundo, fios no meio e textos na frente. */
+#nucleo, #fios { position: fixed; inset: 0; width: 100%; height: 100%; }
+/* O holograma some aos poucos atrás dos textos, para nunca disputar com a leitura. */
+#nucleo { mask-image: linear-gradient(90deg, #000 56%, rgb(0 0 0 / .12) 72%); }
+#fios { pointer-events: none; }
+#palco { position: fixed; visibility: hidden; left: 46%; top: 50%; width: min(52vw, 94vh); aspect-ratio: 1; translate: -50% -50%; }
+.app, .entrada { position: relative; }
+
+button { cursor: pointer; min-height: 44px; padding: 0 .2rem; background: none; border: 0; color: var(--fraco); transition: color .15s; }
+button:hover, button:focus-visible { color: var(--texto); }
+button:focus-visible { outline: 1px solid var(--tom); outline-offset: 3px; }
+.principal { color: var(--tom); font-weight: 600; }
+input, textarea { display: block; width: 100%; min-height: 44px; padding: .6rem 0; background: none; border: 0; border-bottom: 1px solid var(--linha); outline: 0; transition: border-color .2s; }
+input:focus, textarea:focus { border-color: var(--tom); }
 ::placeholder { color: var(--fraco); opacity: 1; }
-input:focus, textarea:focus { outline: 0; border-bottom: 2px solid var(--tom); }
-button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 textarea { resize: none; field-sizing: content; max-height: 8.5rem; }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.falas, #tarefas, pre { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--tom) 40%, transparent) transparent; }
+.falas, #tarefas, pre { scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
 
-.app { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / 270px minmax(0, 1fr) minmax(0, 1.05fr); max-width: 1700px; margin: 0 auto; }
-header { grid-column: 1 / -1; display: flex; align-items: center; gap: .6rem; padding: .8rem 1.4rem; }
-header h1 { font-size: 1.5rem; font-weight: 600; line-height: 1; }
-#conexao { margin-right: auto; padding-left: .6rem; color: var(--alerta); }
+.app { height: 100%; padding: var(--margem); display: grid; grid-template: auto minmax(0, 1fr) / 16.5rem minmax(0, 1fr) minmax(19rem, 27%); }
+header { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 1.6rem; }
+header > div:first-child { margin-right: auto; }
+h1 { font-size: 2.6rem; font-weight: 300; line-height: .9; margin-left: -.04em; }
+#estado { color: var(--tom); margin-top: .5rem; }
+.relogio { text-align: right; }
+time { display: block; font-size: 2.6rem; font-weight: 300; line-height: .9; font-variant-numeric: tabular-nums; }
+#data { color: var(--fraco); margin-top: .5rem; }
 #ver-tarefas { display: none; }
-#total { color: var(--tom); }
+#total { color: var(--tom); font-weight: 600; }
 
-aside { display: flex; flex-direction: column; min-height: 0; padding: .6rem 0 1.2rem 1.4rem; animation: surgir .7s .25s both; }
-aside h2 { font-size: 1.15rem; padding-bottom: .5rem; }
-aside ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
-aside li { display: grid; grid-template-columns: 44px 1fr; align-items: start; overflow-wrap: anywhere; padding-bottom: .35rem; }
-aside li div { padding-top: .55rem; line-height: 1.3; }
-aside small { display: block; font-size: .85rem; color: var(--fraco); }
-aside small.HOJE { color: #ffba5c; }
-aside small.ATRASADA { color: var(--alerta); }
-#vazio, .nota { color: var(--fraco); }
-#nova { margin-top: auto; padding-top: .8rem; display: grid; gap: .6rem; }
+aside { grid-column: 1; display: flex; flex-direction: column; min-height: 0; padding-top: 2.6rem; }
+#tarefas { list-style: none; overflow-y: auto; scrollbar-width: none; }
+#tarefas li { display: grid; grid-template-columns: 2.1rem 1fr; padding-bottom: .55rem; margin-bottom: .75rem; overflow-wrap: anywhere; line-height: 1.25; }
+#tarefas small { display: block; font-size: .88rem; color: var(--fraco); margin-top: .15rem; }
+#tarefas .HOJE { color: #ffc27a; }
+#tarefas .ATRASADA { color: var(--alerta); }
+.marcar { min-height: 0; align-self: stretch; padding: .22rem 0 0; display: grid; place-items: start; }
+.marcar::before { content: ""; width: 13px; height: 13px; border: 1px solid var(--tom); border-radius: 50%; transition: box-shadow .15s; }
+.marcar:hover::before, .marcar:focus-visible::before { box-shadow: inset 0 0 0 7px var(--tom); }
+#vazio, #guardado, .nota, .entrada label { color: var(--fraco); }
+#nova { margin-top: auto; padding-top: 1rem; display: grid; grid-template-columns: 1fr auto; gap: .9rem; }
+#nova button { opacity: 0; transition: opacity .2s; }
+#nova:focus-within button { opacity: 1; }
+#guardado { font-size: .88rem; padding-top: .7rem; }
 
-/* O losango vazio marca a tarefa; ao passar o dedo ou o mouse, ele acende. */
-.marcar { clip-path: none; background: none; padding: 0; width: 44px; display: grid; place-items: center start; padding-left: 5px; }
-.marcar:hover { background: none; }
-.marcar::before { content: ""; width: 14px; height: 14px; rotate: 45deg; border: 1.5px solid var(--tom); transition: background .15s, box-shadow .15s; }
-.marcar:hover::before, .marcar:focus-visible::before { background: var(--tom); box-shadow: 0 0 14px var(--tom); }
+/* Cada tarefa é sublinhada por um fio que segue até o holograma. */
+#fios path { fill: none; stroke: var(--linha); transition: stroke .2s; }
+#fios circle { fill: var(--tom); }
+#fios .ATRASADA path { stroke: var(--alerta); stroke-opacity: .7; }
+#fios .ATRASADA circle { fill: var(--alerta); }
+#fios .HOJE path { stroke: #ffc27a; stroke-opacity: .55; }
+#fios .aceso path { stroke: var(--texto); stroke-opacity: 1; }
+[data-estado=permissao] #fios { opacity: .25; }
 
-.centro { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; gap: .7rem; padding: 0 1rem 1.2rem; min-height: 0; }
-canvas { width: 100%; height: 100%; min-height: 0; }
-.leitura { text-align: center; animation: surgir .7s .1s both; }
-time { display: block; font-size: 3rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
-#data { color: var(--fraco); }
-#estado { color: var(--tom); font-size: 1.15rem; font-weight: 500; }
-dl { display: flex; gap: 1.7rem; justify-content: center; flex-wrap: wrap; animation: surgir .7s .35s both; }
-dl div { display: flex; flex-direction: column-reverse; text-align: center; }
-dt { color: var(--fraco); font-size: .85rem; }
-dd { font-size: 1.25rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
-
-main { display: flex; flex-direction: column; min-height: 0; padding: 0 1.4rem 1.2rem .6rem; animation: surgir .7s .4s both; }
-.falas { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .8rem; padding: .6rem .4rem 1rem 0; mask-image: linear-gradient(transparent, #000 1.6rem); }
-.falas::before { content: ""; margin-top: auto; }
-.fala { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 60ch; }
-.minha { align-self: flex-end; max-width: 85%; background: color-mix(in srgb, var(--tom) 14%, transparent); padding: .5rem 1rem; }
-.resposta { font-size: 1.1rem; animation: varrer .55s both; }
-.aviso { color: var(--fraco); padding-left: 1.3rem; position: relative; }
-.aviso::before { content: ""; position: absolute; left: 3px; top: .55em; width: 7px; height: 7px; rotate: 45deg; background: var(--tom); }
+main { grid-column: 3; display: flex; flex-direction: column; min-height: 0; padding-top: 1.6rem; }
+.falas { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .7rem; padding-bottom: 1.3rem; mask-image: linear-gradient(transparent, #000 5rem); }
+.falas::before { content: ""; margin-top: auto; min-height: 4rem; }
+.fala { white-space: pre-wrap; overflow-wrap: anywhere; }
+.minha { color: var(--fraco); margin-top: 1.1rem; }
+.resposta { font-size: 1.3rem; font-weight: 300; line-height: 1.36; animation: chegar .5s both; }
+.aviso { font-size: .95rem; color: var(--tom); }
 .pensando { color: var(--tom); }
-#formulario { display: grid; grid-template-columns: 1fr auto; gap: .8rem; align-items: end; }
-.ocupado #formulario .principal { opacity: .4; }
+#formulario { display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: end; }
+.ocupado #formulario .principal { opacity: .35; }
 
-dialog { border: 0; padding: 0; background: none; color: var(--texto); width: min(34rem, calc(100vw - 2rem)); }
-dialog[open] { animation: abrir .28s cubic-bezier(.2, .9, .3, 1); }
-dialog::backdrop { background: rgb(3 4 8 / .35); }
-.moldura { --canto: 22px; padding: 1.5rem 1.8rem; background: #1c0b0e; border-top: 3px solid #ff544c; --tom: #ff544c; }
-.moldura h2 { font-size: 1.6rem; font-weight: 600; color: #ff8d86; line-height: 1.2; margin-bottom: .5rem; }
-.moldura strong { font-weight: 600; color: #fff; overflow-wrap: anywhere; }
-.moldura p { margin-bottom: .8rem; }
-.moldura .nota { color: #c4a3a5; }
-pre { background: rgb(0 0 0 / .35); padding: .8rem; margin: 0 0 .8rem; max-height: 34vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-.botoes { display: flex; gap: .7rem; justify-content: flex-end; }
+/* O pedido de permissão: o holograma vira um alvo com a contagem em volta. */
+dialog { position: fixed; inset: 0 var(--margem) 0 auto; margin: auto 0; width: min(27rem, 34vw); height: fit-content; max-height: none; padding: 1.4rem 0 0; overflow: visible; border: 0; background: none; color: var(--texto); --tom: var(--alerta); }
+dialog::before { content: ""; position: absolute; top: 0; right: 0; left: -7vw; height: 1px; background: var(--alerta); transform-origin: left; }
+dialog::backdrop { background: none; }
+/* O holograma encolhe um pouco para a contagem não passar atrás do texto. */
+@media (min-width: 1001px) { [data-estado=permissao] #palco { left: 44%; width: min(45vw, 88vh); } }
+main, .relogio { transition: opacity .3s; }
+[data-estado=permissao] :is(.app main, .relogio) { opacity: 0; }
+dialog[open] { animation: chegar .35s both; }
+dialog[open]::before { animation: esticar .45s both; }
+h2 { color: var(--alerta); }
+.pedido { font-size: 1.75rem; font-weight: 300; line-height: 1.22; margin: .5rem 0 1rem; overflow-wrap: anywhere; }
+.pedido strong { font-weight: 400; color: #fff; }
+pre { margin: 0 0 1rem; max-height: 34vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: #d8d0c8; }
+.nota b { color: var(--texto); font-weight: 400; font-variant-numeric: tabular-nums; }
+.botoes { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: 1.4rem; }
+.botoes button { min-height: 52px; color: var(--texto); border: 1px solid var(--linha); }
+.botoes button:hover { border-color: var(--texto); }
+.botoes .principal { background: var(--alerta); border-color: var(--alerta); color: #160604; }
 
-/* No notebook, o pedido fica à direita, com o núcleo e a contagem à vista. */
-@media (min-width: 1081px) { dialog { margin: auto 1.6rem auto auto; } }
-@media (max-width: 1080px) { dialog { margin-bottom: 1rem; } }
+.entrada { height: 100%; max-width: 22rem; margin: 0 auto; padding: var(--margem); display: flex; flex-direction: column; justify-content: flex-end; gap: .3rem; }
+.entrada h1 { font-size: 3.4rem; margin-bottom: 1.4rem; }
+.entrada p { color: var(--alerta); min-height: 3em; }
+.entrada .principal { align-self: flex-start; margin-top: .6rem; }
+body:has(.entrada:not([hidden])) #palco { left: 50%; top: 34%; width: min(84vw, 56vh); }
 
-.entrada { max-width: 21rem; margin: 0 auto; padding: 16vh 1.4rem 0; display: grid; gap: .8rem; }
-.entrada img { justify-self: center; }
-.entrada h1 { font-size: 2.2rem; font-weight: 600; text-align: center; }
-.entrada p { color: var(--alerta); }
+@keyframes chegar { from { opacity: 0; translate: 0 10px; } }
+@keyframes esticar { from { transform: scaleX(0); } }
 
-@keyframes surgir { from { opacity: 0; translate: 0 14px; } }
-@keyframes varrer { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes abrir { from { opacity: 0; scale: 1 .1; } }
-
-@media (max-width: 1080px) {
-  .app { grid-template: auto minmax(180px, 32%) minmax(0, 1fr) / minmax(0, 1fr); }
-  header { padding: .7rem 1rem; }
-  #ver-tarefas { display: block; }
-  aside { display: none; padding: .4rem 1rem 1rem; }
-  .centro { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); align-items: center; padding: 0 1rem; }
-  .centro dl { display: none; }
-  .leitura { text-align: left; }
-  time { font-size: 2.7rem; }
-  main { padding: 0 1rem 1rem; }
-  .com-tarefas aside { display: flex; grid-row: 2 / -1; }
-  .com-tarefas .centro, .com-tarefas main { display: none; }
-  body { background: radial-gradient(28rem 20rem at 28% 20%, color-mix(in srgb, var(--tom) 15%, transparent), transparent 70%) var(--fundo); }
+/* Celular e janelas estreitas: o holograma em cima e a conversa embaixo. */
+@media (max-width: 1000px) {
+  #palco { left: 50%; top: 32%; width: min(104vw, 56vh); }
+  .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  #nucleo { mask-image: linear-gradient(#000 46%, rgb(0 0 0 / .1) 60%); }
+  h1, time { font-size: 2.1rem; }
+  header { gap: 1rem; flex-wrap: wrap; }
+  .relogio { display: none; }
+  #ver-tarefas { display: block; color: var(--texto); min-height: 34px; }
+  aside { display: none; }
+  main { grid-column: 1; padding-top: 34vh; }
+  .falas { mask-image: linear-gradient(transparent, #000 2rem); }
+  .falas::before { min-height: 1.5rem; }
+  #fios { display: none; }
+  #tarefas li { border-bottom: 1px solid var(--linha); padding-bottom: .8rem; }
+  .marcar { min-height: 44px; }
+  #nova button { opacity: 1; }
+  .com-tarefas #palco { left: 100%; top: 22%; }
+  .com-tarefas #nucleo { opacity: .4; }
+  .com-tarefas aside { display: flex; }
+  .com-tarefas main { display: none; }
+  dialog { inset: auto var(--margem) var(--margem); margin: 0; width: auto; }
+  dialog::before { left: 0; }
+  .pedido { font-size: 1.45rem; }
+  pre { max-height: 20vh; }
 }
 /* Com o teclado do celular aberto, a conversa fica com todo o espaço. */
-@media (max-width: 1080px) and (max-height: 520px) {
-  .app { grid-template-rows: auto minmax(0, 1fr); }
-  .centro { display: none; }
+@media (max-width: 1000px) and (max-height: 520px) {
+  #nucleo, #palco { display: none; }
+  main { padding-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } }

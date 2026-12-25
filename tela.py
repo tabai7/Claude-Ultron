@@ -41,7 +41,7 @@ PAGINAS = {
     "/estilo.css": ("estilo.css", "text/css"),
     "/icone.svg": ("icone.svg", "image/svg+xml"),
 }
-for fonte in ("chakra-500", "chakra-600", "saira-400", "saira-600"):
+for fonte in ("barlow-300", "barlow-400", "barlow-600"):
     PAGINAS[f"/fontes/{fonte}.woff2"] = (f"fontes/{fonte}.woff2", "font/woff2")
 
 

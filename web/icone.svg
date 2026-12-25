@@ -1,9 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><radialGradient id="b"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#ff8d86"/><stop offset="1" stop-color="#ff544c"/></radialGradient></defs>
-  <rect width="64" height="64" rx="14" fill="#05090f"/>
-  <g fill="none" stroke="#76cdff">
-    <circle cx="32" cy="32" r="23" stroke-width="3" stroke-dasharray="40 8.17" transform="rotate(-78 32 32)"/>
-    <circle cx="32" cy="32" r="16" stroke-width="1.5" opacity=".55"/>
+  <rect width="64" height="64" rx="14" fill="#060608"/>
+  <g fill="none" stroke="#ffa24a">
+    <path stroke-width="1.6" d="M52.6 20.1A23.8 23.8 0 1 1 41 10"/>
+    <path stroke-width="4" d="M15.4 38.8A18 18 0 0 1 25.8 15.1"/>
+    <path stroke-width="2" d="M33.6 14.1A18 18 0 0 1 40.4 47.9M34.5 49.8A18 18 0 0 1 20.4 45.8"/>
+    <path stroke-width="1.6" opacity=".7" d="M43 32A11 11 0 1 1 35.8 21.7"/>
   </g>
-  <circle cx="32" cy="32" r="8" fill="url(#b)"/>
+  <circle cx="32" cy="32" r="5" fill="#ffd9ae"/>
 </svg>

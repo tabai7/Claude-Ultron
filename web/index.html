@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#05090f">
+  <meta name="theme-color" content="#060608">
   <title>Ultron</title>
   <link rel="icon" href="icone.svg">
   <link rel="stylesheet" href="estilo.css">
@@ -11,8 +11,12 @@
   <script src="app.js" defer></script>
 </head>
 <body data-estado="espera">
+  <!-- O holograma ocupa a tela toda; o "palco" diz onde fica o centro dele. -->
+  <canvas id="nucleo" aria-hidden="true"></canvas>
+  <div id="palco" aria-hidden="true"></div>
+  <svg id="fios" aria-hidden="true"></svg>
+
   <form id="entrada" class="entrada" hidden>
-    <img src="icone.svg" alt="" width="88" height="88">
     <h1 data-nome>Ultron</h1>
     <label for="senha">Senha do celular</label>
     <input id="senha" type="password" autocomplete="current-password" required>
@@ -22,38 +26,29 @@
 
   <div id="app" class="app" hidden>
     <header>
-      <h1 data-nome>Ultron</h1>
-      <span id="conexao" role="status"></span>
+      <div>
+        <h1 data-nome>Ultron</h1>
+        <p id="estado" role="status">Em espera</p>
+      </div>
       <button id="avisos" hidden>Ativar avisos</button>
       <button id="voz" aria-pressed="false" hidden>Voz desligada</button>
       <button id="ver-tarefas" aria-expanded="false" aria-controls="painel">Tarefas <b id="total"></b></button>
+      <div class="relogio">
+        <time id="hora"></time>
+        <p id="data"></p>
+      </div>
     </header>
 
     <aside id="painel" aria-label="Tarefas">
-      <h2>Tarefas</h2>
       <ul id="tarefas"></ul>
-      <p id="vazio">Nada pendente.</p>
+      <p id="vazio">Nenhuma tarefa pendente.</p>
       <form id="nova">
         <label class="oculto" for="nova-tarefa">Nova tarefa</label>
         <input id="nova-tarefa" maxlength="300" placeholder="Nova tarefa" autocomplete="off">
         <button>Adicionar</button>
       </form>
+      <p id="guardado"></p>
     </aside>
-
-    <section class="centro" aria-label="Situação">
-      <canvas id="nucleo" aria-hidden="true"></canvas>
-      <div class="leitura">
-        <time id="hora"></time>
-        <p id="data"></p>
-        <p id="estado" role="status">Em espera</p>
-      </div>
-      <dl>
-        <div><dt>Para hoje</dt><dd id="n-hoje">0</dd></div>
-        <div><dt>Atrasadas</dt><dd id="n-atrasadas">0</dd></div>
-        <div><dt>Memórias</dt><dd id="n-memorias">0</dd></div>
-        <div><dt>Última cópia</dt><dd id="copia">nenhuma</dd></div>
-      </dl>
-    </section>
 
     <main>
       <div id="falas" class="falas" aria-live="polite"></div>
@@ -66,15 +61,13 @@
   </div>
 
   <dialog id="permissao" aria-labelledby="titulo-permissao">
-    <div class="moldura">
-      <h2 id="titulo-permissao">Autorização necessária</h2>
-      <p>O <span data-nome>Ultron</span> quer <strong id="acao"></strong></p>
-      <pre id="detalhes"></pre>
-      <p class="nota">Vale só para esta ação. Será recusada em <b id="resta"></b> segundos.</p>
-      <div class="botoes">
-        <button id="recusar" autofocus>Recusar</button>
-        <button id="autorizar" class="principal">Autorizar</button>
-      </div>
+    <h2 id="titulo-permissao">Autorização necessária</h2>
+    <p class="pedido">O <span data-nome>Ultron</span> quer <strong id="acao"></strong></p>
+    <pre id="detalhes"></pre>
+    <p class="nota">Vale só para esta ação. Será recusada em <b id="resta"></b> segundos.</p>
+    <div class="botoes">
+      <button id="recusar" autofocus>Recusar</button>
+      <button id="autorizar" class="principal">Autorizar</button>
     </div>
   </dialog>
 </body>
