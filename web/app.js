@@ -8,6 +8,35 @@ history.replaceState(null, "", location.pathname);
 
 let ocupado = false;
 let pedidoAtual = null;
+let conectado = true;
+let falandoAgora = false;
+
+const NOMES_DOS_ESTADOS = {
+  espera: "Em espera",
+  pensando: "Processando",
+  falando: "Falando",
+  permissao: "Aguardando sua autorização",
+  desligado: "Sem conexão",
+};
+
+// Escolhe o estado atual e muda a cor da tela e o movimento do núcleo.
+function mudarEstado() {
+  let estado = "espera";
+  if (falandoAgora) estado = "falando";
+  if (ocupado) estado = "pensando";
+  if (pedidoAtual) estado = "permissao";
+  if (!conectado) estado = "desligado";
+  if (document.body.dataset.estado === estado) return;
+  document.body.dataset.estado = estado;
+  $("estado").textContent = NOMES_DOS_ESTADOS[estado];
+  nucleo.mudar(estado);
+}
+
+function mostrarHora() {
+  const agora = new Date();
+  $("hora").textContent = agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  $("data").textContent = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+}
 
 async function chamar(caminho, dados) {
   const resposta = await fetch(caminho, {
@@ -40,8 +69,12 @@ function falar(tipo, texto) {
 
 function mostrarTarefas(tarefas) {
   const pendentes = tarefas.filter((tarefa) => !tarefa.concluida);
+  const contar = (situacao) => pendentes.filter((tarefa) => tarefa.situacao === situacao).length;
   $("total").textContent = pendentes.length || "";
   $("vazio").hidden = pendentes.length > 0;
+  $("n-hoje").textContent = contar("HOJE");
+  $("n-atrasadas").textContent = contar("ATRASADA");
+  nucleo.mostrarTarefas(pendentes.map((tarefa) => tarefa.situacao));
   $("tarefas").replaceChildren(...pendentes.map((tarefa) => {
     const item = document.createElement("li");
     const botao = document.createElement("button");
@@ -51,8 +84,9 @@ function mostrarTarefas(tarefas) {
     const texto = document.createElement("div");
     texto.textContent = tarefa.descricao;
     const nota = document.createElement("small");
-    nota.textContent = [tarefa.situacao, tarefa.detalhes].filter(Boolean).join(" · ");
-    if (tarefa.situacao) nota.className = "urgente";
+    const situacao = { HOJE: "Hoje", ATRASADA: "Atrasada" }[tarefa.situacao];
+    nota.textContent = [situacao, tarefa.detalhes].filter(Boolean).join(", ");
+    nota.className = tarefa.situacao;
     texto.append(nota);
     item.append(botao, texto);
     return item;
@@ -63,14 +97,43 @@ function mostrarPedido(pedido) {
   const janela = $("permissao");
   if (!pedido) {
     pedidoAtual = null;
+    nucleo.mostrarContagem(null);
     if (janela.open) janela.close();
-  } else if (pedido.id !== pedidoAtual) {
+    return;
+  }
+  $("resta").textContent = pedido.resta;
+  nucleo.mostrarContagem(pedido.resta / pedido.espera);
+  if (pedido.id !== pedidoAtual) {
     pedidoAtual = pedido.id;
     $("acao").textContent = pedido.acao;
     $("detalhes").textContent = pedido.detalhes;
     $("detalhes").hidden = !pedido.detalhes;
     if (!janela.open) janela.showModal();
   }
+}
+
+// Lê a resposta em voz alta. Só usa vozes instaladas no próprio aparelho, para
+// que o texto não seja enviado a mais nenhum serviço.
+const sintese = window.speechSynthesis;
+const acharVoz = () => sintese?.getVoices().find((voz) => voz.localService && /^pt[-_]BR/i.test(voz.lang));
+
+function prepararVoz() {
+  const ligada = localStorage.getItem("voz") === "sim";
+  $("voz").hidden = !acharVoz();
+  $("voz").textContent = ligada ? "Voz ligada" : "Voz desligada";
+  $("voz").setAttribute("aria-pressed", ligada);
+}
+
+function dizer(texto) {
+  if (localStorage.getItem("voz") !== "sim" || !acharVoz()) return;
+  sintese.cancel();
+  const fala = new SpeechSynthesisUtterance(texto);
+  fala.voice = acharVoz();
+  fala.lang = "pt-BR";
+  fala.pitch = 0.7;
+  fala.onstart = () => { falandoAgora = true; mudarEstado(); };
+  fala.onend = fala.onerror = () => { falandoAgora = false; mudarEstado(); };
+  sintese.speak(fala);
 }
 
 async function responderPedido(autorizo) {
@@ -103,12 +166,18 @@ async function atualizar() {
     $("entrada").hidden = true;
     $("app").hidden = false;
     $("conexao").textContent = "";
+    $("n-memorias").textContent = estado.memorias;
+    $("copia").textContent = estado.copia || "nenhuma";
+    conectado = true;
     mostrarTarefas(estado.tarefas);
     mostrarPedido(estado.pedido);
+    mudarEstado();
     avisarUrgentes(estado.tarefas);
     return true;
   } catch {
-    $("conexao").textContent = "sem conexão com o notebook";
+    $("conexao").textContent = "Sem conexão com o notebook";
+    conectado = false;
+    mudarEstado();
     return false;
   }
 }
@@ -117,14 +186,16 @@ async function enviar(texto) {
   if (ocupado) return;
   ocupado = true;
   document.body.classList.add("ocupado");
+  mudarEstado();
   falar("minha", texto);
-  const espera = falar("resposta pensando", "Pensando…");
+  const espera = falar("pensando", "Processando…");
   // Durante a resposta, pergunta sempre se há um pedido de permissão.
   const relogio = setInterval(atualizar, 700);
   try {
     const { falas } = await chamar("/api/mensagem", { texto });
     espera.remove();
     falas.forEach((fala) => falar(fala.tipo, fala.texto));
+    dizer(falas.filter((fala) => fala.tipo === "resposta").map((fala) => fala.texto).join(" "));
   } catch (erro) {
     espera.remove();
     const semRede = erro instanceof TypeError;
@@ -133,6 +204,7 @@ async function enviar(texto) {
   clearInterval(relogio);
   ocupado = false;
   document.body.classList.remove("ocupado");
+  mudarEstado();
   atualizar();
 }
 
@@ -171,10 +243,19 @@ $("autorizar").onclick = () => responderPedido(true);
 $("recusar").onclick = () => responderPedido(false);
 $("permissao").oncancel = () => responderPedido(false);
 $("avisos").onclick = async () => { await Notification.requestPermission(); atualizar(); };
+$("voz").onclick = () => {
+  localStorage.setItem("voz", localStorage.getItem("voz") === "sim" ? "nao" : "sim");
+  sintese.cancel();
+  prepararVoz();
+};
 $("ver-tarefas").onclick = () => {
   const aberto = document.body.classList.toggle("com-tarefas");
   $("ver-tarefas").setAttribute("aria-expanded", aberto);
 };
 
+prepararVoz();
+if (sintese) sintese.onvoiceschanged = prepararVoz;
+mostrarHora();
+setInterval(mostrarHora, 1000);
 if (acesso) atualizar(); else mostrarEntrada();
 setInterval(() => { if (acesso && !ocupado && !$("app").hidden) atualizar(); }, 15000);

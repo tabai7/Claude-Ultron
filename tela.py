@@ -23,6 +23,7 @@ import banco
 import comandos
 import conversa
 import copias
+import memorias
 import seguranca
 import tarefas
 from personalidade import NOME
@@ -36,10 +37,13 @@ PASTA_WEB = Path(__file__).with_name("web")
 PAGINAS = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
+    "/nucleo.js": ("nucleo.js", "text/javascript"),
     "/estilo.css": ("estilo.css", "text/css"),
     "/icone.svg": ("icone.svg", "image/svg+xml"),
     "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
 }
+for fonte in ("chakra-500", "chakra-600", "saira-400", "saira-600"):
+    PAGINAS[f"/fontes/{fonte}.woff2"] = (f"fontes/{fonte}.woff2", "font/woff2")
 
 
 class Assistente:
@@ -75,6 +79,7 @@ class Assistente:
             "detalhes": detalhes,
             "resposta": False,
             "respondido": threading.Event(),
+            "limite": time.monotonic() + ESPERA_PERMISSAO,
         }
         self.pedido = pedido
         # Sem resposta a tempo, o pedido é recusado.
@@ -121,10 +126,23 @@ class Assistente:
                 }
                 for tarefa in tarefas.listar(dados)
             ]
+            quantidade = len(memorias.listar(dados))
         pedido = self.pedido
         if pedido:
-            pedido = {campo: pedido[campo] for campo in ("id", "acao", "detalhes")}
-        return {"nome": NOME, "tarefas": lista, "pedido": pedido}
+            pedido = {
+                "id": pedido["id"],
+                "acao": pedido["acao"],
+                "detalhes": pedido["detalhes"],
+                "resta": max(0, round(pedido["limite"] - time.monotonic())),
+                "espera": ESPERA_PERMISSAO,
+            }
+        return {
+            "nome": NOME,
+            "tarefas": lista,
+            "memorias": quantidade,
+            "copia": copias.data_da_ultima(),
+            "pedido": pedido,
+        }
 
 
 class Atendente(BaseHTTPRequestHandler):
@@ -142,7 +160,9 @@ class Atendente(BaseHTTPRequestHandler):
         self.send_response(codigo)
         self.send_header("Content-Type", f"{tipo}; charset=utf-8")
         self.send_header("Content-Length", str(len(conteudo)))
-        self.send_header("Cache-Control", "no-store")
+        # Só as fontes ficam guardadas no aparelho; o resto vem sempre novo.
+        guardar = "max-age=2592000" if tipo == "font/woff2" else "no-store"
+        self.send_header("Cache-Control", guardar)
         self.send_header("X-Content-Type-Options", "nosniff")
         # A página só carrega arquivos daqui e não pode ser embutida em outro site.
         self.send_header(

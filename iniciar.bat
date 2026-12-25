@@ -8,7 +8,7 @@ if not exist ".venv\pronto.txt" (
     if errorlevel 1 goto sem_python
     py -3 -m venv .venv
     if errorlevel 1 goto erro
-    ".venv\Scripts\python.exe" -m pip install -r requirements.txt
+    ".venv\Scripts\python.exe" -m pip install --no-cache-dir -r requirements.txt
     if errorlevel 1 goto erro
     echo ok> ".venv\pronto.txt"
 )

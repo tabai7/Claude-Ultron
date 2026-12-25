@@ -15,6 +15,15 @@ def pasta_das_copias():
     return Path(os.getenv("PASTA_COPIAS") or Path(__file__).with_name("copias"))
 
 
+def listar():
+    """Devolve as cópias, da mais antiga à mais nova, e nenhum outro arquivo."""
+    return sorted(
+        arquivo
+        for arquivo in pasta_das_copias().glob("copia-*.db")
+        if re.fullmatch(r"copia-\d{4}-\d\d-\d\d\.db", arquivo.name)
+    )
+
+
 def copiar(banco):
     """Cria (ou atualiza) a cópia de hoje e devolve o caminho dela."""
     pasta = pasta_das_copias()
@@ -26,15 +35,18 @@ def copiar(banco):
         banco.backup(copia)
     os.replace(provisorio, destino)
 
-    # Guarda só as mais novas. O filtro evita apagar qualquer outro arquivo.
-    copias = sorted(
-        arquivo
-        for arquivo in pasta.iterdir()
-        if re.fullmatch(r"copia-\d{4}-\d\d-\d\d\.db", arquivo.name)
-    )
-    for antiga in copias[:-QUANTIDADE]:
+    for antiga in listar()[:-QUANTIDADE]:
         antiga.unlink()
     return destino
+
+
+def data_da_ultima():
+    """Devolve a data da cópia mais nova, como "25/12", ou None."""
+    copias = listar()
+    if not copias:
+        return None
+    _, _, mes, dia = copias[-1].stem.split("-")
+    return f"{dia}/{mes}"
 
 
 def copiar_se_preciso(banco):

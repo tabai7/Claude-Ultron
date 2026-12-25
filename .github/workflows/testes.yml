@@ -41,3 +41,10 @@ jobs:
             Select-Object -First 1 -ExpandProperty Name | Tee-Object -Variable edge
           Stop-Process $tela
           if (-not $edge) { throw "O Edge não abriu" }
+      - name: Mostrar o espaço ocupado
+        run: |
+          function Tamanho($pasta) { "{0:N1} MB" -f ((Get-ChildItem $pasta -Recurse -Force -File | Measure-Object Length -Sum).Sum / 1MB) }
+          "Bibliotecas (.venv): $(Tamanho .venv)"
+          "Python: $(Tamanho $env:pythonLocation)"
+          "Tarefas e memorias (dados.db): $((Get-Item dados.db).Length / 1KB) KB"
+          "Programa: $(((git ls-files | Get-Item).Length | Measure-Object -Sum).Sum / 1KB) KB"

@@ -2,17 +2,18 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#14171b">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#05090f">
   <title>Ultron</title>
   <link rel="icon" href="icone.svg">
   <link rel="manifest" href="app.webmanifest">
   <link rel="stylesheet" href="estilo.css">
+  <script src="nucleo.js" defer></script>
   <script src="app.js" defer></script>
 </head>
-<body>
+<body data-estado="espera">
   <form id="entrada" class="entrada" hidden>
-    <img src="icone.svg" alt="" width="64" height="64">
+    <img src="icone.svg" alt="" width="88" height="88">
     <h1 data-nome>Ultron</h1>
     <label for="senha">Senha do celular</label>
     <input id="senha" type="password" autocomplete="current-password" required>
@@ -22,42 +23,59 @@
 
   <div id="app" class="app" hidden>
     <header>
-      <img src="icone.svg" alt="" width="28" height="28">
       <h1 data-nome>Ultron</h1>
       <span id="conexao" role="status"></span>
-      <button id="avisos" class="discreto" hidden>Ativar avisos</button>
-      <button id="ver-tarefas" class="discreto" aria-expanded="false" aria-controls="painel">Tarefas <b id="total"></b></button>
+      <button id="avisos" hidden>Ativar avisos</button>
+      <button id="voz" aria-pressed="false" hidden>Voz desligada</button>
+      <button id="ver-tarefas" aria-expanded="false" aria-controls="painel">Tarefas <b id="total"></b></button>
     </header>
+
+    <aside id="painel" aria-label="Tarefas">
+      <h2>Tarefas</h2>
+      <ul id="tarefas"></ul>
+      <p id="vazio">Nada pendente.</p>
+      <form id="nova">
+        <label class="oculto" for="nova-tarefa">Nova tarefa</label>
+        <input id="nova-tarefa" maxlength="300" placeholder="Nova tarefa" autocomplete="off">
+        <button>Adicionar</button>
+      </form>
+    </aside>
+
+    <section class="centro" aria-label="Situação">
+      <canvas id="nucleo" aria-hidden="true"></canvas>
+      <div class="leitura">
+        <time id="hora"></time>
+        <p id="data"></p>
+        <p id="estado" role="status">Em espera</p>
+      </div>
+      <dl>
+        <div><dt>Para hoje</dt><dd id="n-hoje">0</dd></div>
+        <div><dt>Atrasadas</dt><dd id="n-atrasadas">0</dd></div>
+        <div><dt>Memórias</dt><dd id="n-memorias">0</dd></div>
+        <div><dt>Última cópia</dt><dd id="copia">nenhuma</dd></div>
+      </dl>
+    </section>
 
     <main>
       <div id="falas" class="falas" aria-live="polite"></div>
-      <form id="formulario" class="formulario">
+      <form id="formulario">
         <label class="oculto" for="mensagem">Mensagem</label>
         <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva um pedido ou /ajuda"></textarea>
         <button class="principal">Enviar</button>
       </form>
     </main>
-
-    <aside id="painel" aria-label="Tarefas">
-      <h2>Tarefas</h2>
-      <ul id="tarefas"></ul>
-      <p id="vazio" class="vazio">Nada pendente.</p>
-      <form id="nova" class="formulario">
-        <label class="oculto" for="nova-tarefa">Nova tarefa</label>
-        <input id="nova-tarefa" maxlength="300" placeholder="Nova tarefa" autocomplete="off">
-        <button class="discreto">Adicionar</button>
-      </form>
-    </aside>
   </div>
 
   <dialog id="permissao" aria-labelledby="titulo-permissao">
-    <h2 id="titulo-permissao">Você autoriza?</h2>
-    <p>O <span data-nome>Ultron</span> quer <strong id="acao"></strong></p>
-    <pre id="detalhes"></pre>
-    <p class="vazio">Vale só para esta ação. Sem resposta em 2 minutos, ela é recusada.</p>
-    <div class="botoes">
-      <button id="recusar" autofocus>Recusar</button>
-      <button id="autorizar" class="principal">Autorizar</button>
+    <div class="moldura">
+      <h2 id="titulo-permissao">Autorização necessária</h2>
+      <p>O <span data-nome>Ultron</span> quer <strong id="acao"></strong></p>
+      <pre id="detalhes"></pre>
+      <p class="nota">Vale só para esta ação. Será recusada em <b id="resta"></b> segundos.</p>
+      <div class="botoes">
+        <button id="recusar" autofocus>Recusar</button>
+        <button id="autorizar" class="principal">Autorizar</button>
+      </div>
     </div>
   </dialog>
 </body>

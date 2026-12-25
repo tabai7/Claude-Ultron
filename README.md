@@ -34,6 +34,10 @@ O `iniciar.bat` abre a **tela**, com conversa, lista de tarefas e os botões
 Para usar só o terminal, rode `iniciar.bat terminal` (ou `python terminal.py`) e
 digite `sair` para encerrar. No Linux ou macOS, a tela abre com `python tela.py`.
 
+A esfera no centro mostra o estado: azul em espera, dourada pensando e vermelha
+quando aguarda a sua autorização. Cada fatia do anel é uma tarefa pendente. Se o
+aparelho tiver uma voz em português instalada, aparece o botão para ligar a voz.
+
 A tela mostra avisos do sistema com as tarefas atrasadas e de hoje, se você clicar
 em "Ativar avisos". Ela precisa estar aberta para isso.
 
@@ -151,3 +155,4 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 8. Trava de chaves, cópia de segurança e tarefas repetidas
 - [x] 9. Tela no notebook e no celular
 - [x] 10. GitHub, somente para leitura
+- [x] 11. Interface holográfica

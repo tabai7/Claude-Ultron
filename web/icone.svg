@@ -1,5 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#14171b"/>
-  <path d="M14 14v20c0 10 8 17 18 17s18-7 18-17V14h-9v20c0 5-4 8-9 8s-9-3-9-8V14z" fill="#e4e7eb"/>
-  <path d="M27 14h10v14l-5 5-5-5z" fill="#ff5a3c"/>
+  <defs><radialGradient id="b"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#ff8d86"/><stop offset="1" stop-color="#ff544c"/></radialGradient></defs>
+  <rect width="64" height="64" rx="14" fill="#05090f"/>
+  <g fill="none" stroke="#76cdff">
+    <circle cx="32" cy="32" r="23" stroke-width="3" stroke-dasharray="40 8.17" transform="rotate(-78 32 32)"/>
+    <circle cx="32" cy="32" r="16" stroke-width="1.5" opacity=".55"/>
+  </g>
+  <circle cx="32" cy="32" r="8" fill="url(#b)"/>
 </svg>

@@ -217,6 +217,7 @@ class TesteAssistente(unittest.TestCase):
                 copia = banco.abrir(Path(pasta, f"copia-{date.today()}.db"))
                 self.assertIn("importante", comandos.executar(copia, "/tarefas"))
                 copia.close()
+                self.assertEqual(copias.data_da_ultima(), f"{date.today():%d/%m}")
             nomes = [arquivo.name for arquivo in Path(pasta).iterdir()]
             self.assertEqual(len(nomes), copias.QUANTIDADE + 1)
             self.assertIn("minhas fotos.zip", nomes)
@@ -309,7 +310,7 @@ class TesteTela(unittest.TestCase):
                 headers={"X-Acesso": quote(chave)},
             )
             resposta = conexao.getresponse()
-            return resposta.status, resposta.read().decode()
+            return resposta.status, resposta.read().decode(errors="replace")
 
     def test_so_entra_com_a_chave_ou_a_senha(self):
         self.assertEqual(self.chamar("/api/estado")[0], 200)
@@ -327,7 +328,8 @@ class TesteTela(unittest.TestCase):
         self.assertEqual(self.chamar("/api/estado", chave="")[0], 401)
 
     def test_so_entrega_os_arquivos_da_pagina(self):
-        self.assertEqual(self.chamar("/", chave="")[0], 200)
+        for pagina in tela.PAGINAS:
+            self.assertEqual(self.chamar(pagina, chave="")[0], 200)
         for caminho in (
             "/.env",
             "/../.env",
