@@ -16,6 +16,7 @@ import time
 import unittest
 import zipfile
 from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
@@ -359,6 +360,49 @@ class TesteAssistente(unittest.TestCase):
         self.assertIn("Parei no meio", resposta)
         self.assertEqual(len(tarefas.listar(self.banco)), 1)
 
+    def test_falha_de_um_instante_nao_perde_a_resposta_nem_repete_a_acao(self):
+        def partes(parte):
+            conteudo = {"role": "model", "parts": [parte]}
+            return {"candidates": [{"content": conteudo, "finishReason": "STOP"}]}
+
+        chamada = {"name": "adicionar_tarefa", "args": {"descricao": "comprar pão"}}
+        respostas = [
+            (200, partes({"functionCall": chamada})),
+            (503, {"error": {"code": 503, "message": "lotado"}}),
+            (200, partes({"text": "Anotado."})),
+        ]
+
+        class GeminiFalso(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                codigo, dados = respostas.pop(0)
+                self.send_response(codigo)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                texto = json.dumps(dados)
+                self.wfile.write(
+                    (f"data: {texto}\n\n" if codigo == 200 else texto).encode()
+                )
+
+        servidor = HTTPServer(("127.0.0.1", 0), GeminiFalso)
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        self.addCleanup(servidor.server_close)
+        self.addCleanup(servidor.shutdown)
+        ambiente = {
+            "GEMINI_API_KEY": "chave-falsa",
+            "GOOGLE_GEMINI_BASE_URL": f"http://127.0.0.1:{servidor.server_address[1]}",
+        }
+        with mock.patch.dict(os.environ, ambiente), mock.patch("tenacity.nap.time"):
+            partes_da_resposta = conversa.Conversa().enviar(
+                self.banco, "anota: comprar pão", lambda _: None, None
+            )
+            self.assertEqual("".join(partes_da_resposta), "Anotado.")
+        self.assertEqual(len(tarefas.listar(self.banco)), 1)
+        self.assertEqual(respostas, [])
+
     def test_conversa_longa_e_cortada_em_uma_mensagem_do_usuario(self):
         def conteudo(quem, **parte):
             return types.Content(role=quem, parts=[types.Part(**parte)])
@@ -410,6 +454,21 @@ class TesteAssistente(unittest.TestCase):
         self.assertNotIn("15:30", self.comando("/tarefas"))
         resposta = self.usar("adicionar_tarefa", "ligar", "05/01/2027", "26:00")
         self.assertIn("Nada foi salvo", resposta)
+
+    def test_repeticao_exige_e_mostra_o_dia(self):
+        # Só com a hora, "toda terça" viraria uma repetição a partir de amanhã.
+        for frequencia in ("semanal", "mensal", "quinzenal"):
+            resposta = self.usar("adicionar_tarefa", "a", "", "19:00", frequencia)
+            self.assertIn("Nada foi salvo", resposta)
+        self.assertEqual(tarefas.listar(self.banco), [])
+        casos = (
+            ("29/12/2026", "semanal", "toda terça"),
+            ("02/01/2027", "semanal", "todo sábado"),
+            ("", "diaria", "diaria"),
+        )
+        for prazo, frequencia, texto in casos:
+            resposta = self.usar("adicionar_tarefa", "a", prazo, "19:00", frequencia)
+            self.assertIn(f"às 19:00, {texto})", resposta)
 
     def test_lembretes(self):
         amanha = date.today() + timedelta(days=1)

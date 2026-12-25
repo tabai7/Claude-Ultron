@@ -5,6 +5,7 @@ import re
 from datetime import date, datetime, time, timedelta
 
 FREQUENCIAS = ("diaria", "semanal", "mensal")
+DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 COLUNAS = "id, descricao, concluida, prazo, repete, hora"
 
 # Uma tarefa com prazo e sem horário é lembrada de manhã.
@@ -305,13 +306,16 @@ def contagem(tarefa):
 
 
 def detalhes(tarefa):
-    """Devolve prazo, horário e repetição, como "05/01/2027 às 15:30, mensal"."""
+    """Devolve prazo, horário e repetição, como "05/01/2027 às 15:30, toda terça"."""
     _, _, _, prazo, repete, hora = tarefa
     partes = []
     if prazo:
         texto = f"{date.fromisoformat(prazo):%d/%m/%Y}"
         partes.append(f"{texto} às {hora}" if hora else texto)
-    if repete:
+    if repete == "semanal":
+        dia = date.fromisoformat(prazo).weekday()
+        partes.append(f"{'todo' if dia > 4 else 'toda'} {DIAS[dia]}")
+    elif repete:
         partes.append(repete.partition(":")[0])
     return ", ".join(partes)
 

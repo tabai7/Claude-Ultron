@@ -39,9 +39,10 @@ def criar_ferramentas(banco, avisar, perguntar):
 
         O prazo usa o formato DD/MM/AAAA. Com a hora, no formato HH:MM, o usuário
         recebe um aviso nesse horário. Se ele disse a hora, mas não o dia, deixe o
-        prazo vazio: o programa escolhe entre hoje e amanhã. A repetição exige um
-        prazo ou uma hora. Use diaria para todo dia, semanal para toda semana ou
-        toda segunda, e mensal só para todo mês.
+        prazo vazio: o programa escolhe entre hoje e amanhã.
+        Em repete, use diaria para todo dia, semanal para toda semana ou toda segunda, e
+        mensal só para todo mês. As duas últimas exigem no prazo a primeira data. Para
+        dois dias da semana, adicione duas tarefas.
         """
         data = tarefas.ler_data(prazo) if prazo else None
         horario = tarefas.ler_hora(hora) if hora else None
@@ -52,8 +53,11 @@ def criar_ferramentas(banco, avisar, perguntar):
         passou = data and horario and tarefas.momento(data, horario) < datetime.now()
         if passou and not repete:
             return "Nada foi salvo: esse horário já passou. Pergunte o dia e a hora."
-        if repete and (not (data or horario) or repete not in tarefas.FREQUENCIAS):
-            return "Nada foi salvo: use diaria, semanal ou mensal, com prazo ou hora."
+        if repete and repete not in tarefas.FREQUENCIAS:
+            return "Nada foi salvo: em repete, use diaria, semanal ou mensal."
+        # Só a hora não diz em que dia da semana ou do mês a tarefa se repete.
+        if repete and not data and not (repete == "diaria" and horario):
+            return "Nada foi salvo: diga no prazo a primeira data em que ela acontece."
         numero = tarefas.adicionar(banco, descricao, data, horario)
         if repete:
             tarefas.repetir(banco, numero, repete)

@@ -14,6 +14,7 @@ import atalhos
 import ferramentas
 import memorias
 import seguranca
+import tarefas
 from personalidade import ESTILO, NOME
 
 # Esconde o aviso técnico que a biblioteca mostra quando o Gemini usa uma ferramenta.
@@ -27,6 +28,12 @@ INSTRUCOES = (
     "prazo de tarefas. Só diga que fez algo se a ferramenta confirmar. "
     "Quando o usuário pedir para ser lembrado em um horário, guarde a tarefa com a "
     "hora: o programa avisa sozinho. Calcule pedidos como daqui a duas horas. "
+    "A meia-noite de um dia é o fim dele: guarde como 00:00 do dia seguinte. "
+    "Um aviso antes de um compromisso são duas tarefas: o compromisso, com a hora dele, "
+    "e o aviso, com a hora do aviso. Se o compromisso já está na lista, veja nela a "
+    "hora, adicione só o aviso e não mude o compromisso. "
+    "O aviso é um toque curto: se ele quiser ser acordado, guarde a tarefa e recomende "
+    "usar também o despertador do celular. "
     "Antes de concluir ou mudar uma tarefa, consulte a lista para achar o número. "
     "Ao falar de prazos, use a contagem de dias da lista: só é para hoje o que diz "
     "vence hoje. "
@@ -57,10 +64,8 @@ POR_VOZ = (
 # Usados quando o .env não escolhe outros. Os dois são gratuitos e têm limites separados.
 MODELO = "gemini-flash-lite-latest"
 MODELO_RESERVA = "gemini-3.1-flash-lite"
-ESPERA = 20_000  # milésimos de segundo sem nenhuma resposta
+ESPERA = 15_000  # milésimos de segundo sem nenhuma resposta, em cada tentativa
 MEMORIA_DA_CONVERSA = 15  # quantas das suas últimas mensagens o Gemini relê
-
-DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
 
 def criar_configuracao(banco, avisar, perguntar, voz=False):
@@ -69,7 +74,7 @@ def criar_configuracao(banco, avisar, perguntar, voz=False):
     # O Gemini não sabe que dia e que horas são, então o programa informa.
     partes = [
         INSTRUCOES,
-        f"Hoje é {DIAS[agora.weekday()]}, {agora:%d/%m/%Y}, e são {agora:%H:%M}.",
+        f"Hoje é {tarefas.DIAS[agora.weekday()]}, {agora:%d/%m/%Y}, e são {agora:%H:%M}.",
         f"Atalhos que você pode abrir: {', '.join(atalhos.nomes())}.",
     ]
     fatos = [texto for _, texto in memorias.listar(banco)]
@@ -136,7 +141,15 @@ class Conversa:
         if not chave or chave == "cole_sua_chave_aqui":
             sys.exit("Chave não encontrada. Coloque a GEMINI_API_KEY no arquivo .env.")
         # O cabeçalho impede o Gemini de cortar respostas longas que já começaram.
-        opcoes = types.HttpOptions(timeout=ESPERA, headers={"X-Server-Timeout": "120"})
+        # O modelo gratuito às vezes falha por um instante: tenta de novo uma vez. Só a
+        # pergunta ao Gemini se repete, nunca uma ação já feita.
+        opcoes = types.HttpOptions(
+            timeout=ESPERA,
+            headers={"X-Server-Timeout": "120"},
+            retry_options=types.HttpRetryOptions(
+                attempts=2, http_status_codes=[500, 502, 503, 504]
+            ),
+        )
         self.cliente = genai.Client(api_key=chave, http_options=opcoes)
         principal = os.getenv("GEMINI_MODEL") or MODELO
         reserva = os.getenv("GEMINI_MODEL_RESERVA") or MODELO_RESERVA
