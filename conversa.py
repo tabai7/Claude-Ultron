@@ -30,6 +30,8 @@ INSTRUCOES = (
     "Antes de concluir ou mudar uma tarefa, consulte a lista para achar o número. "
     "Ao falar de prazos, use a contagem de dias da lista: só é para hoje o que diz "
     "vence hoje. "
+    "Ao mostrar tarefas, escreva uma por linha, com o número e a data em linguagem "
+    "comum, sem copiar marcas como [x]. Só mostre as concluídas se o usuário pedir. "
     "Uma tarefa que se repete precisa de prazo: use a próxima data que servir. "
     "Para apagar tarefas, abrir sites fora da lista de atalhos e procurar, ler ou "
     "criar arquivos, chame a ferramenta direto: o programa pede a permissão ao "
@@ -138,4 +140,4 @@ class Conversa:
                     break
         yield f"\n[{explicar(falha)}]"
         if comecou:
-            yield "\n[Parei no meio. O que aparece acima já foi feito.]"
+            yield "\n[Parei no meio. Confira as tarefas antes de repetir o pedido.]"
