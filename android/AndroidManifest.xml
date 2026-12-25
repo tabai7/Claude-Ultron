@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.ultron">
-    <!-- As únicas permissões do aplicativo: usar a rede e pedir para se atualizar.
-         O Android sempre pergunta a você antes de instalar uma atualização. -->
+    <!-- Usar a rede, para falar com o notebook. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Pedir para se atualizar. O Android sempre pergunta a você antes de instalar. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lembretes: mostrar avisos, na hora certa, mesmo depois de reiniciar o celular. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:label="Ultron"
@@ -23,5 +28,13 @@
             </intent-filter>
         </activity>
         <receiver android:name=".Instalacao" android:exported="false" />
+        <receiver android:name=".Lembretes" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

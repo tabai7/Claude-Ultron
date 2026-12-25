@@ -15,10 +15,13 @@ import threading
 import time
 import unittest
 import zipfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
+
+import httpx2
+from google.genai import errors
 
 import arquivos
 import assinar
@@ -230,15 +233,128 @@ class TesteAssistente(unittest.TestCase):
             self.assertIn("minhas fotos.zip", nomes)
 
     def test_chaves_nao_sao_enviadas(self):
-        chat = mock.Mock()
+        gemini = self.criar_conversa()
         falsas = ("AIza" + "x" * 35, "ghp_" + "a" * 36, "minha-senha-do-env")
         with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "minha-senha-do-env"}):
             for falsa in falsas:
-                resposta = "".join(conversa.conversar(chat, f"use {falsa} aí", None))
+                resposta = "".join(gemini.enviar(None, f"use {falsa} aí", None, None))
                 self.assertIn("Bloqueado", resposta)
-            chat.send_message_stream.assert_not_called()
+            gemini.cliente.chats.create.assert_not_called()
             for normal in ("Oi, tudo bem?", "aizawa ligou", "tarefa sk-8 da AQ. X"):
                 self.assertFalse(seguranca.tem_chave(normal))
+
+    def criar_conversa(self):
+        """Uma conversa de teste, com um Gemini falso no lugar do verdadeiro."""
+        ambiente = {
+            "GEMINI_API_KEY": "chave-falsa",
+            "GEMINI_MODEL": "principal",
+            "GEMINI_MODEL_RESERVA": "reserva",
+        }
+        with (
+            mock.patch.dict(os.environ, ambiente),
+            mock.patch("conversa.genai.Client"),
+        ):
+            return conversa.Conversa()
+
+    def conversar(self, *resultados):
+        """Conversa com modelos falsos: cada resultado é uma resposta ou um erro."""
+        gemini = self.criar_conversa()
+        chats = []
+        for resultado in resultados:
+            chat = mock.Mock()
+            chat.send_message_stream.side_effect = [resultado]
+            chats.append(chat)
+        gemini.cliente.chats.create.side_effect = chats
+        resposta = "".join(gemini.enviar(self.banco, "oi", print, None))
+        usados = [
+            chamada.kwargs["model"]
+            for chamada in gemini.cliente.chats.create.call_args_list
+        ]
+        return resposta, usados
+
+    def test_reserva_entra_quando_o_gemini_esta_lotado(self):
+        certa = [mock.Mock(text="Olá!")]
+        lotado = errors.APIError(503, {"error": {"message": "lotado"}})
+        limite = errors.APIError(429, {"error": {"message": "limite"}})
+        demora = httpx2.ReadTimeout("demorou")
+        self.assertEqual(self.conversar(certa), ("Olá!", ["principal"]))
+        for erro in (lotado, limite, demora):
+            self.assertEqual(
+                self.conversar(erro, certa), ("Olá!", ["principal", "reserva"])
+            )
+        resposta, usados = self.conversar(lotado, limite)
+        self.assertIn("Limite gratuito atingido", resposta)
+        self.assertEqual(len(usados), 2)
+
+    def test_reserva_nao_resolve_chave_errada_nem_falta_de_internet(self):
+        recusada = errors.APIError(400, {"error": {"message": "API key not valid"}})
+        sem_internet = httpx2.ConnectError("sem rede")
+        for erro, texto in ((recusada, "chave"), (sem_internet, "internet")):
+            resposta, usados = self.conversar(erro)
+            self.assertIn(texto, resposta)
+            self.assertEqual(usados, ["principal"])
+
+    def test_nao_repete_o_pedido_se_algo_ja_foi_feito(self):
+        gemini = self.criar_conversa()
+
+        def cria_a_tarefa_e_cai(_, configuracao):
+            funcoes = {funcao.__name__: funcao for funcao in configuracao.tools}
+            funcoes["adicionar_tarefa"]("comprar pão")
+            raise errors.APIError(503, {"error": {"message": "lotado"}})
+
+        chat = gemini.cliente.chats.create.return_value
+        chat.send_message_stream.side_effect = cria_a_tarefa_e_cai
+        with contextlib.redirect_stdout(io.StringIO()):
+            resposta = "".join(gemini.enviar(self.banco, "oi", print, None))
+        self.assertIn("Parei no meio", resposta)
+        self.assertEqual(len(tarefas.listar(self.banco)), 1)
+
+    def test_horarios(self):
+        for texto, certo in (("15:30", "15:30"), ("9h", "09:00"), ("7h05", "07:05")):
+            self.assertEqual(tarefas.ler_hora(texto), certo)
+        for texto in ("", "15", "24:00", "15:60", "٣:00", "15:300", "abc"):
+            self.assertIsNone(tarefas.ler_hora(texto))
+
+        agora = datetime.now()
+        logo, antes = agora + timedelta(minutes=2), agora - timedelta(minutes=2)
+        # Sem data, vale o próximo horário: ainda hoje ou, se já passou, amanhã.
+        self.assertEqual(tarefas.dia_para(f"{logo:%H:%M}"), logo.date())
+        amanha = antes.date() + timedelta(days=1)
+        self.assertEqual(tarefas.dia_para(f"{antes:%H:%M}"), amanha)
+
+        self.comando("/tarefa tomar remédio")
+        self.assertIn("Exemplo", self.comando("/hora 1 25:00"))
+        self.comando("/prazo 1 05/01/2027")
+        self.assertIn("05/01/2027 às 15:30", self.comando("/hora 1 15h30"))
+        self.comando("/hora 1 nunca")
+        self.assertNotIn("15:30", self.comando("/tarefas"))
+        resposta = self.usar("adicionar_tarefa", "ligar", "05/01/2027", "26:00")
+        self.assertIn("Nada foi salvo", resposta)
+
+    def test_lembretes(self):
+        amanha = date.today() + timedelta(days=1)
+        tarefas.adicionar(self.banco, "sem prazo")
+        tarefas.adicionar(self.banco, "sem horário", amanha)
+        self.usar(
+            "adicionar_tarefa", "remédio", f"{amanha:%d/%m/%Y}", "08:00", "diaria"
+        )
+        tarefas.adicionar(self.banco, "antiga", date(2020, 1, 1), "10:00")
+        lista = tarefas.lembretes(self.banco)
+
+        # A repetida avisa em vários dias, mesmo que o celular fique longe de casa.
+        remedios = [aviso for aviso in lista if aviso["texto"] == "remédio"]
+        dias = [amanha + timedelta(days=n) for n in range(len(remedios))]
+        self.assertGreater(len(remedios), 20)
+        self.assertEqual([a["quando"] for a in remedios], [f"{d}T08:00" for d in dias])
+        # Sem horário, o celular lembra às 9 da manhã.
+        outros = [aviso["quando"] for aviso in lista if aviso["texto"] != "remédio"]
+        self.assertEqual(outros, [f"{amanha}T{tarefas.HORA_PADRAO}"])
+
+        # Uma repetida atrasada continua avisando; concluir passa o horário adiante.
+        self.comando("/prazo 3 01/01/2020")
+        self.assertTrue([a for a in tarefas.lembretes(self.banco) if a["numero"] == 3])
+        self.comando("/concluir 3")
+        self.assertEqual(tarefas.buscar(self.banco, 5)[5], "08:00")
 
     def test_contagem_de_dias(self):
         for dias, texto in ((0, "vence hoje"), (11, "vence em 11"), (-2, "há 2 dia")):
@@ -380,7 +496,7 @@ class TesteTela(unittest.TestCase):
         for troca in (
             mock.patch.dict(os.environ, ambiente),
             mock.patch("banco.ARQUIVO", Path(pasta.name, "teste.db")),
-            mock.patch("conversa.criar_chat", return_value=(None, mock.Mock())),
+            mock.patch("conversa.Conversa"),
         ):
             troca.start()
             self.addCleanup(troca.stop)

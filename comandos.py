@@ -16,6 +16,7 @@ AJUDA = """/tarefa comprar pão     adiciona uma tarefa
 /tarefas                mostra a lista
 /concluir 1             marca a tarefa 1 como feita
 /prazo 1 27/12/2026     define o prazo da tarefa 1
+/hora 1 15:30           avisa nesse horário (/hora 1 nunca tira o horário)
 /repetir 1 mensal       repete a tarefa (diaria, semanal, mensal ou nunca)
 /apagar 1               apaga a tarefa 1 de vez
 /abrir youtube          abre um site ou programa da lista
@@ -65,6 +66,15 @@ def prazo(banco, texto):
     if numero is None or data is None:
         return "Informe o número e a data. Exemplo: /prazo 1 27/12/2026"
     return tarefas.definir_prazo(banco, numero, data)
+
+
+def hora(banco, texto):
+    parte_numero, _, parte_hora = texto.partition(" ")
+    numero, horario = ler_numero(parte_numero), tarefas.ler_hora(parte_hora)
+    tirar = parte_hora.strip().lower() == "nunca"
+    if numero is None or (horario is None and not tirar):
+        return "Informe o número e o horário. Exemplo: /hora 1 15:30"
+    return tarefas.definir_hora(banco, numero, horario)
 
 
 def repetir(banco, texto):
@@ -143,6 +153,7 @@ COMANDOS = {
     "/tarefas": listar_tarefas,
     "/concluir": concluir,
     "/prazo": prazo,
+    "/hora": hora,
     "/repetir": repetir,
     "/apagar": apagar,
     "/abrir": abrir,

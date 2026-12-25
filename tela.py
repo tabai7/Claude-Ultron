@@ -51,7 +51,7 @@ class Assistente:
     """Guarda o que o notebook e o celular mostram: a conversa e os pedidos."""
 
     def __init__(self):
-        self._cliente, self.chat = conversa.criar_chat()
+        self.gemini = conversa.Conversa()
         self.chave_local = secrets.token_urlsafe(32)
         self.senha_celular = os.getenv("CELULAR_SENHA", "")
         self.ocupado = threading.Lock()
@@ -125,10 +125,9 @@ class Assistente:
                 texto = comandos.executar(dados, mensagem)
                 return [{"tipo": "aviso", "texto": texto}]
             avisos = []
-            configuracao = conversa.criar_configuracao(
-                dados, avisar=avisos.append, perguntar=self.perguntar
+            partes = self.gemini.enviar(
+                dados, mensagem, avisar=avisos.append, perguntar=self.perguntar
             )
-            partes = conversa.conversar(self.chat, mensagem, configuracao)
             resposta = "".join(partes).strip()
         falas = [{"tipo": "aviso", "texto": aviso} for aviso in avisos]
         return [*falas, {"tipo": "resposta", "texto": resposta or "(sem resposta)"}]
@@ -150,6 +149,7 @@ class Assistente:
                 for tarefa in tarefas.listar(dados)
             ]
             quantidade = len(memorias.listar(dados))
+            lembretes = tarefas.lembretes(dados)
         pedido = self.pedido
         if pedido:
             pedido = {
@@ -162,6 +162,7 @@ class Assistente:
         return {
             "nome": NOME,
             "tarefas": lista,
+            "lembretes": lembretes,
             "memorias": quantidade,
             "copia": copias.data_da_ultima(),
             "pedido": pedido,

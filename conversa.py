@@ -3,7 +3,7 @@
 import logging
 import os
 import sys
-from datetime import date
+from datetime import datetime
 
 import httpx2
 from dotenv import load_dotenv
@@ -25,6 +25,8 @@ INSTRUCOES = (
     "Escreva em texto simples, sem Markdown, pois a resposta aparece no terminal. "
     "Use as ferramentas para adicionar, listar, concluir, repetir e definir o "
     "prazo de tarefas. Só diga que fez algo se a ferramenta confirmar. "
+    "Quando o usuário pedir para ser lembrado em um horário, guarde a tarefa com a "
+    "hora: o programa avisa sozinho. Calcule pedidos como daqui a duas horas. "
     "Antes de concluir ou mudar uma tarefa, consulte a lista para achar o número. "
     "Ao falar de prazos, use a contagem de dias da lista: só é para hoje o que diz "
     "vence hoje. "
@@ -40,16 +42,21 @@ INSTRUCOES = (
     "Para apagar uma memória, oriente a usar /memorias e /esquecer com o número."
 )
 
+# Usados quando o .env não escolhe outros. Os dois são gratuitos e têm limites separados.
+MODELO = "gemini-flash-lite-latest"
+MODELO_RESERVA = "gemini-3.1-flash-lite"
+ESPERA = 20_000  # milésimos de segundo sem nenhuma resposta
+
 DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
 
 def criar_configuracao(banco, avisar, perguntar):
     """Monta as instruções com a data, os atalhos e as memórias de agora."""
-    hoje = date.today()
-    # O Gemini não sabe que dia é hoje, então o programa informa.
+    agora = datetime.now()
+    # O Gemini não sabe que dia e que horas são, então o programa informa.
     partes = [
         INSTRUCOES,
-        f"Hoje é {DIAS[hoje.weekday()]}, {hoje:%d/%m/%Y}.",
+        f"Hoje é {DIAS[agora.weekday()]}, {agora:%d/%m/%Y}, e são {agora:%H:%M}.",
         f"Atalhos que você pode abrir: {', '.join(atalhos.nomes())}.",
     ]
     fatos = [texto for _, texto in memorias.listar(banco)]
@@ -61,36 +68,74 @@ def criar_configuracao(banco, avisar, perguntar):
     )
 
 
-def criar_chat():
-    """Lê o arquivo .env e abre uma conversa com o Gemini."""
-    load_dotenv()
-    chave = os.getenv("GEMINI_API_KEY")
-    modelo = os.getenv("GEMINI_MODEL") or "gemini-flash-lite-latest"
+def explicar(erro):
+    """Transforma um erro do Gemini em uma frase para o usuário."""
+    if isinstance(erro, httpx2.TimeoutException):
+        return "O Gemini demorou demais para responder. Tente daqui a pouco."
+    if isinstance(erro, httpx2.HTTPError):
+        return "Falha de conexão. Verifique sua internet e tente de novo."
+    if erro.code == 429:
+        return "Limite gratuito atingido. Espere 1 minuto e tente de novo."
+    if erro.code >= 500:
+        return "O Gemini está fora do ar ou lotado. Tente daqui a pouco."
+    if "API key" in str(erro.message):
+        return "O Gemini recusou a chave. Confira a GEMINI_API_KEY no .env."
+    return f"Erro {erro.code} do Gemini: {erro.message}"
 
-    if not chave or chave == "cole_sua_chave_aqui":
-        sys.exit("Chave não encontrada. Coloque a GEMINI_API_KEY no arquivo .env.")
 
-    cliente = genai.Client(api_key=chave)
-    # O chat guarda o histórico na memória enquanto o programa está aberto.
-    return cliente, cliente.chats.create(model=modelo)
+def vale_a_reserva(erro):
+    """Diz se outro modelo pode resolver: lotação, limite atingido ou demora."""
+    if isinstance(erro, errors.APIError):
+        return erro.code in (404, 429) or erro.code >= 500
+    return isinstance(erro, httpx2.TimeoutException)
 
 
-def conversar(chat, mensagem, configuracao):
-    """Envia a mensagem e devolve a resposta em pedaços, conforme ela chega."""
-    if seguranca.tem_chave(mensagem):
-        yield f"[{seguranca.BLOQUEADO}]"
-        return
-    try:
-        for pedaco in chat.send_message_stream(mensagem, configuracao):
-            yield pedaco.text or ""
-    except errors.APIError as erro:
-        if erro.code == 429:
-            yield "\n[Limite gratuito atingido. Espere 1 minuto e tente de novo.]"
-        elif erro.code >= 500:
-            yield "\n[O Gemini está fora do ar ou lotado. Tente daqui a pouco.]"
-        elif "API key" in str(erro.message):
-            yield "\n[O Gemini recusou a chave. Confira a GEMINI_API_KEY no .env.]"
-        else:
-            yield f"\n[Erro {erro.code} do Gemini: {erro.message}]"
-    except httpx2.HTTPError:
-        yield "\n[Falha de conexão. Verifique sua internet e tente de novo.]"
+class Conversa:
+    """Uma conversa com o Gemini. O histórico fica só na memória do programa."""
+
+    def __init__(self):
+        load_dotenv()
+        chave = os.getenv("GEMINI_API_KEY")
+        if not chave or chave == "cole_sua_chave_aqui":
+            sys.exit("Chave não encontrada. Coloque a GEMINI_API_KEY no arquivo .env.")
+        # O cabeçalho impede o Gemini de cortar respostas longas que já começaram.
+        opcoes = types.HttpOptions(timeout=ESPERA, headers={"X-Server-Timeout": "120"})
+        self.cliente = genai.Client(api_key=chave, http_options=opcoes)
+        principal = os.getenv("GEMINI_MODEL") or MODELO
+        reserva = os.getenv("GEMINI_MODEL_RESERVA") or MODELO_RESERVA
+        self.modelos = list(dict.fromkeys((principal, reserva)))
+        self.historico = []
+
+    def enviar(self, banco, mensagem, avisar, perguntar):
+        """Envia a mensagem e devolve a resposta em pedaços, conforme ela chega."""
+        if seguranca.tem_chave(mensagem):
+            yield f"[{seguranca.BLOQUEADO}]"
+            return
+        # Depois que algo aconteceu, repetir o pedido poderia fazer a ação duas vezes.
+        comecou = False
+
+        def anotar(funcao):
+            def anotada(*dados):
+                nonlocal comecou
+                comecou = True
+                return funcao(*dados)
+
+            return anotada
+
+        configuracao = criar_configuracao(banco, anotar(avisar), anotar(perguntar))
+        for modelo in self.modelos:
+            chat = self.cliente.chats.create(model=modelo, history=self.historico)
+            try:
+                for pedaco in chat.send_message_stream(mensagem, configuracao):
+                    if pedaco.text:
+                        comecou = True
+                        yield pedaco.text
+                self.historico = chat.get_history(curated=True)
+                return
+            except (errors.APIError, httpx2.HTTPError) as erro:
+                falha = erro
+                if comecou or not vale_a_reserva(erro):
+                    break
+        yield f"\n[{explicar(falha)}]"
+        if comecou:
+            yield "\n[Parei no meio. O que aparece acima já foi feito.]"

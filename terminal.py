@@ -11,8 +11,7 @@ from personalidade import NOME
 
 
 def main():
-    # "_cliente" precisa continuar existindo enquanto o chat estiver em uso.
-    _cliente, chat = conversa.criar_chat()
+    gemini = conversa.Conversa()
     dados = banco.abrir()
     print(f"{NOME} online. Digite 'sair' para encerrar.")
     print("Digite /ajuda para ver os comandos.\n")
@@ -39,12 +38,12 @@ def main():
             print(comandos.executar(dados, mensagem) + "\n")
         else:
             print(f"{NOME}: ", end="", flush=True)
-            configuracao = conversa.criar_configuracao(
+            for pedaco in gemini.enviar(
                 dados,
+                mensagem,
                 avisar=lambda texto: print(f"\n[{texto}]"),
                 perguntar=permissoes.perguntar_no_terminal,
-            )
-            for pedaco in conversa.conversar(chat, mensagem, configuracao):
+            ):
                 print(pedaco, end="", flush=True)
             print("\n")
 

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -120,6 +121,33 @@ def conferir_travamentos():
     print("ok: o aplicativo não travou nenhuma vez")
 
 
+def marcados():
+    """Conta os lembretes que o Android tem marcados para o aplicativo."""
+    alarmes = adb("shell", "dumpsys alarm").decode(errors="replace")
+    pendentes = alarmes.split("Alarm Stats:")[0]
+    return pendentes.count("tag=*walarm*:app.ultron.AVISAR")
+
+
+def aviso_na_tela(texto):
+    avisos = adb("shell", "dumpsys notification --noredact").decode(errors="replace")
+    ativos = avisos.split("Notification List:")[-1].split("mArchive")[0]
+    return "pkg=app.ultron" in ativos and texto in ativos
+
+
+def esperar_que(condicao, falha, segundos=20):
+    limite = time.time() + segundos
+    while not condicao():
+        if time.time() > limite:
+            foto("falha")
+            print(adb("shell", "dumpsys alarm | grep -A8 app.ultron").decode()[-4000:])
+            raise SystemExit(f"FALHOU: {falha}")
+        time.sleep(1)
+
+
+def ler(relogio):
+    return datetime.strptime(relogio, "%d %H:%M")
+
+
 def versao_instalada():
     pacote = adb("shell", "dumpsys package app.ultron").decode()
     return int(re.search(r"versionCode=(\d+)", pacote).group(1))
@@ -164,6 +192,14 @@ def main():
         esperar("Tarefa 2 adicionada")
         print("ok: a conversa do notebook aparece no celular")
 
+        # Só depois do primeiro lembrete o aplicativo pede para mostrar avisos.
+        dizer_no_notebook("/repetir 1 nunca")
+        dizer_no_notebook("/hora 1 12:00")
+        dizer_no_notebook("/repetir 1 diaria")
+        tocar(esperar("Allow", tipo="Button"))
+        esperar_que(lambda: marcados() >= 29, "os lembretes não foram marcados")
+        print(f"ok: pediu permissão e marcou {marcados()} lembretes no Android")
+
         assert versao_instalada() == 1
         adb("shell", "appops set app.ultron REQUEST_INSTALL_PACKAGES allow")
         tocar(esperar("Atualizar aplicativo", tipo="Button"))
@@ -176,13 +212,42 @@ def main():
         assert versao_instalada() == nova, versao_instalada()
         print(f"ok: atualizou da versão 1 para a {nova}, direto do notebook")
 
+        esperar_que(lambda: marcados() >= 29, "a atualização perdeu os lembretes")
+        print("ok: os lembretes continuam marcados depois de atualizar")
+
         abrir_app()
         esperar("Em espera")
         assert not [n for n in elementos() if n.get("text") == "Atualizar aplicativo"]
         print("ok: depois de atualizar, entra direto e continua conectado")
+
+        horario = datetime.now() + timedelta(minutes=2)
+        relogio = adb("shell", "date '+%d %H:%M'").decode().strip()
+        assert abs(ler(relogio) - ler(f"{datetime.now():%d %H:%M}")) <= timedelta(
+            minutes=1
+        ), relogio
+        dizer_no_notebook(f"/hora 2 {horario:%H:%M}")
+        esperar(f"{horario:%H:%M}")
+        time.sleep(4)
     finally:
         notebook.terminate()
         notebook.wait()
+
+    # O lembrete precisa tocar sozinho: aplicativo fechado e notebook desligado.
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(2)
+    adb("shell", "am", "kill", "app.ultron")
+    esperar_que(lambda: not adb("shell", "pidof", "app.ultron").strip(), "não fechou")
+    assert not aviso_na_tela("pedida no notebook")
+    esperar_que(
+        lambda: aviso_na_tela("pedida no notebook"), "o lembrete não tocou", 150
+    )
+    atraso = (datetime.now() - horario.replace(second=0)).total_seconds()
+    assert atraso >= 0, atraso
+    print(f"ok: avisou sozinho, {atraso:.0f} s depois do horário marcado")
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tocar(esperar("pedida no notebook"))
+    esperar_que(lambda: adb("shell", "pidof", "app.ultron").strip(), "não abriu")
+    print("ok: tocar no aviso abre o aplicativo")
 
     # Outro computador, no mesmo endereço, com outro certificado.
     celular.ARQUIVO.unlink()

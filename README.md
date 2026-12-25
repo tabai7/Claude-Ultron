@@ -39,8 +39,8 @@ aguarda a sua autorização, com a contagem em volta. Um fio liga cada tarefa a 
 Se o computador não tiver placa de vídeo, entra sozinho um modo mais leve. Se o
 aparelho tiver uma voz em português instalada, aparece o botão para ligar a voz.
 
-A tela mostra avisos do sistema com as tarefas atrasadas e de hoje, se você clicar
-em "Ativar avisos". Ela precisa estar aberta para isso.
+Se você clicar em "Ativar avisos", a tela também mostra lembretes e as tarefas do dia
+em avisos do Windows. Ela precisa estar aberta para isso.
 
 ## No celular
 
@@ -96,6 +96,7 @@ aumente o número em `android/versao.txt` e rode `android/montar.sh`.
 | `/tarefas` | Mostra a lista |
 | `/concluir 1` | Marca a tarefa 1 como feita |
 | `/prazo 1 27/12/2026` | Define o prazo da tarefa 1 |
+| `/hora 1 15:30` | Avisa nesse horário (`/hora 1 nunca` tira o horário) |
 | `/repetir 1 mensal` | Repete a tarefa: diaria, semanal, mensal ou nunca |
 | `/apagar 1` | Apaga a tarefa 1 de vez |
 | `/ajuda` | Mostra os comandos |
@@ -103,13 +104,35 @@ aumente o número em `android/versao.txt` e rode `android/montar.sh`.
 Você também pode pedir conversando: "me lembra de comprar pão amanhã" ou
 "o que falta fazer?". As linhas entre colchetes, como
 `[Tarefa 1 adicionada: comprar pão]`, confirmam o que foi salvo de verdade.
-O Ultron só mostra os prazos; ele não envia alertas.
 
 As tarefas ficam no arquivo `dados.db`, na pasta do projeto, e não vão para o
 GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
 das tarefas é enviado ao Gemini.
 
 Ao concluir uma tarefa repetida, o Ultron cria a próxima sozinho.
+
+## Lembretes
+
+Peça "me avisa às 15h para ligar para o banco" ou use `/hora`. Uma tarefa com prazo e
+sem horário é lembrada às 9 da manhã, só no celular.
+
+**No celular**, o próprio Android dá o aviso na hora certa, com o aplicativo fechado e o
+notebook desligado. Na primeira vez, permita os avisos. O celular recebe a lista quando
+o aplicativo está aberto e conectado ao notebook. Por isso, depois de criar ou concluir
+algo só no notebook, abra o aplicativo em casa para ele se atualizar. Tarefas repetidas
+já levam as próximas vezes, então continuam avisando em uma viagem.
+
+Alguns celulares economizam bateria fechando aplicativos. Se um aviso não tocar, procure
+nas configurações do Android a bateria do Ultron e escolha "Sem restrições".
+
+**No notebook**, o lembrete aparece na conversa enquanto a tela estiver aberta.
+
+## Quando o Gemini está lotado
+
+A camada gratuita às vezes fica lotada ou atinge o limite. Nesse caso, o Ultron usa
+sozinho um segundo modelo gratuito, sem perder o assunto. Os dois modelos podem ser
+trocados no `.env`, em `GEMINI_MODEL` e `GEMINI_MODEL_RESERVA`. Os comandos com `/`
+funcionam sempre, porque não usam o Gemini.
 
 ## Cópias de segurança
 
@@ -194,3 +217,4 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 11. Interface holográfica
 - [x] 12. Aplicativo Android com conexão criptografada
 - [x] 13. Conversa sincronizada e atualizações do notebook e do celular
+- [x] 14. Lembretes com horário no celular e modelo reserva

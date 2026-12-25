@@ -30,18 +30,24 @@ def criar_ferramentas(banco, avisar, perguntar):
     def autorizado(acao, detalhes=""):
         return permissoes.pedir(banco, perguntar, acao, detalhes)
 
-    def adicionar_tarefa(descricao: str, prazo: str = "", repete: str = "") -> str:
-        """Adiciona uma tarefa. Prazo e repetição são opcionais.
+    def adicionar_tarefa(
+        descricao: str, prazo: str = "", hora: str = "", repete: str = ""
+    ) -> str:
+        """Adiciona uma tarefa ou um lembrete. Só a descrição é obrigatória.
 
-        O prazo usa o formato DD/MM/AAAA. A repetição pode ser diaria, semanal ou
+        O prazo usa o formato DD/MM/AAAA. Com a hora, no formato HH:MM, o usuário
+        recebe um aviso nesse horário. A repetição pode ser diaria, semanal ou
         mensal, e exige um prazo.
         """
         data = tarefas.ler_data(prazo) if prazo else None
+        horario = tarefas.ler_hora(hora) if hora else None
         if prazo and data is None:
             return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
-        if repete and (data is None or repete not in tarefas.FREQUENCIAS):
+        if hora and horario is None:
+            return "Nada foi salvo: hora inválida. Use HH:MM."
+        if repete and (not (data or horario) or repete not in tarefas.FREQUENCIAS):
             return "Nada foi salvo: use diaria, semanal ou mensal, e informe o prazo."
-        numero = tarefas.adicionar(banco, descricao, data)
+        numero = tarefas.adicionar(banco, descricao, data, horario)
         if repete:
             tarefas.repetir(banco, numero, repete)
         detalhes = tarefas.detalhes(tarefas.buscar(banco, numero))
@@ -68,6 +74,13 @@ def criar_ferramentas(banco, avisar, perguntar):
         if data is None:
             return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
         return feito(tarefas.definir_prazo(banco, numero, data))
+
+    def definir_hora(numero: int, hora: str) -> str:
+        """Define o horário do aviso de uma tarefa, em HH:MM. Vazio tira o horário."""
+        horario = tarefas.ler_hora(hora) if hora else None
+        if hora and horario is None:
+            return "Nada foi salvo: hora inválida. Use HH:MM."
+        return feito(tarefas.definir_hora(banco, numero, horario))
 
     def repetir_tarefa(numero: int, frequencia: str) -> str:
         """Faz uma tarefa com prazo se repetir: diaria, semanal, mensal ou nunca."""
@@ -180,6 +193,7 @@ def criar_ferramentas(banco, avisar, perguntar):
         listar_tarefas,
         concluir_tarefa,
         definir_prazo,
+        definir_hora,
         repetir_tarefa,
         abrir_atalho,
         guardar_memoria,

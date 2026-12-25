@@ -1,10 +1,15 @@
 """Guarda as tarefas do Ultron em um banco de dados SQLite."""
 
 import calendar
-from datetime import date, datetime, timedelta
+import re
+from datetime import date, datetime, time, timedelta
 
 FREQUENCIAS = ("diaria", "semanal", "mensal")
-COLUNAS = "id, descricao, concluida, prazo, repete"
+COLUNAS = "id, descricao, concluida, prazo, repete, hora"
+
+# Uma tarefa com prazo e sem horário é lembrada de manhã.
+HORA_PADRAO = "09:00"
+LIMITE_LEMBRETES = 60
 
 
 def criar_tabela(banco):
@@ -16,25 +21,28 @@ def criar_tabela(banco):
             descricao TEXT NOT NULL,
             concluida INTEGER NOT NULL DEFAULT 0,
             prazo TEXT,
-            repete TEXT
+            repete TEXT,
+            hora TEXT
         )
         """
     )
     # Bancos criados em etapas anteriores ainda não têm estas colunas.
     existentes = [coluna[1] for coluna in banco.execute("PRAGMA table_info(tarefas)")]
-    for coluna in ("prazo", "repete"):
+    for coluna in ("prazo", "repete", "hora"):
         if coluna not in existentes:
             banco.execute(f"ALTER TABLE tarefas ADD COLUMN {coluna} TEXT")
 
 
-def adicionar(banco, descricao, prazo=None):
+def adicionar(banco, descricao, prazo=None, hora=None):
     """Guarda uma tarefa nova e devolve o número dela."""
+    if hora and not prazo:
+        prazo = dia_para(hora)
     # "with banco" salva a mudança no arquivo.
     # O "?" trata o texto como dado, nunca como comando do banco.
     with banco:
         cursor = banco.execute(
-            "INSERT INTO tarefas (descricao, prazo) VALUES (?, ?)",
-            (descricao, prazo.isoformat() if prazo else None),
+            "INSERT INTO tarefas (descricao, prazo, hora) VALUES (?, ?, ?)",
+            (descricao, prazo.isoformat() if prazo else None, hora),
         )
     return cursor.lastrowid
 
@@ -83,7 +91,7 @@ def concluir(banco, numero):
     tarefa = buscar(banco, numero)
     if tarefa is None:
         return f"Não encontrei a tarefa {numero}."
-    _, descricao, concluida, prazo, repete = tarefa
+    _, descricao, concluida, prazo, repete, hora = tarefa
     if concluida:
         return f"A tarefa {numero} já estava concluída."
 
@@ -94,8 +102,8 @@ def concluir(banco, numero):
             return f"Tarefa {numero} concluída."
         proxima = proxima_data(date.fromisoformat(prazo), repete, date.today())
         cursor = banco.execute(
-            "INSERT INTO tarefas (descricao, prazo, repete) VALUES (?, ?, ?)",
-            (descricao, proxima.isoformat(), repete),
+            "INSERT INTO tarefas (descricao, prazo, repete, hora) VALUES (?, ?, ?, ?)",
+            (descricao, proxima.isoformat(), repete, hora),
         )
     return (
         f"Tarefa {numero} concluída. "
@@ -124,6 +132,23 @@ def definir_prazo(banco, numero, prazo):
             (prazo.isoformat(), repete, numero),
         )
     return f"Prazo da tarefa {numero}: {prazo:%d/%m/%Y}"
+
+
+def definir_hora(banco, numero, hora):
+    """Define o horário do lembrete, ou tira o horário se "hora" for None."""
+    tarefa = buscar(banco, numero)
+    if tarefa is None:
+        return f"Não encontrei a tarefa {numero}."
+    prazo = tarefa[3]
+    if hora and not prazo:
+        prazo = dia_para(hora).isoformat()
+    with banco:
+        banco.execute(
+            "UPDATE tarefas SET hora = ?, prazo = ? WHERE id = ?", (hora, prazo, numero)
+        )
+    if hora is None:
+        return f"A tarefa {numero} não tem mais horário."
+    return f"Lembrete da tarefa {numero}: {detalhes(buscar(banco, numero))}"
 
 
 def repetir(banco, numero, frequencia):
@@ -157,34 +182,98 @@ def ler_data(texto):
         return None
 
 
+def ler_hora(texto):
+    """Transforma "15:30", "15h30" ou "15h" em "15:30". Devolve None se não der."""
+    partes = re.fullmatch(r"(\d{1,2})[:h](\d{2})?", texto.strip().lower(), re.ASCII)
+    if partes is None:
+        return None
+    try:
+        return f"{time(int(partes[1]), int(partes[2] or 0)):%H:%M}"
+    except ValueError:
+        return None
+
+
+def dia_para(hora):
+    """Escolhe o dia de um horário sem data: hoje ou, se já passou, amanhã."""
+    agora = datetime.now()
+    return agora.date() + timedelta(days=hora <= f"{agora:%H:%M}")
+
+
+def momento(prazo, hora):
+    """Junta "2026-12-27" e "15:30" em uma data com horário."""
+    return datetime.fromisoformat(f"{prazo}T{hora or HORA_PADRAO}")
+
+
+def lembretes(banco):
+    """Devolve os próximos avisos, do mais cedo para o mais tarde.
+
+    Uma tarefa repetida já inclui as próximas vezes. Assim, o celular continua
+    avisando mesmo que passe dias longe do notebook.
+    """
+    # Inclui a última hora, para o notebook mostrar o que venceu com a tela fechada.
+    inicio = datetime.now() - timedelta(hours=1)
+    avisos = []
+    for numero, descricao, concluida, prazo, repete, hora in listar(banco):
+        if concluida or not prazo:
+            continue
+        dia = date.fromisoformat(prazo)
+        vezes = 1
+        if repete:
+            vezes = LIMITE_LEMBRETES // 2
+            if momento(dia, hora) < inicio:
+                dia = proxima_data(dia, repete, inicio.date())
+        for _ in range(vezes):
+            quando = momento(dia, hora)
+            if quando >= inicio:
+                avisos.append(
+                    {
+                        "numero": numero,
+                        "texto": descricao,
+                        "quando": quando.isoformat(timespec="minutes"),
+                        "marcado": bool(hora),
+                    }
+                )
+            if repete:
+                dia = proxima_data(dia, repete, dia)
+    return sorted(avisos, key=lambda aviso: aviso["quando"])[:LIMITE_LEMBRETES]
+
+
 def situacao(tarefa):
     """Devolve "ATRASADA", "HOJE" ou um texto vazio."""
-    _, _, concluida, prazo, _ = tarefa
+    _, _, concluida, prazo, _, hora = tarefa
     if concluida or not prazo:
         return ""
     data = date.fromisoformat(prazo)
-    if data < date.today():
-        return "ATRASADA"
-    return "HOJE" if data == date.today() else ""
+    if data > date.today():
+        return ""
+    passou = data < date.today() or (hora and momento(prazo, hora) < datetime.now())
+    return "ATRASADA" if passou else "HOJE"
 
 
 def contagem(tarefa):
     """Diz quanto falta para o prazo. O Gemini erra essa conta; o programa, não."""
-    _, _, concluida, prazo, _ = tarefa
+    _, _, concluida, prazo, _, _ = tarefa
     if concluida or not prazo:
         return ""
     dias = (date.fromisoformat(prazo) - date.today()).days
     if dias < 0:
         return f"atrasada há {-dias} dia(s)"
-    return f"vence em {dias} dia(s)" if dias else "vence hoje"
+    if dias:
+        return f"vence em {dias} dia(s)"
+    return (
+        "era para hoje e o horário já passou"
+        if situacao(tarefa) == "ATRASADA"
+        else "vence hoje"
+    )
 
 
 def detalhes(tarefa):
-    """Devolve o prazo e a repetição em texto, como "05/01/2027, mensal"."""
-    _, _, _, prazo, repete = tarefa
+    """Devolve prazo, horário e repetição, como "05/01/2027 às 15:30, mensal"."""
+    _, _, _, prazo, repete, hora = tarefa
     partes = []
     if prazo:
-        partes.append(f"{date.fromisoformat(prazo):%d/%m/%Y}")
+        texto = f"{date.fromisoformat(prazo):%d/%m/%Y}"
+        partes.append(f"{texto} às {hora}" if hora else texto)
     if repete:
         partes.append(repete.partition(":")[0])
     return ", ".join(partes)

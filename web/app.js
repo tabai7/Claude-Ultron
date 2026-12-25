@@ -205,14 +205,38 @@ async function responderPedido(autorizo) {
   if (id) await chamar("/api/permissao", { id, autorizo }).catch(() => {});
 }
 
-// Um aviso do sistema por dia, só no notebook, para tarefas atrasadas ou de hoje.
+// No celular, quem avisa é o próprio Android, mesmo com o aplicativo fechado. No
+// notebook, é esta página, enquanto estiver aberta.
+let lembretesEnviados = "";
+function cuidarDosLembretes(lembretes, tarefas) {
+  if (window.Aparelho?.agendar) {
+    const lista = JSON.stringify(lembretes);
+    if (lista !== lembretesEnviados) window.Aparelho.agendar(lista);
+    lembretesEnviados = lista;
+    $("avisos").hidden = !lembretes.length || window.Aparelho.avisosLigados();
+    return;
+  }
+  const podeAvisar = "Notification" in window && isSecureContext;
+  $("avisos").hidden = !podeAvisar || Notification.permission !== "default";
+  const mostrados = JSON.parse(localStorage.getItem("mostrados") || "[]");
+  lembretes.filter((lembrete) => lembrete.marcado).forEach(({ numero, texto, quando }) => {
+    const marca = `${numero} ${quando}`;
+    if (new Date(quando) > new Date() || mostrados.includes(marca)) return;
+    mostrados.push(marca);
+    falar("aviso", `Lembrete: ${texto} (${quando.slice(11)})`);
+    if (podeAvisar && Notification.permission === "granted") {
+      new Notification("Lembrete", { body: texto, icon: "icone.svg", tag: marca, requireInteraction: true });
+    }
+  });
+  localStorage.setItem("mostrados", JSON.stringify(mostrados.slice(-50)));
+  if (podeAvisar && Notification.permission === "granted") avisarUrgentes(tarefas);
+}
+
+// Um aviso por dia no notebook, com as tarefas atrasadas ou de hoje.
 function avisarUrgentes(tarefas) {
-  if (!("Notification" in window) || !isSecureContext) return;
-  $("avisos").hidden = Notification.permission !== "default";
   const urgentes = tarefas.filter((tarefa) => tarefa.situacao);
   const hoje = new Date().toDateString();
-  if (Notification.permission !== "granted" || !urgentes.length) return;
-  if (localStorage.getItem("avisado") === hoje) return;
+  if (!urgentes.length || localStorage.getItem("avisado") === hoje) return;
   localStorage.setItem("avisado", hoje);
   new Notification("Tarefas para hoje", {
     body: urgentes.map((tarefa) => `${tarefa.descricao} (${tarefa.situacao})`).join("\n"),
@@ -243,7 +267,7 @@ async function atualizar() {
     mostrarTarefas(estado.tarefas);
     mostrarPedido(estado.pedido);
     mudarEstado();
-    avisarUrgentes(estado.tarefas);
+    cuidarDosLembretes(estado.lembretes, estado.tarefas);
     return true;
   } catch {
     conectado = false;
@@ -314,7 +338,11 @@ $("entrada").onsubmit = async (evento) => {
 $("autorizar").onclick = () => responderPedido(true);
 $("recusar").onclick = () => responderPedido(false);
 $("permissao").oncancel = () => responderPedido(false);
-$("avisos").onclick = async () => { await Notification.requestPermission(); atualizar(); };
+$("avisos").onclick = async () => {
+  if (window.Aparelho?.agendar) window.Aparelho.ligarAvisos();
+  else await Notification.requestPermission();
+  atualizar();
+};
 $("atualizar").onclick = () => window.Aparelho.atualizar();
 $("voz").onclick = () => {
   localStorage.setItem("voz", localStorage.getItem("voz") === "sim" ? "nao" : "sim");

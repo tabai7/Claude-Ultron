@@ -1,12 +1,17 @@
 package app.ultron;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.net.http.SslCertificate;
 import android.net.http.SslError;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
@@ -26,7 +31,8 @@ import java.util.Arrays;
 
 /**
  * O aplicativo inteiro. Ele encontra o notebook no Wi-Fi, confere a identidade dele e
- * mostra o Ultron. As respostas e as tarefas ficam no notebook.
+ * mostra o Ultron. A conversa e as tarefas ficam no notebook; só os próximos lembretes são
+ * guardados aqui, em Lembretes.java.
  */
 public class Principal extends Activity {
     static final int PORTA = 8766;
@@ -87,6 +93,13 @@ public class Principal extends Activity {
         recado = new String[] {estado, texto};
         conectado = false;
         tela.loadUrl(TELA_CONECTAR);
+    }
+
+    /** Desde o Android 13, cada aplicativo precisa pedir para mostrar avisos. */
+    private void pedirAvisos() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0);
+        }
     }
 
     /** Pergunta a todos os aparelhos do Wi-Fi qual deles é o notebook. */
@@ -249,9 +262,35 @@ public class Principal extends Activity {
                     dados.getString("identidade", ""), dados.getString("senha", "")));
         }
 
+        /** Recebe do notebook os próximos lembretes. */
+        @JavascriptInterface
+        public void agendar(String lista) {
+            runOnUiThread(() -> {
+                Lembretes.agendar(Principal.this, lista);
+                // Pergunta uma única vez; depois disso, fica o botão "Ativar avisos".
+                if (!lista.equals("[]") && !avisosLigados() && !dados.getBoolean("perguntou", false)) {
+                    dados.edit().putBoolean("perguntou", true).apply();
+                    pedirAvisos();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean avisosLigados() {
+            return getSystemService(NotificationManager.class).areNotificationsEnabled();
+        }
+
+        /** Se o Android não perguntar mais, abre a tela onde se ligam os avisos. */
+        @JavascriptInterface
+        public void ligarAvisos() {
+            runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
+        }
+
         @JavascriptInterface
         public void esquecer() {
             runOnUiThread(() -> {
+                Lembretes.agendar(Principal.this, "[]");
                 dados.edit().clear().apply();
                 endereco = "";
                 mostrarConexao("espera", "Pronto. Abra o Ultron no notebook e conecte de novo.");
