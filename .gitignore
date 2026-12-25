@@ -4,6 +4,7 @@
 # Tarefas pessoais
 jarvis.db
 jarvis.db-journal
+copias/
 
 # Arquivos gerados pelo Python
 .venv/

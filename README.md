@@ -34,6 +34,7 @@ Digite `sair` para encerrar.
 | `/tarefas` | Mostra a lista |
 | `/concluir 1` | Marca a tarefa 1 como feita |
 | `/prazo 1 27/12/2026` | Define o prazo da tarefa 1 |
+| `/repetir 1 mensal` | Repete a tarefa: diaria, semanal, mensal ou nunca |
 | `/apagar 1` | Apaga a tarefa 1 de vez |
 | `/ajuda` | Mostra os comandos |
 
@@ -45,6 +46,18 @@ O Jarvis só mostra os prazos; ele não envia alertas.
 As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto, e não vão para o
 GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
 das tarefas é enviado ao Gemini.
+
+Ao concluir uma tarefa repetida, o Jarvis cria a próxima sozinho.
+
+## Cópias de segurança
+
+Uma vez por dia, ao abrir, o Jarvis copia o `jarvis.db` para a pasta `copias` e
+guarda as 7 mais novas. Use `/copia` para copiar na hora. Para se proteger também
+de perda ou defeito do notebook, coloque em `PASTA_COPIAS`, no `.env`, uma pasta do
+OneDrive ou do Google Drive.
+
+Para restaurar: feche o Jarvis, copie o arquivo desejado para a pasta do projeto e
+troque o nome dele para `jarvis.db`.
 
 ## Memória
 
@@ -82,6 +95,11 @@ Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o históri
 lista, e procurar, ler ou criar arquivos pela conversa. Ao autorizar a leitura, o
 texto do arquivo é enviado ao Gemini.
 
+## Chaves
+
+Nunca cole chaves ou senhas na conversa. O Jarvis bloqueia os formatos mais comuns
+antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
+
 ## Testes
 
 `python -m unittest` confere se tudo continua funcionando depois de uma mudança.
@@ -95,3 +113,4 @@ texto do arquivo é enviado ao Gemini.
 - [x] 5. Abrir atalhos e procurar arquivos
 - [x] 6. Memória e testes automáticos no Windows
 - [x] 7. Sistema de permissões
+- [x] 8. Trava de chaves, cópia de segurança e tarefas repetidas

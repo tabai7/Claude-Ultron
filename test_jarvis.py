@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import sqlite3
 import tempfile
 import unittest
 from datetime import date, timedelta
@@ -11,30 +12,31 @@ from unittest import mock
 
 import arquivos
 import atalhos
+import banco
+import comandos
+import conversa
+import copias
 import ferramentas
-import jarvis
-import memorias
 import permissoes
+import seguranca
 import tarefas
 
 
 class TesteJarvis(unittest.TestCase):
     def setUp(self):
         # ":memory:" cria um banco temporário, sem tocar nas tarefas reais.
-        self.banco = tarefas.abrir_banco(":memory:")
-        memorias.criar_tabela(self.banco)
-        permissoes.criar_tabela(self.banco)
+        self.banco = banco.abrir(":memory:")
         self.addCleanup(self.banco.close)
 
     def comando(self, texto):
-        saida = io.StringIO()
-        with contextlib.redirect_stdout(saida):
-            jarvis.executar_comando(self.banco, texto)
-        return saida.getvalue()
+        return comandos.executar(self.banco, texto)
 
     def usar(self, ferramenta, *dados, resposta=""):
         """Chama uma ferramenta como o Gemini faria, com a resposta do usuário."""
-        funcoes = {f.__name__: f for f in ferramentas.criar_ferramentas(self.banco)}
+        lista = ferramentas.criar_ferramentas(
+            self.banco, print, permissoes.perguntar_no_terminal
+        )
+        funcoes = {funcao.__name__: funcao for funcao in lista}
         self.tela = io.StringIO()
         with (
             contextlib.redirect_stdout(self.tela),
@@ -56,12 +58,15 @@ class TesteJarvis(unittest.TestCase):
             self.assertIn("Exemplo", self.comando(texto))
         self.assertIn("Não encontrei", self.comando("/apagar 9"))
 
+    def instrucoes(self):
+        return conversa.criar_configuracao(self.banco, None, None).system_instruction
+
     def test_memorias_entram_e_saem_das_instrucoes(self):
         self.comando("/lembrar gosto de café")
-        instrucoes = jarvis.criar_configuracao(self.banco).system_instruction
+        instrucoes = self.instrucoes()
         self.assertIn("gosto de café", instrucoes)
         self.comando("/esquecer 1")
-        instrucoes = jarvis.criar_configuracao(self.banco).system_instruction
+        instrucoes = self.instrucoes()
         self.assertNotIn("gosto de café", instrucoes)
 
     def test_urgentes_so_inclui_pendentes_ate_hoje(self):
@@ -151,6 +156,73 @@ class TesteJarvis(unittest.TestCase):
                 self.usar("criar_nota", "nova.txt", "olá", resposta="sim")
                 self.usar("criar_nota", "nova", "outro", resposta="sim")
                 self.assertEqual(arquivos.ler(Path(pasta, "nova.txt")), "olá")
+
+    def test_tarefa_repetida_cria_a_proxima_uma_so_vez(self):
+        self.comando("/tarefa aluguel")
+        self.assertIn("Defina antes um prazo", self.comando("/repetir 1 mensal"))
+        self.comando("/prazo 1 05/01/2090")
+        self.comando("/repetir 1 mensal")
+        self.assertIn("05/02/2090", self.comando("/concluir 1"))
+        self.assertIn("já estava", self.comando("/concluir 1"))
+        self.assertEqual(len(tarefas.listar(self.banco)), 2)
+        self.comando("/repetir 2 nunca")
+        self.assertEqual(self.comando("/concluir 2"), "Tarefa 2 concluída.")
+
+    def test_calculo_da_proxima_data(self):
+        def proxima(prazo, repete, hoje):
+            datas = date.fromisoformat(prazo), date.fromisoformat(hoje)
+            return str(tarefas.proxima_data(datas[0], repete, datas[1]))
+
+        for prazo, repete, hoje, esperado in (
+            ("2027-01-31", "mensal:31", "2027-01-31", "2027-02-28"),
+            ("2027-02-28", "mensal:31", "2027-02-28", "2027-03-31"),
+            ("2026-12-05", "mensal:5", "2026-12-05", "2027-01-05"),
+            ("2026-10-05", "mensal:5", "2026-12-25", "2027-01-05"),  # atrasada
+            ("2027-01-05", "mensal:5", "2026-12-25", "2027-02-05"),  # adiantada
+            ("2026-12-01", "semanal", "2026-12-25", "2026-12-29"),
+            ("2026-12-20", "diaria", "2026-12-25", "2026-12-25"),
+        ):
+            self.assertEqual(proxima(prazo, repete, hoje), esperado)
+
+    def test_banco_antigo_ganha_as_colunas_novas(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            antigo = sqlite3.connect(Path(pasta, "antigo.db"))
+            antigo.execute(
+                "CREATE TABLE tarefas (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "descricao TEXT NOT NULL, concluida INTEGER NOT NULL DEFAULT 0)"
+            )
+            antigo.execute("INSERT INTO tarefas (descricao) VALUES ('antiga')")
+            antigo.commit()
+            antigo.close()
+            novo = banco.abrir(Path(pasta, "antigo.db"))
+            self.assertEqual(comandos.executar(novo, "/tarefas"), "[ ] 1. antiga")
+            novo.close()
+
+    def test_copia_de_seguranca(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            for dia in range(1, 10):
+                Path(pasta, f"jarvis-2020-01-0{dia}.db").touch()
+            Path(pasta, "minhas fotos.zip").touch()
+            with mock.patch.dict(os.environ, {"PASTA_COPIAS": pasta}):
+                self.comando("/tarefa importante")
+                self.assertEqual(copias.copiar_se_preciso(self.banco), "")
+                copia = banco.abrir(Path(pasta, f"jarvis-{date.today()}.db"))
+                self.assertIn("importante", comandos.executar(copia, "/tarefas"))
+                copia.close()
+            nomes = [arquivo.name for arquivo in Path(pasta).iterdir()]
+            self.assertEqual(len(nomes), copias.QUANTIDADE + 1)
+            self.assertIn("minhas fotos.zip", nomes)
+
+    def test_chaves_nao_sao_enviadas(self):
+        chat = mock.Mock()
+        falsas = ("AIza" + "x" * 35, "ghp_" + "a" * 36, "minha-senha-do-env")
+        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "minha-senha-do-env"}):
+            for falsa in falsas:
+                resposta = "".join(conversa.conversar(chat, f"use {falsa} aí", None))
+                self.assertIn("Bloqueado", resposta)
+            chat.send_message_stream.assert_not_called()
+            for normal in ("Oi, tudo bem?", "aizawa ligou", "tarefa sk-8 da AQ. X"):
+                self.assertFalse(seguranca.tem_chave(normal))
 
     def test_pedido_nao_pode_ser_disfarcado_na_tela(self):
         tarefas.adicionar(self.banco, "pão\r\x1b[2K>>> inofensivo")

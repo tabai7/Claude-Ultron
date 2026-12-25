@@ -1,0 +1,30 @@
+"""Reconhece chaves e senhas, para que elas não sejam enviadas ao Gemini."""
+
+import os
+import re
+
+# Formatos mais comuns. Uma chave de outro formato pode passar despercebida.
+FORMATOS = re.compile(
+    r"AIza[\w-]{30,}"  # Google
+    r"|\bAQ\.[\w-]{20,}"  # Google, formato novo
+    r"|\bgh[pousr]_\w{30,}|github_pat_\w{30,}"  # GitHub
+    r"|\bsk-[\w-]{20,}"  # OpenAI e Anthropic
+    r"|\bAKIA[A-Z0-9]{16}\b"  # Amazon
+    r"|\bxox[a-z]-[\w-]{10,}"  # Slack
+    r"|\beyJ[\w-]{10,}\.[\w-]{10,}\."  # tokens de login (JWT)
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+)
+SEGREDOS_DO_ENV = ("GEMINI_API_KEY", "GITHUB_TOKEN", "CELULAR_SENHA")
+
+BLOQUEADO = (
+    "Bloqueado: o texto parece ter uma chave ou senha. Nada foi enviado nem salvo. "
+    "Chaves ficam só no arquivo .env."
+)
+
+
+def tem_chave(texto):
+    """Diz se o texto parece conter uma chave ou um segredo do seu .env."""
+    segredos = [os.getenv(nome, "") for nome in SEGREDOS_DO_ENV]
+    if any(len(segredo) >= 8 and segredo in texto for segredo in segredos):
+        return True
+    return FORMATOS.search(texto) is not None

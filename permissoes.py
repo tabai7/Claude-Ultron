@@ -1,7 +1,7 @@
 """Pede a permissão do usuário antes de uma ação importante.
 
 A trava fica aqui, no programa: o Gemini pode pedir uma ação, mas só a pessoa
-no teclado pode autorizar. Cada "sim" vale para uma única ação.
+que está usando o Jarvis pode autorizar. Cada "sim" vale para uma única ação.
 """
 
 from datetime import datetime
@@ -26,24 +26,33 @@ def limpar(texto):
     return "".join(letra if letra.isprintable() else "?" for letra in texto)
 
 
-def pedir(banco, acao, detalhes=""):
-    """Mostra a ação e devolve True somente se o usuário digitar "sim"."""
-    acao = limpar(acao)
+def perguntar_no_terminal(acao, detalhes):
+    """Mostra o pedido e devolve True somente se o usuário digitar "sim"."""
     print(f"\n\n>>> PERMISSÃO: o Jarvis quer {acao}")
     for linha in detalhes.splitlines():
-        print(f"    | {limpar(linha)}")
+        print(f"    | {linha}")
     try:
         resposta = input(">>> Digite 'sim' para autorizar (Enter recusa): ")
     except EOFError:
         resposta = ""
     autorizada = resposta.strip().lower() == "sim"
+    print("[Autorizado]" if autorizada else "[Recusado: nada foi feito]")
+    return autorizada
 
+
+def pedir(banco, perguntar, acao, detalhes=""):
+    """Pergunta ao usuário, registra a resposta e devolve True se ele autorizou.
+
+    "perguntar" é a função que mostra o pedido: no terminal ou na tela.
+    """
+    acao = limpar(acao)
+    detalhes = "\n".join(limpar(linha) for linha in detalhes.splitlines())
+    autorizada = perguntar(acao, detalhes) is True
     with banco:
         banco.execute(
             "INSERT INTO permissoes (quando, acao, autorizada) VALUES (?, ?, ?)",
             (f"{datetime.now():%d/%m/%Y %H:%M}", acao, autorizada),
         )
-    print("[Autorizado]" if autorizada else "[Recusado: nada foi feito]")
     return autorizada
 
 

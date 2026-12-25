@@ -4,35 +4,50 @@ import arquivos
 import atalhos
 import memorias
 import permissoes
+import seguranca
 import tarefas
 
 RECUSADO = "O usuário não autorizou. Nada foi feito. Não insista."
 SEM_PASTA = "Nenhuma pasta foi escolhida. Oriente a preencher PASTA_ARQUIVOS no .env."
 
 
-def criar_ferramentas(banco):
+def criar_ferramentas(banco, avisar, perguntar):
     """Cria as funções que o Gemini pode pedir para o programa executar.
 
     O Gemini lê o nome, os parâmetros e a descrição de cada função para
     decidir quando usá-la. Quem executa é sempre este programa. As ações mais
-    delicadas passam antes por permissoes.pedir().
+    delicadas passam antes por autorizado().
+
+    "avisar" e "perguntar" mostram textos e pedidos no terminal ou na tela.
     """
 
-    def avisar(texto):
-        # Mostra o que foi salvo de verdade, pois o Gemini pode se enganar.
-        print(f"\n[{texto}]")
+    def feito(texto):
+        # Mostra o que foi feito de verdade, pois o Gemini pode se enganar.
+        avisar(texto)
         return texto
 
-    def adicionar_tarefa(descricao: str, prazo: str = "") -> str:
-        """Adiciona uma tarefa. O prazo é opcional, no formato DD/MM/AAAA."""
+    def autorizado(acao, detalhes=""):
+        return permissoes.pedir(banco, perguntar, acao, detalhes)
+
+    def adicionar_tarefa(descricao: str, prazo: str = "", repete: str = "") -> str:
+        """Adiciona uma tarefa. Prazo e repetição são opcionais.
+
+        O prazo usa o formato DD/MM/AAAA. A repetição pode ser diaria, semanal ou
+        mensal, e exige um prazo.
+        """
         data = tarefas.ler_data(prazo) if prazo else None
         if prazo and data is None:
             return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
-        numero = tarefas.adicionar(banco, descricao)
-        if data:
-            tarefas.definir_prazo(banco, numero, data)
-            return avisar(f"Tarefa {numero} adicionada: {descricao} (prazo: {prazo})")
-        return avisar(f"Tarefa {numero} adicionada: {descricao}")
+        if repete and (data is None or repete not in tarefas.FREQUENCIAS):
+            return "Nada foi salvo: use diaria, semanal ou mensal, e informe o prazo."
+        numero = tarefas.adicionar(banco, descricao, data)
+        if repete:
+            tarefas.repetir(banco, numero, repete)
+        detalhes = tarefas.detalhes(tarefas.buscar(banco, numero))
+        return feito(
+            f"Tarefa {numero} adicionada: {descricao}"
+            + (f" (prazo: {detalhes})" if detalhes else "")
+        )
 
     def listar_tarefas() -> str:
         """Lista todas as tarefas. [x] é concluída e [ ] é pendente."""
@@ -41,53 +56,52 @@ def criar_ferramentas(banco):
 
     def concluir_tarefa(numero: int) -> str:
         """Marca como concluída a tarefa com este número."""
-        if tarefas.concluir(banco, numero):
-            return avisar(f"Tarefa {numero} concluída")
-        return f"A tarefa {numero} não existe."
+        return feito(tarefas.concluir(banco, numero))
 
     def definir_prazo(numero: int, prazo: str) -> str:
         """Define o prazo de uma tarefa, no formato DD/MM/AAAA."""
         data = tarefas.ler_data(prazo)
         if data is None:
             return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
-        if tarefas.definir_prazo(banco, numero, data):
-            return avisar(f"Prazo da tarefa {numero}: {prazo}")
-        return f"A tarefa {numero} não existe."
+        return feito(tarefas.definir_prazo(banco, numero, data))
+
+    def repetir_tarefa(numero: int, frequencia: str) -> str:
+        """Faz uma tarefa com prazo se repetir: diaria, semanal, mensal ou nunca."""
+        return feito(tarefas.repetir(banco, numero, frequencia))
 
     def abrir_atalho(nome: str) -> str:
         """Abre um site ou programa da lista, somente quando o usuário pedir."""
-        return avisar(atalhos.abrir(nome))
+        return feito(atalhos.abrir(nome))
 
     def guardar_memoria(fato: str) -> str:
         """Guarda um fato sobre o usuário para as próximas conversas."""
-        numero = memorias.guardar(banco, fato)
-        return avisar(f"Memória {numero} guardada: {fato}")
+        return feito(f"Memória {memorias.guardar(banco, fato)} guardada: {fato}")
 
     def apagar_tarefa(numero: int) -> str:
         """Apaga de vez a tarefa com este número. O programa pede permissão."""
-        nomes = {tarefa[0]: tarefa[1] for tarefa in tarefas.listar(banco)}
-        if numero not in nomes:
+        tarefa = tarefas.buscar(banco, numero)
+        if tarefa is None:
             return f"A tarefa {numero} não existe."
-        if not permissoes.pedir(banco, f"apagar a tarefa {numero}: {nomes[numero]}"):
+        if not autorizado(f"apagar a tarefa {numero}: {tarefa[1]}"):
             return RECUSADO
         tarefas.apagar(banco, numero)
-        return avisar(f"Tarefa {numero} apagada")
+        return feito(f"Tarefa {numero} apagada")
 
     def abrir_site(endereco: str) -> str:
         """Abre qualquer site no navegador. O programa pede permissão."""
         if not atalhos.site_valido(endereco):
             return "Endereço inválido. Use o endereço completo, com https://"
-        if not permissoes.pedir(banco, f"abrir o site {endereco}"):
+        if not autorizado(f"abrir o site {endereco}"):
             return RECUSADO
-        return avisar(atalhos.abrir_site(endereco))
+        return feito(atalhos.abrir_site(endereco))
 
     def procurar_arquivos(parte_do_nome: str) -> str:
         """Procura arquivos pelo nome na pasta do usuário. O programa pede permissão."""
         pasta = arquivos.pasta_escolhida()
         if pasta is None:
             return SEM_PASTA
-        if not permissoes.pedir(
-            banco, f'enviar ao Gemini os nomes de arquivos com "{parte_do_nome}"'
+        if not autorizado(
+            f'enviar ao Gemini os nomes de arquivos com "{parte_do_nome}"'
         ):
             return RECUSADO
         encontrados = arquivos.procurar(pasta, parte_do_nome)
@@ -105,9 +119,12 @@ def criar_ferramentas(banco):
         caminho = arquivos.localizar(pasta, nome)
         if caminho is None:
             return "Não encontrei esse arquivo de texto na pasta."
-        if not permissoes.pedir(banco, f"ler e enviar ao Gemini o arquivo {caminho}"):
+        if not autorizado(f"ler e enviar ao Gemini o arquivo {caminho}"):
             return RECUSADO
-        return arquivos.ler(caminho)
+        texto = arquivos.ler(caminho)
+        if seguranca.tem_chave(texto):
+            return feito(seguranca.BLOQUEADO)
+        return texto
 
     def criar_nota(nome: str, texto: str) -> str:
         """Cria um arquivo .txt novo na pasta do usuário. O programa pede permissão."""
@@ -117,18 +134,19 @@ def criar_ferramentas(banco):
         nome = arquivos.nome_de_nota(nome)
         if nome is None:
             return "Nome inválido. Use só letras, números, espaços e hífens."
-        if not permissoes.pedir(banco, f"criar o arquivo {pasta / nome}", texto):
+        if not autorizado(f"criar o arquivo {pasta / nome}", texto):
             return RECUSADO
         try:
-            return avisar(f"Arquivo criado: {arquivos.criar(pasta, nome, texto)}")
+            return feito(f"Arquivo criado: {arquivos.criar(pasta, nome, texto)}")
         except FileExistsError:
-            return avisar(f"Nada foi salvo: já existe um arquivo {nome}")
+            return feito(f"Nada foi salvo: já existe um arquivo {nome}")
 
     return [
         adicionar_tarefa,
         listar_tarefas,
         concluir_tarefa,
         definir_prazo,
+        repetir_tarefa,
         abrir_atalho,
         guardar_memoria,
         apagar_tarefa,
