@@ -12,6 +12,9 @@ const voz = (() => {
     "not-allowed": celular
       ? "O microfone está bloqueado. Libere nas configurações do Android: Aplicativos, Ultron, Permissões."
       : "O microfone está bloqueado. Libere nas permissões do site, no menu do alto da janela.",
+    "service-not-allowed": celular
+      ? "O aplicativo que entende a sua voz, quase sempre o Google, está sem acesso ao microfone. Libere nas configurações do Android: Aplicativos, Google, Permissões."
+      : "O navegador não liberou o reconhecimento de voz.",
     "audio-capture": "Não consegui usar o microfone. Ele está conectado e livre?",
     network: "Para entender a sua voz, preciso de internet.",
     "language-not-supported": "O reconhecimento de voz em português não está instalado neste aparelho.",

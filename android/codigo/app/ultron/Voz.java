@@ -172,7 +172,9 @@ class Voz implements RecognitionListener {
                 nome = "network";
                 break;
             case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
-                nome = "not-allowed";
+                // O Ultron só começa a ouvir com a permissão dada. Quem não tem acesso ao
+                // microfone, neste caso, é o serviço de voz do Android.
+                nome = "service-not-allowed";
                 break;
             case SpeechRecognizer.ERROR_AUDIO:
                 nome = "audio-capture";

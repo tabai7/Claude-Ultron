@@ -263,6 +263,10 @@ def main():
 
         tocar(esperar("Falar", tipo="Button"))
         tocar(esperar("While using the app", tipo="Button"))
+        esperar("Aplicativos, Google, Permissões")
+        print("ok: explica quando o serviço de voz está sem o microfone")
+        adb("shell", "pm grant app.vozfalsa android.permission.RECORD_AUDIO")
+        tocar(esperar("Falar", tipo="Button"))
         esperar("oi ultron")
         esperar("recusou a chave")  # É o que o Gemini responde à chave falsa.
         esperar_que(lambda: leu("recusou a chave"), "não leu a resposta em voz alta")
