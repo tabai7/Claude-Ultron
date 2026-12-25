@@ -18,6 +18,10 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 FOTOS = RAIZ / "android" / "pronto" / "fotos"
 SENHA = "senha-de-teste-123"
+VOZ_DO_GOOGLE = (
+    "com.google.android.tts/com.google.android.apps.speech.tts.googletts.service"
+    ".GoogleTTSRecognitionService"
+)
 sys.path.insert(0, str(RAIZ))
 
 # Só funciona depois da linha acima, que mostra onde eles estão.
@@ -52,7 +56,7 @@ def mostrar_voz():
         "dumpsys package app.ultron | grep RECORD_AUDIO",
         "appops get app.vozfalsa RECORD_AUDIO",
         "appops get app.ultron RECORD_AUDIO",
-        "logcat -d | grep -iE 'recogni|speech|Microfone' | tail -40",
+        "logcat -d | grep -iE 'recogni|speech|Microfone' | grep -v 'Recognizer choice' | tail -40",
     ):
         print(f"$ {comando}\n" + adb("shell", comando).decode(errors="replace")[:6000])
 
@@ -63,6 +67,10 @@ def mostrar_registro():
     assuntos = ("app.ultron", "app.vozfalsa", "FATAL", "Process: ", "AltoFalante")
     linhas = [n for n in registro.splitlines() if any(a in n for a in assuntos)]
     print("REGISTRO:", *(linha[:230] for linha in linhas[-70:]), sep="\n  ")
+
+
+def textos():
+    return [no.get("text") for no in elementos() if no.get("text")]
 
 
 def esperar(procurado, tipo="", segundos=40):
@@ -281,7 +289,6 @@ def main():
         esperar("Aplicativos, Google, Permissões")
         print("ok: explica quando o serviço de voz está sem o microfone")
         adb("shell", "pm grant app.vozfalsa android.permission.RECORD_AUDIO")
-        mostrar_voz()
         tocar(esperar("Falar", tipo="Button"))
         esperar("oi ultron")
         esperar("recusou a chave")  # É o que o Gemini responde à chave falsa.
@@ -289,6 +296,19 @@ def main():
         esperar("Falar", tipo="Button")
         foto("4-voz")
         print("ok: ouviu, respondeu em voz alta e parou depois do silêncio")
+
+        # Agora com o reconhecimento do Google. Sem microfone, ele só ouve silêncio, mas
+        # precisa aceitar o Ultron e terminar sem travar.
+        adb("shell", f"settings put secure voice_recognition_service {VOZ_DO_GOOGLE}")
+        antes = textos()
+        tocar(esperar("Falar", tipo="Button"))
+        esperar("Falar", tipo="Button")
+        depois = textos()
+        print("voz do Google:", [texto for texto in depois if texto not in antes])
+        mostrar_voz()
+        recusas = [sum("sem acesso" in t for t in tela) for tela in (antes, depois)]
+        assert recusas[0] == recusas[1], depois
+        print("ok: o reconhecimento de voz do Google aceita o Ultron")
 
         horario = datetime.now() + timedelta(minutes=3)
         relogio = adb("shell", "date '+%d %H:%M'").decode().strip()

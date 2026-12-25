@@ -2,6 +2,8 @@ package app.vozfalsa;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.RemoteException;
 import android.provider.Settings;
 import android.speech.RecognitionService;
@@ -15,10 +17,18 @@ import java.util.Collections;
 public class Microfone extends RecognitionService {
     private static String ultima = "";
 
+    private final Handler relogio = new Handler(Looper.getMainLooper());
+
     @Override
     protected void onStartListening(Intent pedido, Callback ouvinte) {
+        // Uma pessoa também leva um instante para falar. É nesse intervalo que o Android
+        // confere a permissão deste serviço.
+        relogio.postDelayed(() -> responder(ouvinte), 700);
+    }
+
+    private void responder(Callback ouvinte) {
         String frase = Settings.Global.getString(getContentResolver(), "frase_falsa");
-        Log.i("Microfone", "ouvindo: " + frase);
+        Log.i("Microfone", "OUVIU: " + frase);
         try {
             ouvinte.readyForSpeech(new Bundle());
             if (frase == null || frase.equals(ultima)) {
@@ -39,6 +49,7 @@ public class Microfone extends RecognitionService {
 
     @Override
     protected void onCancel(Callback ouvinte) {
+        relogio.removeCallbacksAndMessages(null);
     }
 
     @Override

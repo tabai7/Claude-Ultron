@@ -2,6 +2,10 @@
 <!-- Microfone e alto-falante de mentira, só para o teste no Android simulado. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.vozfalsa">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Sem enxergar o Ultron, o Android diz a este serviço que ele não tem permissão. -->
+    <queries>
+        <package android:name="app.ultron" />
+    </queries>
     <application android:label="Voz falsa">
         <service android:name=".Microfone" android:exported="true" android:permission="android.permission.RECORD_AUDIO">
             <intent-filter>
