@@ -1,0 +1,35 @@
+@echo off
+rem Instala o Jarvis na primeira vez e abre o programa nas seguintes.
+cd /d "%~dp0"
+
+if not exist ".venv\pronto.txt" (
+    echo Preparando o Jarvis. So demora na primeira vez...
+    py -3 -c "import sys; sys.exit(sys.version_info < (3, 11))"
+    if errorlevel 1 goto sem_python
+    py -3 -m venv .venv
+    if errorlevel 1 goto erro
+    ".venv\Scripts\python.exe" -m pip install -r requirements.txt
+    if errorlevel 1 goto erro
+    echo ok> ".venv\pronto.txt"
+)
+
+if not exist ".env" (
+    copy ".env.example" ".env" >nul
+    start "" notepad.exe ".env"
+    echo Cole sua chave no Bloco de Notas e salve. Depois volte aqui.
+    pause
+)
+
+".venv\Scripts\python.exe" jarvis.py
+pause
+exit /b
+
+:sem_python
+echo Instale o Python 3.11 ou mais novo em https://www.python.org/downloads/
+pause
+exit /b 1
+
+:erro
+echo A instalacao falhou. Copie a mensagem acima para pedir ajuda.
+pause
+exit /b 1

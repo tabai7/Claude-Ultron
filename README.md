@@ -2,17 +2,27 @@
 
 Assistente pessoal em Python que roda no terminal e usa a Gemini API.
 
-## Como usar
+## Como usar no Windows
 
-Precisa do Python 3.11 ou mais novo. Rode os comandos dentro da pasta do projeto.
+1. Instale o Python 3.11 ou mais novo: https://www.python.org/downloads/
+2. Crie sua chave em https://aistudio.google.com/apikey
+3. Abra a pasta do projeto e dê dois cliques em `iniciar.bat`.
+4. Na primeira vez, ele instala as bibliotecas e abre o arquivo `.env` no Bloco
+   de Notas. Troque `cole_sua_chave_aqui` pela sua chave, salve e feche.
 
-1. Crie e ative um ambiente virtual:
-   - Windows (PowerShell): `py -m venv .venv` e depois `.venv\Scripts\Activate.ps1`
-   - Linux ou macOS: `python3 -m venv .venv` e depois `source .venv/bin/activate`
-2. Instale as bibliotecas: `python -m pip install -r requirements.txt`
-3. Crie sua chave em https://aistudio.google.com/apikey
-4. Copie `.env.example` para `.env` (`cp .env.example .env`) e coloque a chave nele.
-5. Inicie: `python jarvis.py`
+Nas próximas vezes, basta dar dois cliques em `iniciar.bat`.
+
+## Como usar no Linux ou macOS
+
+```
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+python jarvis.py
+```
+
+Coloque a chave no `.env` antes do último comando.
 
 Digite `sair` para encerrar.
 
@@ -37,8 +47,25 @@ As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto, e não vão para o
 GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
 das tarefas é enviado ao Gemini.
 
+## Abrir sites e programas
+
+Use `/abrir youtube` ou peça na conversa: "abre a calculadora". O Jarvis só abre
+o que está nas listas de `atalhos.py`, que você pode editar.
+
+## Procurar arquivos
+
+Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`, e use `/procurar contrato`.
+O Jarvis só olha os nomes dentro dessa pasta: não lê, muda nem apaga arquivos,
+e não envia nada ao Gemini.
+
+## Testes
+
+`python -m unittest` confere se tudo continua funcionando depois de uma mudança.
+
 ## Etapas
 
 - [x] 1. Chat no terminal
 - [x] 2. Tarefas guardadas em SQLite
 - [x] 3. Tarefas pela conversa, prazos e apagar
+- [x] 4. Aviso de tarefas atrasadas e de hoje ao abrir
+- [x] 5. Abrir atalhos e procurar arquivos

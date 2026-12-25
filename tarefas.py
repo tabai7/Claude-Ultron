@@ -79,6 +79,15 @@ def ler_data(texto):
         return None
 
 
+def urgentes(banco):
+    """Devolve as tarefas pendentes que estão atrasadas ou vencem hoje."""
+    return banco.execute(
+        "SELECT id, descricao, concluida, prazo FROM tarefas "
+        "WHERE concluida = 0 AND prazo <= ? ORDER BY prazo, id",
+        (date.today().isoformat(),),
+    ).fetchall()
+
+
 def formatar(tarefa):
     """Monta a linha que mostra uma tarefa na tela."""
     numero, descricao, concluida, prazo = tarefa
@@ -88,4 +97,6 @@ def formatar(tarefa):
         linha += f" (prazo: {data:%d/%m/%Y})"
         if data < date.today() and not concluida:
             linha += " ATRASADA"
+        elif data == date.today() and not concluida:
+            linha += " HOJE"
     return linha
