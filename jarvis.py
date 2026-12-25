@@ -43,6 +43,11 @@ def criar_ferramentas(banco):
     decidir quando usá-la. Quem executa é sempre este programa.
     """
 
+    def avisar(texto):
+        # Mostra o que foi salvo de verdade, pois o Gemini pode se enganar.
+        print(f"\n[{texto}]")
+        return texto
+
     def adicionar_tarefa(descricao: str, prazo: str = "") -> str:
         """Adiciona uma tarefa. O prazo é opcional, no formato DD/MM/AAAA."""
         data = tarefas.ler_data(prazo) if prazo else None
@@ -51,7 +56,8 @@ def criar_ferramentas(banco):
         numero = tarefas.adicionar(banco, descricao)
         if data:
             tarefas.definir_prazo(banco, numero, data)
-        return f"Tarefa {numero} adicionada."
+            return avisar(f"Tarefa {numero} adicionada: {descricao} (prazo: {prazo})")
+        return avisar(f"Tarefa {numero} adicionada: {descricao}")
 
     def listar_tarefas() -> str:
         """Lista todas as tarefas. [x] é concluída e [ ] é pendente."""
@@ -61,7 +67,7 @@ def criar_ferramentas(banco):
     def concluir_tarefa(numero: int) -> str:
         """Marca como concluída a tarefa com este número."""
         if tarefas.concluir(banco, numero):
-            return f"Tarefa {numero} concluída."
+            return avisar(f"Tarefa {numero} concluída")
         return f"A tarefa {numero} não existe."
 
     def definir_prazo(numero: int, prazo: str) -> str:
@@ -70,7 +76,7 @@ def criar_ferramentas(banco):
         if data is None:
             return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
         if tarefas.definir_prazo(banco, numero, data):
-            return f"Prazo da tarefa {numero}: {prazo}."
+            return avisar(f"Prazo da tarefa {numero}: {prazo}")
         return f"A tarefa {numero} não existe."
 
     return [adicionar_tarefa, listar_tarefas, concluir_tarefa, definir_prazo]
@@ -106,7 +112,7 @@ def responder(chat, mensagem):
         print("\n")
     except errors.APIError as erro:
         if erro.code == 429:
-            print("\n[Limite gratuito atingido. Espere um pouco e tente de novo.]\n")
+            print("\n[Limite gratuito atingido. Espere 1 minuto e tente de novo.]\n")
         else:
             print(f"\n[Erro {erro.code} do Gemini: {erro.message}]\n")
     except httpx2.HTTPError:

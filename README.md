@@ -28,7 +28,9 @@ Digite `sair` para encerrar.
 | `/ajuda` | Mostra os comandos |
 
 Você também pode pedir conversando: "me lembra de comprar pão amanhã" ou
-"o que falta fazer?". O Jarvis só mostra os prazos; ele não envia alertas.
+"o que falta fazer?". As linhas entre colchetes, como
+`[Tarefa 1 adicionada: comprar pão]`, confirmam o que foi salvo de verdade.
+O Jarvis só mostra os prazos; ele não envia alertas.
 Para evitar enganos, apagar só funciona pelo comando.
 
 As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto, e não vão para o
