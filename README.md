@@ -41,7 +41,6 @@ Você também pode pedir conversando: "me lembra de comprar pão amanhã" ou
 "o que falta fazer?". As linhas entre colchetes, como
 `[Tarefa 1 adicionada: comprar pão]`, confirmam o que foi salvo de verdade.
 O Jarvis só mostra os prazos; ele não envia alertas.
-Para evitar enganos, apagar só funciona pelo comando.
 
 As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto, e não vão para o
 GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
@@ -55,14 +54,33 @@ enviados ao Gemini em cada conversa, então não guarde senhas nem dados sensív
 
 ## Abrir sites e programas
 
-Use `/abrir youtube` ou peça na conversa: "abre a calculadora". O Jarvis só abre
-o que está nas listas de `atalhos.py`, que você pode editar.
+Use `/abrir youtube` ou peça na conversa: "abre a calculadora". O que está nas
+listas de `atalhos.py`, que você pode editar, abre direto. Outros sites pedem a sua
+permissão. Outros programas não abrem.
 
-## Procurar arquivos
+## Arquivos
 
-Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`, e use `/procurar contrato`.
-O Jarvis só olha os nomes dentro dessa pasta: não lê, muda nem apaga arquivos,
-e não envia nada ao Gemini.
+Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`. O Jarvis só trabalha dentro dela.
+
+- `/procurar contrato` busca pelo nome, sem enviar nada ao Gemini.
+- Na conversa, você pode pedir para procurar, ler um arquivo de texto (`.txt`,
+  `.md` ou `.csv`) ou criar uma nota nova. Isso pede a sua permissão.
+
+O Jarvis nunca muda nem apaga um arquivo que já existe.
+
+## Permissões
+
+Antes de uma ação delicada, o Jarvis para e mostra o que quer fazer:
+
+```
+>>> PERMISSÃO: o Jarvis quer apagar a tarefa 2: ligar para a oficina
+>>> Digite 'sim' para autorizar (Enter recusa):
+```
+
+Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
+`/permissoes`. Pedem permissão: apagar tarefas pela conversa, abrir sites fora da
+lista, e procurar, ler ou criar arquivos pela conversa. Ao autorizar a leitura, o
+texto do arquivo é enviado ao Gemini.
 
 ## Testes
 
@@ -76,3 +94,4 @@ e não envia nada ao Gemini.
 - [x] 4. Aviso de tarefas atrasadas e de hoje ao abrir
 - [x] 5. Abrir atalhos e procurar arquivos
 - [x] 6. Memória e testes automáticos no Windows
+- [x] 7. Sistema de permissões

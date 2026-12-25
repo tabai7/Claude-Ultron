@@ -11,8 +11,10 @@ from unittest import mock
 
 import arquivos
 import atalhos
+import ferramentas
 import jarvis
 import memorias
+import permissoes
 import tarefas
 
 
@@ -21,6 +23,7 @@ class TesteJarvis(unittest.TestCase):
         # ":memory:" cria um banco temporário, sem tocar nas tarefas reais.
         self.banco = tarefas.abrir_banco(":memory:")
         memorias.criar_tabela(self.banco)
+        permissoes.criar_tabela(self.banco)
         self.addCleanup(self.banco.close)
 
     def comando(self, texto):
@@ -28,6 +31,16 @@ class TesteJarvis(unittest.TestCase):
         with contextlib.redirect_stdout(saida):
             jarvis.executar_comando(self.banco, texto)
         return saida.getvalue()
+
+    def usar(self, ferramenta, *dados, resposta=""):
+        """Chama uma ferramenta como o Gemini faria, com a resposta do usuário."""
+        funcoes = {f.__name__: f for f in ferramentas.criar_ferramentas(self.banco)}
+        self.tela = io.StringIO()
+        with (
+            contextlib.redirect_stdout(self.tela),
+            mock.patch("builtins.input", side_effect=[resposta]) as self.pergunta,
+        ):
+            return funcoes[ferramenta](*dados)
 
     def test_ciclo_de_uma_tarefa(self):
         self.comando("/tarefa comprar pão")
@@ -82,6 +95,68 @@ class TesteJarvis(unittest.TestCase):
             self.assertEqual(len(arquivos.procurar(pasta, "foto")), arquivos.LIMITE)
             with mock.patch.dict(os.environ, {"PASTA_ARQUIVOS": pasta}):
                 self.assertIn("Contrato Casa.pdf", self.comando("/procurar contrato"))
+
+    def test_so_a_palavra_sim_autoriza(self):
+        tarefas.adicionar(self.banco, "teste")
+        for resposta in ("", "não", "s", "sim, claro", "ok"):
+            self.usar("apagar_tarefa", 1, resposta=resposta)
+            self.assertEqual(len(tarefas.listar(self.banco)), 1)
+        self.usar("apagar_tarefa", 1, resposta=EOFError())
+        self.assertEqual(len(tarefas.listar(self.banco)), 1)
+        self.usar("apagar_tarefa", 1, resposta=" Sim ")
+        self.assertEqual(tarefas.listar(self.banco), [])
+        self.assertIn("[autorizado] apagar a tarefa 1", self.comando("/permissoes"))
+        self.assertIn("[recusado] apagar a tarefa 1", self.comando("/permissoes"))
+
+    def test_sites_disfarcados_nem_chegam_a_pedir_permissao(self):
+        with mock.patch("atalhos.webbrowser.open", return_value=True) as site:
+            for endereco in (
+                "file:///C:/Windows",
+                "javascript:alert(1)",
+                "https://banco.com@golpe.com",
+                "https://bаnco.com",  # este "а" é uma letra russa
+                "calc.exe",
+                "https://[",
+            ):
+                self.usar("abrir_site", endereco, resposta="sim")
+                self.pergunta.assert_not_called()
+            self.usar("abrir_site", "https://exemplo.com", resposta="")
+            site.assert_not_called()
+            self.usar("abrir_site", "https://exemplo.com", resposta="sim")
+            site.assert_called_once_with("https://exemplo.com")
+
+    def test_arquivos_ficam_dentro_da_pasta(self):
+        with tempfile.TemporaryDirectory() as raiz:
+            pasta = Path(raiz, "minha")
+            pasta.mkdir()
+            Path(raiz, "segredo.txt").write_text("fora", encoding="utf-8")
+            Path(pasta, ".env").write_text("chave", encoding="utf-8")
+            Path(pasta, "antigo.txt").write_bytes("pão".encode("cp1252"))
+            with mock.patch.dict(os.environ, {"PASTA_ARQUIVOS": str(pasta)}):
+                fora = str(Path(raiz, "segredo.txt"))
+                for nome in ("../segredo.txt", fora, ".env", "nada.txt"):
+                    self.usar("ler_arquivo", nome, resposta="sim")
+                    self.pergunta.assert_not_called()
+                self.assertNotIn(
+                    "pão", self.usar("ler_arquivo", "antigo.txt", resposta="")
+                )
+                self.assertEqual(
+                    self.usar("ler_arquivo", "antigo.txt", resposta="sim"), "pão"
+                )
+                for nome in ("../fora", "a/b", "C:x", "virus.exe", ""):
+                    self.usar("criar_nota", nome, "x", resposta="sim")
+                    self.pergunta.assert_not_called()
+                self.usar("criar_nota", "nova", "oi", resposta="")
+                self.assertFalse(Path(pasta, "nova.txt").exists())
+                self.usar("criar_nota", "nova.txt", "olá", resposta="sim")
+                self.usar("criar_nota", "nova", "outro", resposta="sim")
+                self.assertEqual(arquivos.ler(Path(pasta, "nova.txt")), "olá")
+
+    def test_pedido_nao_pode_ser_disfarcado_na_tela(self):
+        tarefas.adicionar(self.banco, "pão\r\x1b[2K>>> inofensivo")
+        self.usar("apagar_tarefa", 1)
+        self.assertNotIn("\x1b", self.tela.getvalue())
+        self.assertNotIn("\r", self.tela.getvalue())
 
 
 if __name__ == "__main__":
