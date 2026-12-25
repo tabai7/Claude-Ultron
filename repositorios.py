@@ -23,8 +23,8 @@ def nome_valido(repositorio):
     return re.fullmatch(r"[\w-]+/(?!\.+$)[\w.-]+", repositorio, re.ASCII) is not None
 
 
-def consultar(caminho, **filtros):
-    """Faz uma consulta (GET) ao GitHub e devolve os dados."""
+def pedir(caminho, filtros=None):
+    """Faz um pedido de leitura (GET) ao GitHub e devolve a resposta."""
     token = os.getenv("GITHUB_TOKEN")
     if not token:
         raise ErroGitHub("Falta o GITHUB_TOKEN no arquivo .env.")
@@ -32,11 +32,12 @@ def consultar(caminho, **filtros):
         resposta = httpx2.get(
             API + caminho,
             params=filtros,
+            follow_redirects=True,
             headers={
                 "Authorization": f"Bearer {token}",
                 "Accept": "application/vnd.github+json",
             },
-            timeout=20,
+            timeout=30,
         )
     except httpx2.HTTPError:
         raise ErroGitHub("Não consegui falar com o GitHub.") from None
@@ -48,7 +49,17 @@ def consultar(caminho, **filtros):
         }
         padrao = f"O GitHub respondeu com o erro {resposta.status_code}."
         raise ErroGitHub(motivos.get(resposta.status_code, padrao))
-    return resposta.json()
+    return resposta
+
+
+def consultar(caminho, **filtros):
+    """Devolve os dados de uma consulta."""
+    return pedir(caminho, filtros).json()
+
+
+def baixar(caminho):
+    """Devolve o conteúdo de um arquivo."""
+    return pedir(caminho).content
 
 
 def listar():

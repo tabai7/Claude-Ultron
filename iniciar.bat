@@ -22,9 +22,15 @@ if not exist ".env" (
 
 set programa=tela.py
 if "%1"=="terminal" set programa=terminal.py
-".venv\Scripts\python.exe" %programa%
-pause
-exit /b
+
+rem O Windows le este bloco inteiro antes de comecar. Por isso, a atualizacao pode
+rem trocar ate este arquivo enquanto ele roda.
+(
+    ".venv\Scripts\python.exe" atualizar.py
+    ".venv\Scripts\python.exe" %programa%
+    pause
+    exit /b
+)
 
 :sem_python
 echo Instale o Python 3.11 ou mais novo em https://www.python.org/downloads/

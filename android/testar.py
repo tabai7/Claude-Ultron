@@ -3,8 +3,11 @@
 Roda no GitHub, com o emulador já ligado. Não usa nenhuma chave verdadeira.
 """
 
+import http.client
+import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import time
@@ -16,7 +19,9 @@ FOTOS = RAIZ / "android" / "pronto" / "fotos"
 SENHA = "senha-de-teste-123"
 sys.path.insert(0, str(RAIZ))
 
-import celular  # depois da linha acima, que mostra onde ele está
+# Só funciona depois da linha acima, que mostra onde eles estão.
+import assinar
+import celular
 
 
 def adb(*comando):
@@ -92,6 +97,24 @@ def ligar_notebook():
     return processo
 
 
+def dizer_no_notebook(texto):
+    """Envia uma mensagem como se fosse a janela do notebook."""
+    contexto = ssl.create_default_context()
+    contexto.check_hostname = False
+    contexto.verify_mode = ssl.CERT_NONE  # É o próprio computador de teste.
+    conexao = http.client.HTTPSConnection(
+        "127.0.0.1", celular.PORTA, timeout=20, context=contexto
+    )
+    dados = json.dumps({"texto": texto, "origem": "notebook"})
+    conexao.request("POST", "/api/mensagem", dados, {"X-Acesso": SENHA})
+    assert conexao.getresponse().status == 200
+
+
+def versao_instalada():
+    pacote = adb("shell", "dumpsys package app.ultron").decode()
+    return int(re.search(r"versionCode=(\d+)", pacote).group(1))
+
+
 def main():
     notebook = ligar_notebook()
     try:
@@ -127,9 +150,26 @@ def main():
         foto("3-ultron")
         print("ok: entra com a senha e cria uma tarefa no notebook")
 
+        dizer_no_notebook("/tarefa pedida no notebook")
+        esperar("Tarefa 2 adicionada")
+        print("ok: a conversa do notebook aparece no celular")
+
+        assert versao_instalada() == 1
+        adb("shell", "appops set app.ultron REQUEST_INSTALL_PACKAGES allow")
+        tocar(esperar("Atualizar aplicativo", tipo="Button"))
+        tocar(esperar("Update", tipo="Button"))
+        nova = assinar.mais_novo()[0]
+        for _ in range(20):
+            if versao_instalada() == nova:
+                break
+            time.sleep(1)
+        assert versao_instalada() == nova, versao_instalada()
+        print(f"ok: atualizou da versão 1 para a {nova}, direto do notebook")
+
         abrir_app()
         esperar("Em espera")
-        print("ok: ao reabrir, entra direto")
+        assert not [n for n in elementos() if n.get("text") == "Atualizar aplicativo"]
+        print("ok: depois de atualizar, entra direto e continua conectado")
     finally:
         notebook.terminate()
         notebook.wait()

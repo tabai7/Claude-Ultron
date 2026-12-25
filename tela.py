@@ -13,11 +13,13 @@ import sys
 import threading
 import time
 import webbrowser
+from collections import deque
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
+import assinar
 import banco
 import celular
 import comandos
@@ -46,7 +48,7 @@ for fonte in ("barlow-300", "barlow-400", "barlow-600"):
 
 
 class Assistente:
-    """Guarda a conversa e o pedido de permissão que está esperando resposta."""
+    """Guarda o que o notebook e o celular mostram: a conversa e os pedidos."""
 
     def __init__(self):
         self._cliente, self.chat = conversa.criar_chat()
@@ -55,6 +57,10 @@ class Assistente:
         self.ocupado = threading.Lock()
         self.pedido = None
         self.erros = []
+        self.falas = deque(maxlen=200)
+        self.total_de_falas = 0
+        # Muda cada vez que o programa abre: é o sinal para as páginas recarregarem.
+        self.sessao = secrets.token_hex(8)
 
     def acesso_permitido(self, chave):
         """Confere a chave da janela ou a senha do celular."""
@@ -95,7 +101,22 @@ class Assistente:
         pedido["respondido"].set()
         return True
 
-    def enviar(self, mensagem):
+    def registrar(self, fala):
+        """Guarda a fala para os outros aparelhos também mostrarem."""
+        self.total_de_falas += 1
+        self.falas.append({**fala, "id": self.total_de_falas})
+
+    def enviar(self, mensagem, origem=""):
+        """Responde à mensagem e registra a conversa. Devolve só as falas novas."""
+        # Uma mensagem com chave não é registrada nem mostrada nos outros aparelhos.
+        if not seguranca.tem_chave(mensagem):
+            self.registrar({"tipo": "minha", "texto": mensagem, "origem": origem})
+        falas = self.responder(mensagem)
+        for fala in falas:
+            self.registrar(fala)
+        return falas
+
+    def responder(self, mensagem):
         """Executa um comando ou conversa com o Gemini. Devolve as falas."""
         if seguranca.tem_chave(mensagem):
             return [{"tipo": "aviso", "texto": seguranca.BLOQUEADO}]
@@ -112,8 +133,11 @@ class Assistente:
         falas = [{"tipo": "aviso", "texto": aviso} for aviso in avisos]
         return [*falas, {"tipo": "resposta", "texto": resposta or "(sem resposta)"}]
 
-    def estado(self):
-        """Devolve o que a página precisa mostrar agora."""
+    def estado(self, desde=0):
+        """Devolve o que a página precisa mostrar agora.
+
+        "desde" é a última fala que o aparelho já mostrou.
+        """
         with closing(banco.abrir()) as dados:
             lista = [
                 {
@@ -141,6 +165,10 @@ class Assistente:
             "memorias": quantidade,
             "copia": copias.data_da_ultima(),
             "pedido": pedido,
+            "ocupado": self.ocupado.locked(),
+            "falas": [fala for fala in list(self.falas) if fala["id"] > desde],
+            "sessao": self.sessao,
+            "aplicativo": assinar.mais_novo()[0],
         }
 
 
@@ -181,11 +209,26 @@ class Atendente(BaseHTTPRequestHandler):
         if self.path in PAGINAS:
             arquivo, tipo = PAGINAS[self.path]
             self.responder(200, (PASTA_WEB / arquivo).read_bytes(), tipo)
-        elif self.path == "/api/estado":
+        elif urlsplit(self.path).path == "/api/estado":
             if self.autorizado():
-                self.responder(200, self.assistente.estado())
+                filtros = parse_qs(urlsplit(self.path).query)
+                desde = filtros.get("desde", ["0"])[0]
+                desde = int(desde[:9]) if desde.isdecimal() else 0
+                self.responder(200, self.assistente.estado(desde))
+        elif self.path == "/ultron.apk":
+            if self.autorizado():
+                self.entregar_aplicativo()
         else:
             self.responder(404, {"erro": "Não encontrado."})
+
+    def entregar_aplicativo(self):
+        """Assina o aplicativo com a chave deste notebook e envia ao celular."""
+        if not assinar.CHAVE.exists():
+            self.responder(409, {"erro": "Falta o assinatura.pem no notebook."})
+            return
+        _, arquivo = assinar.mais_novo()
+        aplicativo = assinar.assinar(arquivo.read_bytes(), assinar.CHAVE.read_bytes())
+        self.responder(200, aplicativo, "application/vnd.android.package-archive")
 
     def do_POST(self):
         if not self.autorizado():
@@ -196,7 +239,9 @@ class Atendente(BaseHTTPRequestHandler):
                 raise ValueError
             dados = json.loads(self.rfile.read(tamanho))
             if self.path == "/api/mensagem":
-                self.receber_mensagem(dados["texto"].strip())
+                self.receber_mensagem(
+                    dados["texto"].strip(), str(dados.get("origem", ""))[:40]
+                )
             elif self.path == "/api/permissao":
                 valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])
                 self.responder(200 if valeu else 409, {"valeu": valeu})
@@ -205,7 +250,7 @@ class Atendente(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError):
             self.responder(400, {"erro": "Pedido inválido."})
 
-    def receber_mensagem(self, texto):
+    def receber_mensagem(self, texto, origem):
         if not texto:
             raise ValueError
         # Uma conversa por vez, para as respostas não se misturarem.
@@ -213,7 +258,7 @@ class Atendente(BaseHTTPRequestHandler):
             self.responder(409, {"erro": "Ainda estou respondendo. Espere um pouco."})
             return
         try:
-            falas = self.assistente.enviar(texto)
+            falas = self.assistente.enviar(texto, origem)
         finally:
             self.assistente.ocupado.release()
         self.responder(200, {"falas": falas})

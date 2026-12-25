@@ -11,6 +11,12 @@ let ocupado = false;
 let pedidoAtual = null;
 let conectado = true;
 let falandoAgora = false;
+let ocupadoEmOutro = false;
+let sessao = null;
+let ultimaFala = 0;
+
+// Identifica este aparelho, para não repetir na tela o que você digitou aqui.
+const EU = Math.random().toString(36).slice(2);
 
 const NOMES_DOS_ESTADOS = {
   espera: "Em espera",
@@ -24,7 +30,7 @@ const NOMES_DOS_ESTADOS = {
 function mudarEstado() {
   let estado = "espera";
   if (falandoAgora) estado = "falando";
-  if (ocupado) estado = "pensando";
+  if (ocupado || ocupadoEmOutro) estado = "pensando";
   if (pedidoAtual) estado = "permissao";
   if (!conectado) estado = "desligado";
   if (document.body.dataset.estado === estado) return;
@@ -69,6 +75,24 @@ function falar(tipo, texto) {
   $("falas").append(fala);
   fala.scrollIntoView({ block: "end" });
   return fala;
+}
+
+// Mostra o que ainda não apareceu aqui, venha do notebook ou do celular.
+function mostrarFalas(falas) {
+  falas.filter((fala) => fala.id > ultimaFala).forEach((fala) => {
+    ultimaFala = fala.id;
+    if (fala.tipo === "minha" && fala.origem === EU) return;
+    const nova = falar(fala.tipo, fala.texto);
+    // "Processando…" fica sempre por último, enquanto a resposta não termina.
+    const espera = document.querySelector(".pensando");
+    if (espera && fala.tipo === "minha") espera.before(nova);
+  });
+}
+
+// O notebook oferece ao celular a versão nova do aplicativo.
+function mostrarAtualizacao(versao) {
+  const instalada = window.Aparelho?.versao?.();
+  $("atualizar").hidden = !instalada || versao <= instalada;
 }
 
 function mostrarTarefas(tarefas) {
@@ -198,7 +222,13 @@ function avisarUrgentes(tarefas) {
 
 async function atualizar() {
   try {
-    const estado = await chamar("/api/estado");
+    const estado = await chamar(`/api/estado?desde=${ultimaFala}`);
+    sessao ??= estado.sessao;
+    // O Ultron foi reaberto, talvez em outra versão: carrega a página de novo.
+    if (sessao !== estado.sessao && !ocupado && !$("mensagem").value) {
+      location.reload();
+      return true;
+    }
     sessionStorage.setItem("acesso", acesso);
     document.title = estado.nome;
     document.querySelectorAll("[data-nome]").forEach((e) => { e.textContent = estado.nome; });
@@ -207,6 +237,9 @@ async function atualizar() {
     const memorias = estado.memorias === 1 ? "1 memória" : `${estado.memorias} memórias`;
     $("guardado").textContent = `${memorias}. ${estado.copia ? `Última cópia: ${estado.copia}` : "Nenhuma cópia ainda"}.`;
     conectado = true;
+    ocupadoEmOutro = estado.ocupado && !ocupado;
+    mostrarFalas(estado.falas);
+    mostrarAtualizacao(estado.aplicativo);
     mostrarTarefas(estado.tarefas);
     mostrarPedido(estado.pedido);
     mudarEstado();
@@ -229,9 +262,9 @@ async function enviar(texto) {
   // Durante a resposta, pergunta sempre se há um pedido de permissão.
   const relogio = setInterval(atualizar, 700);
   try {
-    const { falas } = await chamar("/api/mensagem", { texto });
+    const { falas } = await chamar("/api/mensagem", { texto, origem: EU });
+    await atualizar();
     espera.remove();
-    falas.forEach((fala) => falar(fala.tipo, fala.texto));
     dizer(falas.filter((fala) => fala.tipo === "resposta").map((fala) => fala.texto).join(" "));
   } catch (erro) {
     espera.remove();
@@ -282,6 +315,7 @@ $("autorizar").onclick = () => responderPedido(true);
 $("recusar").onclick = () => responderPedido(false);
 $("permissao").oncancel = () => responderPedido(false);
 $("avisos").onclick = async () => { await Notification.requestPermission(); atualizar(); };
+$("atualizar").onclick = () => window.Aparelho.atualizar();
 $("voz").onclick = () => {
   localStorage.setItem("voz", localStorage.getItem("voz") === "sim" ? "nao" : "sim");
   sintese.cancel();
@@ -301,4 +335,13 @@ if (sintese) sintese.onvoiceschanged = prepararVoz;
 mostrarHora();
 setInterval(mostrarHora, 1000);
 if (acesso) atualizar(); else mostrarEntrada();
-setInterval(() => { if (acesso && !ocupado && !$("app").hidden) atualizar(); }, 15000);
+// Mantém o notebook e o celular iguais. Com a tela escondida, o notebook consulta
+// menos e o celular para, para poupar bateria.
+let ultimaConsulta = 0;
+setInterval(() => {
+  const espera = document.hidden ? (window.Aparelho ? Infinity : 30000) : 2000;
+  if (!acesso || ocupado || $("app").hidden || Date.now() - ultimaConsulta < espera) return;
+  ultimaConsulta = Date.now();
+  atualizar();
+}, 2500);
+document.onvisibilitychange = () => { if (acesso && !document.hidden) atualizar(); };

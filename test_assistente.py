@@ -14,13 +14,16 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
 import arquivos
+import assinar
 import atalhos
+import atualizar
 import banco
 import celular
 import comandos
@@ -281,6 +284,94 @@ class TesteAssistente(unittest.TestCase):
         self.assertNotIn("\r", self.tela.getvalue())
 
 
+class TesteAtualizacao(unittest.TestCase):
+    ANTIGA, NOVA = "a" * 40, "b" * 40
+
+    def setUp(self):
+        temporaria = tempfile.TemporaryDirectory()
+        self.addCleanup(temporaria.cleanup)
+        self.pasta = Path(temporaria.name)
+        self.escrever("versao.txt", self.ANTIGA)
+        self.escrever("requirements.txt", "biblioteca==1")
+        self.escrever("tela.py", "antigo")
+        self.escrever(".env", "minha chave")
+        self.escrever("dados.db", "minhas tarefas")
+
+    def escrever(self, nome, texto):
+        (self.pasta / nome).write_text(texto, encoding="utf-8")
+
+    def ler(self, nome):
+        return (self.pasta / nome).read_text(encoding="utf-8")
+
+    def instalar(self, passou=True, **outros):
+        arquivos = {
+            "versao.txt": self.NOVA,
+            "requirements.txt": "biblioteca==1",
+            "tela.py": "novo",
+            "android/versao.txt": "3",
+            ".env": "invasor",
+            "dados.db": "invasor",
+            "assinatura.pem": "invasor",
+            **outros,
+        }
+        memoria = io.BytesIO()
+        with zipfile.ZipFile(memoria, "w") as pacote:
+            for nome, texto in arquivos.items():
+                pacote.writestr(f"projeto-{self.NOVA}/{nome}", texto)
+        with (
+            mock.patch("atualizar.rodar", return_value=passou) as rodar,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            problema = atualizar.instalar(memoria.getvalue(), self.NOVA, self.pasta)
+        return problema, [chamada.args[1:] for chamada in rodar.call_args_list]
+
+    def test_troca_o_programa_e_preserva_o_que_e_seu(self):
+        problema, comandos_usados = self.instalar()
+        self.assertIsNone(problema)
+        self.assertEqual(comandos_usados, [("-m", "unittest")])
+        self.assertEqual(self.ler("tela.py"), "novo")
+        self.assertEqual(self.ler("android/versao.txt"), "3")
+        self.assertEqual(self.ler("versao.txt"), self.NOVA)
+        self.assertEqual(self.ler(".env"), "minha chave")
+        self.assertEqual(self.ler("dados.db"), "minhas tarefas")
+        self.assertFalse((self.pasta / "assinatura.pem").exists())
+        self.assertEqual(self.ler("versao_anterior/tela.py"), "antigo")
+
+    def test_versao_com_defeito_nao_entra(self):
+        problema, _ = self.instalar(passou=False)
+        self.assertIn("testes", problema)
+        problema, _ = self.instalar(**{"versao.txt": "c" * 40})
+        self.assertIn("esperado", problema)
+        self.assertEqual(self.ler("tela.py"), "antigo")
+        self.assertEqual(self.ler("versao.txt"), self.ANTIGA)
+
+    def test_instala_bibliotecas_so_quando_mudam(self):
+        _, comandos_usados = self.instalar(**{"requirements.txt": "biblioteca==2"})
+        self.assertEqual(len(comandos_usados), 2)
+        self.assertIn("pip", comandos_usados[0])
+
+    def test_sem_sim_nada_e_baixado(self):
+        def consultar(caminho, **_):
+            if "compare" in caminho:
+                return {"commits": [{"commit": {"message": "Novidade\n\nresto"}}]}
+            return [{"sha": self.NOVA}]
+
+        saida = io.StringIO()
+        with (
+            mock.patch("atualizar.PASTA", self.pasta),
+            mock.patch("atualizar.load_dotenv"),
+            mock.patch("banco.ARQUIVO", self.pasta / "teste.db"),
+            mock.patch.dict(os.environ, {"GITHUB_TOKEN": "teste"}),
+            mock.patch("repositorios.consultar", consultar),
+            mock.patch("repositorios.baixar") as baixar,
+            mock.patch("builtins.input", return_value=""),
+            contextlib.redirect_stdout(saida),
+        ):
+            atualizar.main()
+        baixar.assert_not_called()
+        self.assertIn("| Novidade", saida.getvalue())
+
+
 class TesteTela(unittest.TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
@@ -370,6 +461,43 @@ class TesteTela(unittest.TestCase):
             busca.sendto(b"outra coisa", ("127.0.0.1", porta))
             busca.sendto(celular.PERGUNTA, ("127.0.0.1", porta))
             self.assertEqual(busca.recv(64), celular.RESPOSTA)
+
+    def test_conversa_aparece_nos_dois_aparelhos(self):
+        dados = {"texto": "/tarefa comprar pão", "origem": "notebook"}
+        self.chamar("/api/mensagem", dados)
+        self.chamar("/api/mensagem", {"texto": "GEMINI_API_KEY=AIza" + "a" * 35})
+
+        senha = os.environ["CELULAR_SENHA"]
+        estado = json.loads(self.chamar("/api/estado?desde=0", chave=senha)[1])
+        self.assertEqual(estado["falas"][0]["texto"], "/tarefa comprar pão")
+        self.assertEqual(estado["falas"][0]["origem"], "notebook")
+        self.assertIn("Tarefa 1 adicionada", estado["falas"][1]["texto"])
+        # A chave digitada por engano não vai para o outro aparelho.
+        self.assertNotIn("AIza", json.dumps(estado))
+
+        ultima = estado["falas"][-1]["id"]
+        estado = json.loads(self.chamar(f"/api/estado?desde={ultima}")[1])
+        self.assertEqual(estado["falas"], [])
+        self.assertEqual(self.chamar("/api/estado?desde=" + "9" * 5000)[0], 200)
+
+    def test_celular_recebe_o_aplicativo_assinado(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            chave = Path(pasta, "assinatura.pem")
+            with mock.patch("assinar.CHAVE", chave):
+                self.assertEqual(self.chamar("/ultron.apk", chave="errada")[0], 401)
+                self.assertEqual(self.chamar("/ultron.apk")[0], 409)
+                celular.criar_certificado(chave)
+                self.assertEqual(self.chamar("/ultron.apk")[0], 200)
+            original = assinar.mais_novo()[1].read_bytes()
+            assinado = assinar.assinar(original, chave.read_bytes())
+        self.assertIn(b"APK Sig Block 42", assinado)
+        # Continua sendo um ZIP válido, com os mesmos arquivos.
+        with (
+            zipfile.ZipFile(io.BytesIO(original)) as antes,
+            zipfile.ZipFile(io.BytesIO(assinado)) as depois,
+        ):
+            self.assertIsNone(depois.testzip())
+            self.assertEqual(antes.namelist(), depois.namelist())
 
     def test_so_entrega_os_arquivos_da_pagina(self):
         for pagina in tela.PAGINAS:

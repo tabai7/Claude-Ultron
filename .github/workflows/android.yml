@@ -3,7 +3,7 @@ name: Aplicativo Android
 on:
   workflow_dispatch:
   push:
-    paths: ["android/**", "web/**", "tela.py", "celular.py", ".github/workflows/android.yml"]
+    paths: ["android/**", "web/**", "tela.py", "celular.py", "assinar.py", ".github/workflows/android.yml"]
 permissions:
   contents: read
 jobs:
@@ -15,12 +15,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Montar o aplicativo
-        run: android/montar.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ultron-android
-          path: android/pronto/ultron.apk
+      # A versão 1 serve só para testar a atualização. Ela é montada com o código de
+      # agora; a versão nova é o arquivo que está no projeto e que vai para o celular.
+      - name: Montar uma versão antiga e assinar com uma chave de teste
+        run: |
+          VERSAO=1 DESTINO=pronto/antigo android/montar.sh
+          python -m pip install -q -r requirements.txt
+          python - <<'FIM'
+          from pathlib import Path
+          import assinar, celular
+          celular.criar_certificado(assinar.CHAVE, anos=30)
+          antigo = Path("android/pronto/antigo/ultron-1.apk")
+          assinado = assinar.assinar(antigo.read_bytes(), assinar.CHAVE.read_bytes())
+          Path("android/pronto/antigo.apk").write_bytes(assinado)
+          FIM
+          "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify android/pronto/antigo.apk
       - name: Ligar um Android simulado
         env:
           IMAGEM: system-images;android-34;google_apis;x86_64
@@ -44,11 +53,9 @@ jobs:
           tail -20 emulador.txt
           [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
           adb shell settings put global window_animation_scale 0
-          adb install android/pronto/ultron.apk
+          adb install android/pronto/antigo.apk
       - name: Testar o aplicativo
-        run: |
-          python -m pip install -q -r requirements.txt
-          python android/testar.py
+        run: python android/testar.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -8,6 +8,7 @@ import android.net.http.SslCertificate;
 import android.net.http.SslError;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -121,10 +122,13 @@ public class Principal extends Activity {
         }).start();
     }
 
-    /** Resumo do certificado: é a identidade do notebook, impossível de imitar. */
     private static String identidade(SslCertificate certificado) {
+        return identidade(SslCertificate.saveState(certificado).getByteArray("x509-certificate"));
+    }
+
+    /** Resumo do certificado: é a identidade do notebook, impossível de imitar. */
+    static String identidade(byte[] documento) {
         try {
-            byte[] documento = SslCertificate.saveState(certificado).getByteArray("x509-certificate");
             StringBuilder texto = new StringBuilder();
             for (byte parte : MessageDigest.getInstance("SHA-256").digest(documento)) {
                 texto.append(String.format("%02X", parte));
@@ -193,6 +197,13 @@ public class Principal extends Activity {
             if (dados.contains("identidade")) dados.edit().putString("endereco", endereco).apply();
         }
 
+        /** O sistema encerrou a tela para liberar memória: começa de novo. */
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detalhe) {
+            recreate();
+            return true;
+        }
+
         /** Nunca sai do notebook para outro site. */
         @Override
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest pedido) {
@@ -225,6 +236,17 @@ public class Principal extends Activity {
         @JavascriptInterface
         public void guardarSenha(String senha) {
             dados.edit().putString("senha", senha).apply();
+        }
+
+        @JavascriptInterface
+        public int versao() {
+            return Atualizacao.versao(Principal.this);
+        }
+
+        @JavascriptInterface
+        public void atualizar() {
+            runOnUiThread(() -> Atualizacao.baixar(Principal.this, endereco,
+                    dados.getString("identidade", ""), dados.getString("senha", "")));
         }
 
         @JavascriptInterface

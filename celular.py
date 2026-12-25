@@ -26,8 +26,8 @@ RESPOSTA = b"ULTRON!"
 ARQUIVO = Path(__file__).with_name("celular.pem")
 
 
-def criar_certificado():
-    """Cria o certificado do notebook, válido por 10 anos."""
+def criar_certificado(arquivo, anos=10):
+    """Cria uma chave secreta com o seu certificado e guarda no arquivo."""
     chave = ec.generate_private_key(ec.SECP256R1())
     nome = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Ultron")])
     agora = datetime.now(UTC)
@@ -38,7 +38,7 @@ def criar_certificado():
         .public_key(chave.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(agora - timedelta(days=1))
-        .not_valid_after(agora + timedelta(days=3650))
+        .not_valid_after(agora + timedelta(days=365 * anos))
         .sign(chave, hashes.SHA256())
     )
     conteudo = chave.private_bytes(
@@ -47,8 +47,8 @@ def criar_certificado():
         serialization.NoEncryption(),
     ) + certificado.public_bytes(serialization.Encoding.PEM)
     # O modo 0o600 deixa só o dono do computador ler o arquivo (Linux e macOS).
-    with open(os.open(ARQUIVO, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as arquivo:
-        arquivo.write(conteudo)
+    with open(os.open(arquivo, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as destino:
+        destino.write(conteudo)
 
 
 def codigo():
@@ -62,7 +62,7 @@ def codigo():
 def criptografia():
     """Prepara a conexão segura, criando o certificado no primeiro uso."""
     if not ARQUIVO.exists():
-        criar_certificado()
+        criar_certificado(ARQUIVO)
     contexto = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     contexto.minimum_version = ssl.TLSVersion.TLSv1_2
     contexto.load_cert_chain(ARQUIVO)

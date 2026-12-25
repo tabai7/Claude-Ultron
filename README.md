@@ -50,8 +50,8 @@ Wi-Fi.
 
 1. No `.env` do notebook, crie uma senha em `CELULAR_SENHA` e abra o `iniciar.bat`.
 2. Se o Windows perguntar sobre o firewall, permita só **redes privadas**.
-3. No celular, abra o arquivo `ultron.apk`. O Android vai pedir para permitir a
-   instalação, porque o aplicativo não vem da Play Store.
+3. No celular, abra o arquivo do aplicativo. O Android vai pedir para permitir a
+   instalação, porque ele não vem da Play Store.
 4. Abra o Ultron e toque em "Procurar meu notebook".
 5. Compare o código do celular com o da janela preta do notebook. Só continue se
    forem iguais. Depois, digite a senha.
@@ -63,9 +63,30 @@ toque em "Esquecer o notebook salvo" e conecte de novo.
 
 Para desligar o acesso, apague a senha do `.env`.
 
-O código do aplicativo está na pasta `android`. O GitHub monta o `ultron.apk` a cada
-mudança: ele fica na aba "Actions", em "Aplicativo Android". Cada montagem tem uma
-assinatura nova; para atualizar, desinstale a versão anterior.
+## Notebook e celular sempre iguais
+
+O celular mostra a mesma tela do notebook. Por isso, as funções, as tarefas e a
+conversa são as mesmas nos dois, e o que você faz em um aparece no outro.
+
+## Atualizações
+
+**Notebook:** ao abrir, o Ultron procura uma versão nova no GitHub, mostra o que mudou
+e pergunta. Com o seu `sim`, ele baixa, testa em uma pasta separada e só então troca os
+arquivos. O `.env`, as tarefas, as cópias e as chaves não mudam. A versão antiga fica
+em `versao_anterior`. Para isso funcionar, coloque o `GITHUB_TOKEN` no `.env`, como
+explicado em "GitHub", com acesso de leitura a este repositório.
+
+**Celular:** quando o notebook tem um aplicativo mais novo, aparece o botão "Atualizar
+aplicativo". O celular baixa direto do notebook, e o Android pede a sua confirmação.
+
+O notebook assina o aplicativo com o arquivo `assinatura.pem`, que precisa estar na
+pasta do Ultron. O Android só aceita atualizações com a mesma assinatura da primeira
+instalação. Guarde uma cópia desse arquivo, não o envie a ninguém e nunca o coloque no
+GitHub. Se ele se perder, desinstale o aplicativo e instale de novo com outra chave;
+suas tarefas continuam no notebook.
+
+Para quem for mexer no aplicativo: o código está em `android`. Depois de mudar algo,
+aumente o número em `android/versao.txt` e rode `android/montar.sh`.
 
 ## Tarefas
 
@@ -172,3 +193,4 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 10. GitHub, somente para leitura
 - [x] 11. Interface holográfica
 - [x] 12. Aplicativo Android com conexão criptografada
+- [x] 13. Conversa sincronizada e atualizações do notebook e do celular

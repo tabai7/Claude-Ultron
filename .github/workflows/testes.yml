@@ -24,6 +24,31 @@ jobs:
           exit /b 0
       - name: Testes automáticos
         run: .venv\Scripts\python.exe -m unittest -v
+      - name: Atualizar uma versão antiga, como no notebook
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/zipball/$GITHUB_SHA" > ultron.zip
+          mkdir antiga && cd antiga && unzip -q ../ultron.zip && cd */
+          grep "$GITHUB_SHA" versao.txt
+          # Finge que esta cópia é mais antiga e está diferente.
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 2 origin "$GITHUB_SHA"
+          git -C "$GITHUB_WORKSPACE" rev-parse "$GITHUB_SHA~1" > versao.txt
+          echo "antigo" > web/estilo.css
+          echo "rem versao antiga, com outro tamanho" >> iniciar.bat
+          printf 'GEMINI_API_KEY=chave-falsa\nGITHUB_TOKEN=%s\n' "$GH_TOKEN" > .env
+          printf 'sim\r\n' > sim.txt
+          printf '/tarefa depois de atualizar\r\nsair\r\n' > uso.txt
+          export MSYS_NO_PATHCONV=1
+          cmd /c "iniciar.bat terminal < sim.txt" 2>&1 | tee primeira.txt
+          cmd /c "iniciar.bat terminal < uso.txt" 2>&1 | tee segunda.txt
+          grep -a "Pronto: vers" primeira.txt
+          grep -a "atualizado" segunda.txt
+          grep -a "Tarefa 1 adicionada" segunda.txt
+          grep -q -- "--tom" web/estilo.css
+          grep -q "antigo" versao_anterior/web/estilo.css
+          grep -q "chave-falsa" .env
       - name: Abrir um programa de verdade
         run: |
           .venv\Scripts\python.exe -c "import atalhos; print(atalhos.abrir('bloco de notas'))"

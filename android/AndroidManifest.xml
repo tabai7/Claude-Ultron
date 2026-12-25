@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.ultron">
-    <!-- A única permissão do aplicativo: usar a rede. -->
+    <!-- As únicas permissões do aplicativo: usar a rede e pedir para se atualizar.
+         O Android sempre pergunta a você antes de instalar uma atualização. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:label="Ultron"
@@ -20,5 +22,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".Instalacao" android:exported="false" />
     </application>
 </manifest>

@@ -7,6 +7,9 @@ dados.db
 dados.db-journal
 copias/
 
+# Guardada pelo atualizar.py, para poder voltar atrás
+versao_anterior/
+
 # Arquivos gerados pelo Python
 .venv/
 __pycache__/
