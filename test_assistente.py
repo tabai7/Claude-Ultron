@@ -722,13 +722,48 @@ class TesteTela(unittest.TestCase):
             mock.patch("celular.PORTA", 0),
             mock.patch("celular.responder_buscas", side_effect=OSError),
             mock.patch("threading.Thread") as linha,
+            mock.patch("celular.enderecos", return_value=["192.168.0.9", "100.90.1.2"]),
             contextlib.redirect_stdout(io.StringIO()) as janela_preta,
         ):
-            tela.ligar_celular()
-            linha.assert_called_once()
-            linha.call_args.kwargs["target"].__self__.server_close()
+            tela.ligar_celular(self.assistente)
+            linha.call_args_list[0].kwargs["target"].__self__.server_close()
         self.assertIn("LIGADO", janela_preta.getvalue())
         self.assertIn("digite no celular", janela_preta.getvalue())
+        self.assertIn("fora de casa: 100.90.1.2", janela_preta.getvalue())
+        _, estado = self.chamar("/api/estado")
+        self.assertEqual(json.loads(estado)["enderecos"], ["192.168.0.9", "100.90.1.2"])
+
+    def test_descobre_o_endereco_que_funciona_fora_de_casa(self):
+        rotas = {"192.0.2.1": "192.168.0.9", "100.100.100.100": "192.168.0.9"}
+        placas = ["192.168.0.9", "172.20.0.1", "100.90.1.2"]
+        with (
+            mock.patch("celular.endereco_usado_para", side_effect=rotas.get),
+            mock.patch("socket.gethostbyname_ex", return_value=("", [], placas)) as pc,
+        ):
+            self.assertEqual(celular.enderecos(), ["192.168.0.9", "100.90.1.2"])
+            pc.return_value = ("", [], placas[:2])
+            self.assertEqual(celular.enderecos(), ["192.168.0.9"])
+            rotas["100.100.100.100"] = "100.90.1.2"
+            self.assertEqual(celular.enderecos(), ["192.168.0.9", "100.90.1.2"])
+
+    def test_mensagem_enviada_de_novo_nao_e_feita_duas_vezes(self):
+        pedido = {"texto": "/tarefa pagar a luz", "envio": "abc"}
+        primeira = self.chamar("/api/mensagem", pedido)
+        self.assertEqual(self.chamar("/api/mensagem", pedido), primeira)
+        _, estado = self.chamar("/api/estado")
+        self.assertEqual(len(json.loads(estado)["tarefas"]), 1)
+        self.assertEqual(len(json.loads(estado)["falas"]), 2)
+        # O mesmo texto, em um pedido novo, é outra tarefa.
+        self.chamar("/api/mensagem", {**pedido, "envio": "abd"})
+        _, estado = self.chamar("/api/estado")
+        self.assertEqual(len(json.loads(estado)["tarefas"]), 2)
+
+    def test_so_envia_o_estado_quando_ele_muda(self):
+        marca = json.loads(self.chamar("/api/estado")[1])["marca"]
+        caminho = f"/api/estado?marca={marca}"
+        self.assertEqual(json.loads(self.chamar(caminho)[1]), {"igual": True})
+        self.chamar("/api/mensagem", {"texto": "/tarefa nova"})
+        self.assertIn("nova", self.chamar(caminho)[1])
 
     def test_erro_inesperado_vira_explicacao_e_nao_trava(self):
         self.assistente.gemini.enviar.side_effect = RuntimeError("defeito")

@@ -28,15 +28,18 @@ import org.json.JSONObject;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
- * O aplicativo inteiro. Ele encontra o notebook no Wi-Fi, confere a identidade dele e
- * mostra o Ultron. A conversa e as tarefas ficam no notebook; só os próximos lembretes são
- * guardados aqui, em Lembretes.java.
+ * O aplicativo inteiro. Ele encontra o notebook, em casa ou pela internet, confere a
+ * identidade dele e mostra o Ultron. A conversa e as tarefas ficam no notebook; só os
+ * próximos lembretes são guardados aqui, em Lembretes.java.
  */
 public class Principal extends Activity {
     static final int PORTA = 8766;
@@ -51,9 +54,11 @@ public class Principal extends Activity {
     private int vezEsperando;
     private SharedPreferences dados;
     private String endereco = "";
-    private String[] recado = {"espera", "Abra o Ultron no notebook e use o mesmo Wi-Fi."};
+    private String[] recado = {"espera", "Abra o Ultron no notebook. Na primeira vez, use o mesmo Wi-Fi."};
     private boolean conectado;
     private boolean jaProcurou;
+    private int tentativa;
+    private volatile String rascunho = "";
 
     @Override
     protected void onCreate(Bundle salvo) {
@@ -74,7 +79,7 @@ public class Principal extends Activity {
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
         endereco = dados.getString("endereco", "");
-        if (dados.contains("identidade")) abrirNotebook(endereco);
+        if (dados.contains("identidade")) abrirPor(conhecidos());
         else tela.loadUrl(TELA_CONECTAR);
     }
 
@@ -98,33 +103,41 @@ public class Principal extends Activity {
     }
 
     /** Confere se o notebook responde antes de abrir, para não deixar a tela vazia. */
-    private void abrirNotebook(String novo) {
-        endereco = novo;
+    private void abrirPor(Collection<String> caminhos) {
         mostrarConexao("pensando", "Conectando…");
-        new Thread(() -> {
-            boolean responde;
-            try (Socket conexao = new Socket()) {
-                conexao.connect(new InetSocketAddress(novo, PORTA), 5000);
-                responde = true;
-            } catch (java.io.IOException semResposta) {
-                responde = false;
-            }
-            boolean respondeu = responde;
-            runOnUiThread(() -> {
-                if (isDestroyed() || !novo.equals(endereco)) return;
-                if (respondeu) carregarNotebook();
-                else semResposta();
-            });
-        }).start();
+        int esta = ++tentativa;
+        Caminhos.testar(caminhos, dados.getString("identidade", null), (achado, outro) -> runOnUiThread(() -> {
+            if (isDestroyed() || esta != tentativa) return;
+            if (achado != null) carregarNotebook(achado);
+            else if (outro) bloquear();
+            else semResposta();
+        }));
     }
 
-    private void carregarNotebook() {
+    private void carregarNotebook(String achado) {
+        endereco = achado;
+        conectado = false;
+        voz.calar();
         // Faz o Android conferir a identidade de novo, em vez de lembrar a última.
         tela.clearSslPreferences();
         // O que vem depois do "#" não é enviado pela rede: só a página o lê, e ela só
         // abre depois que a identidade do notebook foi conferida.
-        String senha = Uri.encode(dados.getString("senha", ""));
-        tela.loadUrl("https://" + endereco + ":" + PORTA + "/#" + senha);
+        String pagina = "https://" + achado + ":" + PORTA + "/#" + Uri.encode(dados.getString("senha", ""));
+        // Antes de sair, a página atual guarda o que você estava escrevendo.
+        tela.evaluateJavascript("window.guardarRascunho?.()", pronto -> tela.loadUrl(pagina));
+    }
+
+    /** O último endereço que funcionou e os outros que o notebook informou. */
+    private Set<String> conhecidos() {
+        Set<String> todos = new LinkedHashSet<>();
+        if (!endereco.isEmpty()) todos.add(endereco);
+        todos.addAll(dados.getStringSet("enderecos", Collections.emptySet()));
+        return todos;
+    }
+
+    private void bloquear() {
+        mostrarConexao("permissao", "Bloqueado: o aparelho que respondeu não é o seu notebook. "
+                + "Nada foi enviado.");
     }
 
     /** O endereço do notebook pode ter mudado: procura uma vez antes de desistir. */
@@ -134,10 +147,16 @@ public class Principal extends Activity {
             mostrarConexao("pensando", "Procurando o notebook no Wi-Fi…");
             procurar();
         } else {
-            mostrarConexao("desligado", "Não consegui conectar em " + endereco
-                    + ". O Ultron está aberto no notebook? No Windows, o Wi-Fi precisa estar "
-                    + "como rede privada.");
+            naoEncontrei();
         }
+    }
+
+    private void naoEncontrei() {
+        boolean temOutroCaminho = conhecidos().stream().anyMatch(um -> um.startsWith("100."));
+        mostrarConexao("desligado", "Não encontrei o notebook. Ele está ligado, com o Ultron aberto? "
+                + (temOutroCaminho
+                ? "Fora de casa, ligue também o Tailscale neste celular."
+                : "Use o mesmo Wi-Fi, que no Windows precisa estar como rede privada."));
     }
 
     private void mostrarConexao(String estado, String texto) {
@@ -206,9 +225,8 @@ public class Principal extends Activity {
             String resultado = achado;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
-                if (resultado != null) abrirNotebook(resultado);
-                else mostrarConexao("desligado", "Não encontrei o notebook. Ele está ligado, com o "
-                        + "Ultron aberto e no mesmo Wi-Fi?");
+                if (resultado != null) abrirPor(Collections.singleton(resultado));
+                else naoEncontrei();
             });
         }).start();
     }
@@ -240,8 +258,7 @@ public class Principal extends Activity {
                 decisao.proceed();
             } else if (salva != null) {
                 decisao.cancel();
-                mostrarConexao("permissao", "Bloqueado: o aparelho em " + endereco
-                        + " não é o seu notebook. Nada foi enviado.");
+                bloquear();
             } else {
                 conferirCodigo(recebida, decisao);
             }
@@ -311,18 +328,71 @@ public class Principal extends Activity {
         @JavascriptInterface
         public void conectar(String digitado) {
             runOnUiThread(() -> {
-                if (enderecoDeCasa(digitado)) abrirNotebook(digitado);
-                else mostrarConexao("desligado", "Endereço inválido. Ele se parece com 192.168.0.10.");
+                if (!enderecoPermitido(digitado)) {
+                    mostrarConexao("desligado", "Endereço inválido. Ele se parece com 192.168.0.10.");
+                    return;
+                }
+                endereco = digitado;
+                abrirPor(Collections.singleton(digitado));
             });
         }
 
-        /** Tenta o endereço atual e, se não der, procura o notebook no Wi-Fi. */
+        /** Tenta os endereços conhecidos e, se não der, procura o notebook no Wi-Fi. */
         @JavascriptInterface
         public void reconectar() {
             runOnUiThread(() -> {
                 jaProcurou = false;
-                abrirNotebook(endereco);
+                abrirPor(conhecidos());
             });
+        }
+
+        /** Você saiu ou voltou para casa: troca de caminho sozinho, se outro funcionar. */
+        @JavascriptInterface
+        public void trocarDeCaminho() {
+            runOnUiThread(() -> {
+                int esta = ++tentativa;
+                Caminhos.testar(conhecidos(), dados.getString("identidade", ""), (achado, outro) -> runOnUiThread(() -> {
+                    if (isDestroyed() || esta != tentativa || achado == null) return;
+                    if (!achado.equals(endereco)) carregarNotebook(achado);
+                }));
+            });
+        }
+
+        /** Recebe do notebook os endereços dele, para usar quando o atual não funcionar. */
+        @JavascriptInterface
+        public void guardarEnderecos(String lista) {
+            Set<String> novos = new HashSet<>();
+            for (String um : lista.split(" ")) {
+                if (enderecoPermitido(um)) novos.add(um);
+            }
+            // O da rede particular não muda. Fica guardado mesmo se ela estiver desligada agora.
+            for (String um : dados.getStringSet("enderecos", Collections.emptySet())) {
+                if (um.startsWith("100.") && novos.stream().noneMatch(novo -> novo.startsWith("100."))) novos.add(um);
+            }
+            dados.edit().putStringSet("enderecos", novos).apply();
+        }
+
+        /** Guarda o que você estava escrevendo enquanto a tela é aberta de novo. */
+        @JavascriptInterface
+        public void guardarRascunho(String texto) {
+            rascunho = texto;
+        }
+
+        @JavascriptInterface
+        public String rascunho() {
+            String guardado = rascunho;
+            rascunho = "";
+            return guardado;
+        }
+
+        @JavascriptInterface
+        public void ligarVoz(boolean ligada) {
+            dados.edit().putBoolean("voz", ligada).apply();
+        }
+
+        @JavascriptInterface
+        public boolean vozLigada() {
+            return dados.getBoolean("voz", false);
         }
 
         @JavascriptInterface
@@ -404,6 +474,7 @@ public class Principal extends Activity {
         @JavascriptInterface
         public void esquecer() {
             runOnUiThread(() -> {
+                tentativa++;
                 Lembretes.agendar(Principal.this, "[]");
                 dados.edit().clear().apply();
                 endereco = "";
@@ -412,11 +483,15 @@ public class Principal extends Activity {
         }
     }
 
-    /** Aceita só endereços de redes locais, como a da sua casa. */
-    static boolean enderecoDeCasa(String texto) {
+    /**
+     * Aceita só redes particulares: a da sua casa ou a que começa com 100.64 até 100.127,
+     * usada pelo Tailscale para ligar os seus aparelhos pela internet.
+     */
+    static boolean enderecoPermitido(String texto) {
         if (!texto.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return false;
         int[] n = Arrays.stream(texto.split("\\.")).mapToInt(Integer::parseInt).toArray();
         if (Arrays.stream(n).anyMatch(parte -> parte > 255)) return false;
-        return n[0] == 10 || (n[0] == 192 && n[1] == 168) || (n[0] == 172 && n[1] >= 16 && n[1] <= 31);
+        return n[0] == 10 || (n[0] == 192 && n[1] == 168) || (n[0] == 172 && n[1] >= 16 && n[1] <= 31)
+                || (n[0] == 100 && n[1] >= 64 && n[1] <= 127);
     }
 }

@@ -71,6 +71,12 @@ jobs:
           adb shell cat /proc/loadavg
           adb install android/pronto/voz-falsa.apk
           adb install android/pronto/antigo.apk
+      # Imita o Tailscale: um endereço que continua funcionando fora de casa.
+      - name: Criar uma rede particular simulada
+        run: |
+          sudo ip link add particular type dummy
+          sudo ip address add 100.101.102.103/10 dev particular
+          sudo ip link set particular up
       - name: Testar o aplicativo
         run: python android/testar.py
       - uses: actions/upload-artifact@v4

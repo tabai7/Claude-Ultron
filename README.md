@@ -64,8 +64,8 @@ Windows e no Android nesse idioma.
 ## No celular
 
 O Ultron tem um aplicativo Android próprio, para Android 8 ou mais novo. Ele mostra
-o que está no notebook, que precisa estar ligado, com o Ultron aberto e no mesmo
-Wi-Fi.
+o que está no notebook, que precisa estar ligado e com o Ultron aberto. Na primeira vez,
+os dois precisam estar no mesmo Wi-Fi. Depois, veja "Fora de casa".
 
 1. No `.env` do notebook, crie uma senha em `CELULAR_SENHA` e abra o `iniciar.bat`.
 2. Se o Windows perguntar sobre o firewall, permita só **redes privadas**. Confira
@@ -84,6 +84,30 @@ tentar se passar por ele, o aplicativo bloqueia e não envia nada. O arquivo
 toque em "Esquecer o notebook salvo" e conecte de novo.
 
 Para desligar o acesso, apague a senha do `.env`.
+
+## Fora de casa
+
+Para usar o aplicativo com os dados móveis ou em outro Wi-Fi, ligue os dois aparelhos por
+uma rede particular. O Tailscale faz isso e é gratuito para uso pessoal. Só os aparelhos
+da sua conta entram nela; o notebook não fica aberto para a internet.
+
+1. No notebook, instale o Tailscale (https://tailscale.com/download) e entre com a sua
+   conta.
+2. No celular, instale o Tailscale pela Play Store, entre com a **mesma conta** e ligue.
+3. Em cerca de 20 segundos, a janela preta do Ultron mostra o "Endereço fora de casa".
+4. Ainda em casa, abra o Ultron no celular uma vez. Ele guarda esse endereço.
+
+Daí em diante, o aplicativo escolhe o caminho sozinho e troca quando você sai ou volta. O
+que você estava escrevendo não se perde. A senha e o código de segurança continuam
+valendo nos dois caminhos.
+
+- O notebook precisa ficar **ligado, com internet e sem suspender**. No Windows, veja
+  Configurações, Sistema, Energia, e deixe-o na tomada.
+- O Android só aceita uma VPN por vez, e o Tailscale conta como uma.
+- O Tailscale pede para entrar de novo a cada 180 dias. Se estiver longe nesse dia, o
+  aplicativo só volta a conectar depois que você entrar no notebook. Dá para desligar isso
+  no site dele, em "Machines", "Disable key expiry".
+- Fora de casa, o aplicativo consulta o notebook com menos frequência, para poupar dados.
 
 ## Notebook e celular sempre iguais
 
@@ -242,3 +266,4 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 13. Conversa sincronizada e atualizações do notebook e do celular
 - [x] 14. Lembretes com horário no celular e modelo reserva
 - [x] 15. Conversa por voz no notebook e no celular
+- [x] 16. Aplicativo fora de casa, por uma rede particular

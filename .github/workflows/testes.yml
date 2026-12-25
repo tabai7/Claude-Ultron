@@ -66,6 +66,13 @@ jobs:
             Select-Object -First 1 -ExpandProperty Name | Tee-Object -Variable edge
           Stop-Process $tela
           if (-not $edge) { throw "O Edge não abriu" }
+      # Imita o Tailscale: um endereço da mesma faixa, em uma placa de rede interna.
+      - name: Descobrir o endereço que funciona fora de casa
+        run: |
+          .venv\Scripts\python.exe -c "import celular; print(celular.enderecos())"
+          New-NetIPAddress -InterfaceAlias "Loopback Pseudo-Interface 1" -IPAddress 100.101.102.103 -PrefixLength 10 | Out-Null
+          Start-Sleep 5
+          .venv\Scripts\python.exe -c "import celular; e = celular.enderecos(); print(e); assert e[-1] == '100.101.102.103' and len(e) == 2"
       - name: Mostrar o espaço ocupado
         run: |
           function Tamanho($pasta) { "{0:N1} MB" -f ((Get-ChildItem $pasta -Recurse -Force -File | Measure-Object Length -Sum).Sum / 1MB) }

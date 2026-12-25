@@ -14,13 +14,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.security.GeneralSecurityException;
-import java.security.cert.CertificateException;
-import java.security.cert.X509Certificate;
 
 import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
 
 /**
  * Baixa a versão nova do aplicativo, direto do seu notebook, e pede ao Android para
@@ -42,9 +37,7 @@ class Atualizacao {
             try {
                 HttpsURLConnection conexao = (HttpsURLConnection) new URL(
                         "https://" + endereco + ":" + Principal.PORTA + "/ultron.apk").openConnection();
-                SSLContext seguranca = SSLContext.getInstance("TLS");
-                seguranca.init(null, new TrustManager[] {new SoMeuNotebook(identidade)}, null);
-                conexao.setSSLSocketFactory(seguranca.getSocketFactory());
+                conexao.setSSLSocketFactory(Caminhos.seguranca(identidade).getSocketFactory());
                 // O nome não importa: quem prova que é o notebook é a identidade.
                 conexao.setHostnameVerifier((nome, sessao) -> true);
                 conexao.setConnectTimeout(10000);
@@ -84,34 +77,6 @@ class Atualizacao {
                     new Intent(contexto, Instalacao.class),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
             sessao.commit(resultado.getIntentSender());
-        }
-    }
-
-    /** Só aceita a conexão se do outro lado estiver o notebook já conhecido. */
-    private static class SoMeuNotebook implements X509TrustManager {
-        private final String identidade;
-
-        SoMeuNotebook(String identidade) {
-            this.identidade = identidade;
-        }
-
-        @Override
-        public void checkServerTrusted(X509Certificate[] recebidos, String tipo)
-                throws CertificateException {
-            if (!Principal.identidade(recebidos[0].getEncoded()).equals(identidade)) {
-                throw new CertificateException("Não é o seu notebook.");
-            }
-        }
-
-        @Override
-        public void checkClientTrusted(X509Certificate[] recebidos, String tipo)
-                throws CertificateException {
-            throw new CertificateException("Este aplicativo não recebe conexões.");
-        }
-
-        @Override
-        public X509Certificate[] getAcceptedIssuers() {
-            return new X509Certificate[0];
         }
     }
 }

@@ -16,12 +16,17 @@ let porVoz = false; // a conversa por voz segue até você parar ou ficar em sil
 let ocupadoEmOutro = false;
 let sessao = null;
 let ultimaFala = 0;
+let ultimoEstado = {};
+let envio = null; // a mensagem que ainda não sabemos se chegou: { texto, id }
 
 // Identifica este aparelho, para não repetir na tela o que você digitou aqui.
-const EU = Math.random().toString(36).slice(2);
+const novoNumero = () => Math.random().toString(36).slice(2);
+const EU = novoNumero();
 
-// No notebook, a página vem do próprio computador; no celular, vem pelo Wi-Fi.
+// No notebook, a página vem do próprio computador. No celular, vem pelo Wi-Fi ou, fora de
+// casa, pela rede particular, que gasta os dados móveis.
 const NO_NOTEBOOK = location.hostname === "127.0.0.1";
+const FORA_DE_CASA = location.hostname.startsWith("100.");
 
 const NOMES_DOS_ESTADOS = {
   espera: "Em espera",
@@ -71,13 +76,19 @@ function mostrarHora() {
 }
 
 async function chamar(caminho, dados) {
+  // Fora do alcance, uma consulta pode ficar presa por minutos. Uma resposta do Gemini
+  // pode demorar, então só as consultas têm limite.
+  const controle = new AbortController();
+  const limite = dados ? 0 : setTimeout(() => controle.abort(), 8000);
   const resposta = await fetch(caminho, {
+    signal: controle.signal,
     method: dados ? "POST" : "GET",
     // Os cabeçalhos só aceitam letras simples; encodeURIComponent converte acentos.
     headers: { "X-Acesso": encodeURIComponent(acesso), "Content-Type": "application/json" },
     body: dados ? JSON.stringify(dados) : undefined,
   });
   const corpo = await resposta.json();
+  clearTimeout(limite);
   if (resposta.status === 401) mostrarEntrada();
   if (!resposta.ok) throw new Error(corpo.erro || "Algo deu errado.");
   return corpo;
@@ -107,12 +118,50 @@ function falar(tipo, texto) {
 function mostrarFalas(falas) {
   falas.filter((fala) => fala.id > ultimaFala).forEach((fala) => {
     ultimaFala = fala.id;
+    if (envio && fala.envio === envio.id) confirmarChegada();
     if (fala.tipo === "minha" && fala.origem === EU) return;
     const nova = falar(fala.tipo, fala.texto);
     // "Processando…" fica sempre por último, enquanto a resposta não termina.
     const espera = document.querySelector(".pensando");
     if (espera && fala.tipo === "minha") espera.before(nova);
   });
+}
+
+// A conexão caiu, mas a mensagem tinha chegado: tira do campo a cópia dela.
+function confirmarChegada() {
+  envio.chegou = true;
+  if (ocupado) return;
+  if ($("mensagem").value === envio.texto) $("mensagem").value = "";
+  envio = null;
+}
+
+// O aplicativo chama esta função antes de abrir a página por outro caminho.
+function guardarRascunho() {
+  const texto = $("mensagem").value || (ocupado && envio?.texto) || "";
+  window.Aparelho?.guardarRascunho?.(JSON.stringify({ texto, envio }));
+}
+
+function recuperarRascunho() {
+  const guardado = JSON.parse(window.Aparelho?.rascunho?.() || "null");
+  if (!guardado) return;
+  $("mensagem").value = guardado.texto;
+  envio = guardado.envio;
+}
+
+// Ao sair de casa ou voltar, o aplicativo procura sozinho um caminho que funcione.
+let ultimaTroca = 0;
+function trocarDeCaminho() {
+  if (!window.Aparelho?.trocarDeCaminho || !$("entrada").hidden || Date.now() - ultimaTroca < 10000) return;
+  ultimaTroca = Date.now();
+  window.Aparelho.trocarDeCaminho();
+}
+
+let enderecosEnviados = "";
+function guardarEnderecos(enderecos) {
+  const lista = enderecos.join(" ");
+  if (!lista || lista === enderecosEnviados) return;
+  enderecosEnviados = lista;
+  window.Aparelho?.guardarEnderecos?.(lista);
 }
 
 // O notebook oferece ao celular a versão nova do aplicativo.
@@ -203,7 +252,10 @@ function mostrarPedido(pedido) {
 }
 
 // Com a voz ligada, o Ultron também lê as respostas do que você escreveu.
-const vozLigada = () => localStorage.getItem("voz") === "sim";
+// No celular, a escolha fica no aplicativo, para valer em casa e fora dela.
+const vozLigada = () => (window.Aparelho?.vozLigada
+  ? window.Aparelho.vozLigada()
+  : localStorage.getItem("voz") === "sim");
 
 function prepararVoz() {
   $("voz").hidden = !voz.podeFalar();
@@ -304,7 +356,9 @@ function avisarUrgentes(tarefas) {
 
 async function atualizar() {
   try {
-    const estado = await chamar(`/api/estado?desde=${ultimaFala}`);
+    const novo = await chamar(`/api/estado?desde=${ultimaFala}&marca=${ultimoEstado.marca || ""}`);
+    const estado = novo.igual ? { ...ultimoEstado, falas: [] } : novo;
+    ultimoEstado = estado;
     sessao ??= estado.sessao;
     // O Ultron foi reaberto, talvez em outra versão: carrega a página de novo.
     if (sessao !== estado.sessao && !ocupado && !$("mensagem").value) {
@@ -326,10 +380,12 @@ async function atualizar() {
     mostrarPedido(estado.pedido);
     mudarEstado();
     cuidarDosLembretes(estado.lembretes, estado.tarefas);
+    guardarEnderecos(estado.enderecos);
     return true;
   } catch {
     conectado = false;
     mudarEstado();
+    trocarDeCaminho();
     return false;
   }
 }
@@ -339,6 +395,8 @@ async function enviar(texto) {
   if (ocupado) return false;
   let chegou = true;
   ocupado = true;
+  // Ao tentar de novo a mesma mensagem, usa o mesmo número: o notebook não a repete.
+  if (envio?.texto !== texto) envio = { texto, id: novoNumero() };
   document.body.classList.add("ocupado");
   mudarEstado();
   if (falandoAgora) pararVoz();
@@ -347,7 +405,8 @@ async function enviar(texto) {
   // Durante a resposta, pergunta sempre se há um pedido de permissão.
   const relogio = setInterval(atualizar, 700);
   try {
-    const { falas } = await chamar("/api/mensagem", { texto, origem: EU, voz: porVoz });
+    const { falas } = await chamar("/api/mensagem", { texto, origem: EU, voz: porVoz, envio: envio.id });
+    envio = null;
     await atualizar();
     espera.remove();
     dizer(falas.filter((fala) => fala.tipo === "resposta").map((fala) => fala.texto).join(" "));
@@ -356,9 +415,11 @@ async function enviar(texto) {
     const semRede = erro instanceof TypeError;
     const semNotebook = NO_NOTEBOOK
       ? "O programa está fechado. Abra o iniciar.bat de novo."
-      : "Não consegui falar com o notebook. Ele está ligado com o Ultron aberto e no mesmo Wi-Fi?";
-    const motivo = semRede ? semNotebook : erro.message;
-    chegou = false;
+      : "Não consegui falar com o notebook. Ele está ligado, com o Ultron aberto e com internet?";
+    chegou = Boolean(envio.chegou);
+    if (chegou) envio = null;
+    const caiu = "A conexão caiu, mas a mensagem chegou. A resposta aparece aqui quando a conexão voltar.";
+    const motivo = semRede ? (chegou ? caiu : semNotebook) : erro.message;
     falar("aviso", motivo);
     dizer(motivo, false);
   }
@@ -424,10 +485,15 @@ $("avisos").onclick = async () => {
   else await Notification.requestPermission();
   atualizar();
 };
-$("reconectar").onclick = () => window.Aparelho.reconectar();
+$("reconectar").onclick = () => {
+  guardarRascunho();
+  window.Aparelho.reconectar();
+};
 $("atualizar").onclick = () => window.Aparelho.atualizar();
 $("voz").onclick = () => {
-  localStorage.setItem("voz", vozLigada() ? "nao" : "sim");
+  const ligar = !vozLigada();
+  if (window.Aparelho?.ligarVoz) window.Aparelho.ligarVoz(ligar);
+  else localStorage.setItem("voz", ligar ? "sim" : "nao");
   pararVoz();
   prepararVoz();
 };
@@ -441,18 +507,23 @@ addEventListener("resize", desenharFios);
 document.fonts.ready.then(desenharFios);
 
 voz.aoMudar = prepararVoz;
+recuperarRascunho();
 prepararVoz();
 mostrarHora();
 setInterval(mostrarHora, 1000);
 if (acesso) atualizar(); else mostrarEntrada();
 // Mantém o notebook e o celular iguais. Com a tela escondida, o notebook consulta
-// menos e o celular para, para poupar bateria.
+// menos e o celular para, para poupar bateria e dados.
 let ultimaConsulta = 0;
-setInterval(() => {
-  const espera = document.hidden ? (window.Aparelho ? Infinity : 30000) : 2000;
-  if (!acesso || ocupado || $("app").hidden || Date.now() - ultimaConsulta < espera) return;
+let consultando = false;
+setInterval(async () => {
+  const visivel = FORA_DE_CASA ? 4000 : 2000;
+  const espera = document.hidden ? (window.Aparelho ? Infinity : 30000) : visivel;
+  if (!acesso || ocupado || consultando || !$("entrada").hidden || Date.now() - ultimaConsulta < espera) return;
   ultimaConsulta = Date.now();
-  atualizar();
+  consultando = true;
+  await atualizar();
+  consultando = false;
 }, 2500);
 document.onvisibilitychange = () => {
   // O Ultron nunca ouve com a tela escondida.

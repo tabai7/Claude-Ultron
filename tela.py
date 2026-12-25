@@ -4,6 +4,7 @@ Este arquivo é um pequeno servidor: ele entrega a página da pasta "web" e resp
 aos pedidos dela. Todo pedido precisa de uma chave de acesso.
 """
 
+import hashlib
 import hmac
 import json
 import os
@@ -66,6 +67,10 @@ class Assistente:
         self.erros = []
         self.falas = deque(maxlen=200)
         self.total_de_falas = 0
+        # As últimas mensagens já feitas. Se a conexão cair e o celular enviar de novo,
+        # a resposta sai daqui, sem repetir a ação.
+        self.feitas = deque(maxlen=50)
+        self.enderecos = []
         # Muda cada vez que o programa abre: é o sinal para as páginas recarregarem.
         self.sessao = secrets.token_hex(8)
 
@@ -113,14 +118,18 @@ class Assistente:
         self.total_de_falas += 1
         self.falas.append({**fala, "id": self.total_de_falas})
 
-    def enviar(self, mensagem, origem="", voz=False):
+    def enviar(self, mensagem, origem="", voz=False, envio=""):
         """Responde à mensagem e registra a conversa. Devolve só as falas novas.
 
-        "voz" indica que a mensagem foi falada e que a resposta será ouvida.
+        "voz" indica que a mensagem foi falada e que a resposta será ouvida. "envio" é o
+        número que o aparelho deu a ela, para não ser feita duas vezes.
         """
+        if envio and envio in dict(self.feitas):
+            return dict(self.feitas)[envio]
         # Uma mensagem com chave não é registrada nem mostrada nos outros aparelhos.
         if not seguranca.tem_chave(mensagem):
-            self.registrar({"tipo": "minha", "texto": mensagem, "origem": origem})
+            fala = {"tipo": "minha", "texto": mensagem, "origem": origem}
+            self.registrar({**fala, "envio": envio})
         try:
             falas = self.responder(mensagem, voz)
         except Exception:  # noqa: BLE001 - aqui, qualquer erro deve virar uma explicação
@@ -129,6 +138,7 @@ class Assistente:
             falas = [{"tipo": "aviso", "texto": ERRO_INESPERADO}]
         for fala in falas:
             self.registrar(fala)
+        self.feitas.append((envio, falas))
         return falas
 
     def responder(self, mensagem, voz=False):
@@ -187,6 +197,7 @@ class Assistente:
             "falas": [fala for fala in list(self.falas) if fala["id"] > desde],
             "sessao": self.sessao,
             "aplicativo": assinar.mais_novo()[0],
+            "enderecos": self.enderecos,
         }
 
 
@@ -232,12 +243,19 @@ class Atendente(BaseHTTPRequestHandler):
                 filtros = parse_qs(urlsplit(self.path).query)
                 desde = filtros.get("desde", ["0"])[0]
                 desde = int(desde[:9]) if desde.isdecimal() else 0
-                self.responder(200, self.assistente.estado(desde))
+                self.mostrar_estado(desde, filtros.get("marca", [""])[0])
         elif self.path == "/ultron.apk":
             if self.autorizado():
                 self.entregar_aplicativo()
         else:
             self.responder(404, {"erro": "Não encontrado."})
+
+    def mostrar_estado(self, desde, marca):
+        """Envia o estado só se ele mudou, para gastar poucos dados do celular."""
+        estado = self.assistente.estado(desde)
+        nova = hashlib.sha256(json.dumps(estado).encode()).hexdigest()[:16]
+        igual = nova == marca
+        self.responder(200, {"igual": True} if igual else {**estado, "marca": nova})
 
     def entregar_aplicativo(self):
         """Assina o aplicativo com a chave deste notebook e envia ao celular."""
@@ -264,6 +282,7 @@ class Atendente(BaseHTTPRequestHandler):
                     dados["texto"].strip(),
                     str(dados.get("origem", ""))[:40],
                     dados.get("voz") is True,
+                    str(dados.get("envio", ""))[:40],
                 )
             elif self.path == "/api/permissao":
                 valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])
@@ -273,7 +292,7 @@ class Atendente(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError):
             self.responder(400, {"erro": "Pedido inválido."})
 
-    def receber_mensagem(self, texto, origem, voz):
+    def receber_mensagem(self, texto, *dados):
         if not texto:
             raise ValueError
         # Uma conversa por vez, para as respostas não se misturarem.
@@ -281,7 +300,7 @@ class Atendente(BaseHTTPRequestHandler):
             self.responder(409, {"erro": "Ainda estou respondendo. Espere um pouco."})
             return
         try:
-            falas = self.assistente.enviar(texto, origem, voz)
+            falas = self.assistente.enviar(texto, *dados)
         finally:
             self.assistente.ocupado.release()
         self.responder(200, {"falas": falas})
@@ -326,8 +345,25 @@ def abrir_janela(endereco):
     webbrowser.open(endereco)
 
 
-def ligar_celular():
-    """Aceita o aplicativo do celular, no mesmo Wi-Fi."""
+def acompanhar_enderecos(assistente):
+    """Percebe quando o Wi-Fi muda ou a rede particular liga, e conta ao celular."""
+    while True:
+        time.sleep(20)
+        novos = celular.enderecos()
+        if novos and novos != assistente.enderecos:
+            assistente.enderecos = novos
+            mostrar_enderecos(novos)
+
+
+def mostrar_enderecos(enderecos):
+    casa = [um for um in enderecos if not celular.particular(um)]
+    fora = [um for um in enderecos if celular.particular(um)]
+    print(f"  Endereço em casa:      {''.join(casa) or 'não encontrado; veja o Wi-Fi'}")
+    print(f"  Endereço fora de casa: {''.join(fora) or 'desligado; veja o README.md'}")
+
+
+def ligar_celular(assistente):
+    """Aceita o aplicativo do celular, em casa ou pela sua rede particular."""
     try:
         servidor = ServidorCelular(("0.0.0.0", celular.PORTA), Atendente)
     except OSError as erro:
@@ -339,8 +375,12 @@ def ligar_celular():
         celular.responder_buscas()
     except OSError:
         print("O botão de procurar não vai funcionar: digite no celular o endereço.")
-    print(f"  Endereço:            {celular.endereco_na_rede()}")
-    print(f"  Código de segurança: {celular.codigo()}")
+    print(f"  Código de segurança:   {celular.codigo()}")
+    assistente.enderecos = celular.enderecos()
+    mostrar_enderecos(assistente.enderecos)
+    threading.Thread(
+        target=acompanhar_enderecos, args=(assistente,), daemon=True
+    ).start()
     print("Se o celular não conectar, veja no Windows se o seu Wi-Fi está como")
     print("'Rede privada': Configurações, Rede e Internet, Wi-Fi, Propriedades.\n")
 
@@ -366,7 +406,7 @@ def main():
 
     print(f"{NOME} online. Deixe esta janela aberta; feche-a para encerrar.")
     if assistente.senha_celular:
-        ligar_celular()
+        ligar_celular(assistente)
     # A chave vai depois do "#", parte que o navegador não envia pela rede.
     abrir_janela(f"http://127.0.0.1:{PORTA}/#{assistente.chave_local}")
     servidor.serve_forever()

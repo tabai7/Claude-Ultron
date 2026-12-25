@@ -18,6 +18,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 FOTOS = RAIZ / "android" / "pronto" / "fotos"
 SENHA = "senha-de-teste-123"
+FORA_DE_CASA = "100.101.102.103"  # criado em .github/workflows/android.yml
 VOZ_DO_GOOGLE = (
     "com.google.android.tts/com.google.android.apps.speech.tts.googletts.service"
     ".GoogleTTSRecognitionService"
@@ -129,13 +130,23 @@ def ligar_notebook():
     return processo
 
 
-def dizer_no_notebook(texto):
+def sudo(*comando):
+    subprocess.run(["sudo", *comando], check=True, timeout=20)
+
+
+def caminho_de_casa(aberto):
+    """Abre ou corta o Wi-Fi de casa. Sem ele, só resta a rede particular."""
+    regra = f"INPUT -p tcp --dport {celular.PORTA} ! -d {FORA_DE_CASA} -j DROP"
+    sudo("iptables", "-D" if aberto else "-I", *regra.split())
+
+
+def dizer_no_notebook(texto, endereco="127.0.0.1"):
     """Envia uma mensagem como se fosse a janela do notebook."""
     contexto = ssl.create_default_context()
     contexto.check_hostname = False
     contexto.verify_mode = ssl.CERT_NONE  # É o próprio computador de teste.
     conexao = http.client.HTTPSConnection(
-        "127.0.0.1", celular.PORTA, timeout=20, context=contexto
+        endereco, celular.PORTA, timeout=20, context=contexto
     )
     dados = json.dumps({"texto": texto, "origem": "notebook"})
     conexao.request("POST", "/api/mensagem", dados, {"X-Acesso": SENHA})
@@ -321,6 +332,27 @@ def main():
         esperar("Em espera")
         print("ok: avisa quando perde o notebook e conecta de novo")
 
+        # Você sai de casa enquanto escreve: o Wi-Fi deixa de funcionar.
+        tocar(esperar("", tipo="EditText"))
+        escrever("frase pela metade")
+        caminho_de_casa(aberto=False)
+        saida = time.time()
+        esperar("Sem conexão")
+        esperar("Em espera", segundos=60)
+        print(f"ok: saiu de casa e reconectou sozinho em {time.time() - saida:.0f} s")
+        esperar("frase pela metade", tipo="EditText")
+        dizer_no_notebook("/tarefa criada fora de casa", FORA_DE_CASA)
+        esperar("adicionada: criada fora de casa")
+        foto("5-fora")
+        print("ok: fora de casa, continua igual ao notebook e guarda o que foi escrito")
+        caminho_de_casa(aberto=True)
+        sudo("ip", "link", "set", "particular", "down")
+        esperar("Sem conexão")
+        esperar("Em espera", segundos=60)
+        dizer_no_notebook("/tarefa de volta em casa")
+        esperar("adicionada: de volta em casa")
+        print("ok: ao desligar a rede particular, volta sozinho ao Wi-Fi")
+
         horario = datetime.now() + timedelta(minutes=3)
         relogio = adb("shell", "date '+%d %H:%M'").decode().strip()
         assert abs(ler(relogio) - ler(f"{datetime.now():%d %H:%M}")) <= timedelta(
@@ -356,7 +388,7 @@ def main():
         abrir_app()
         esperar("não é o seu notebook")
         time.sleep(1)
-        foto("5-impostor")
+        foto("6-impostor")
         print("ok: bloqueia um notebook impostor")
         conferir_travamentos()
     finally:

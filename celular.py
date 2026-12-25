@@ -1,10 +1,16 @@
-"""Liga o notebook ao aplicativo do celular, pelo Wi-Fi e com criptografia.
+"""Liga o notebook ao aplicativo do celular, com criptografia.
+
+Em casa, a ligação é pelo Wi-Fi. Fora dela, é por uma rede particular só com os seus
+aparelhos, criada por um programa como o Tailscale. O notebook nunca fica aberto para a
+internet.
 
 O notebook cria o próprio certificado, que funciona como um documento de identidade.
 O aplicativo guarda esse documento no primeiro uso e recusa qualquer outro.
 """
 
+import contextlib
 import hashlib
+import ipaddress
 import os
 import socket
 import ssl
@@ -21,6 +27,7 @@ PORTA = 8766
 PORTA_BUSCA = 8767
 PERGUNTA = b"ULTRON?"
 RESPOSTA = b"ULTRON!"
+REDE_PARTICULAR = ipaddress.ip_network("100.64.0.0/10")
 
 # Este arquivo contém uma chave secreta. Ele está no .gitignore.
 ARQUIVO = Path(__file__).with_name("celular.pem")
@@ -89,11 +96,27 @@ def responder_buscas(porta=PORTA_BUSCA):
     return conexao
 
 
-def endereco_na_rede():
-    """Descobre o endereço do notebook no Wi-Fi. Nenhum dado é enviado."""
+def endereco_usado_para(destino):
+    """Descobre por qual endereço o notebook alcançaria o destino. Nada é enviado."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as conexao:
         try:
-            conexao.connect(("192.0.2.1", 9))
+            conexao.connect((destino, 9))
             return conexao.getsockname()[0]
         except OSError:
-            return "não encontrado; confira o Wi-Fi"
+            return None
+
+
+def particular(endereco):
+    """Diz se o endereço é de uma rede particular pela internet, como o Tailscale."""
+    return ipaddress.ip_address(endereco) in REDE_PARTICULAR
+
+
+def enderecos():
+    """Devolve o endereço do notebook em casa e, se houver, o que funciona fora dela."""
+    casa = endereco_usado_para("192.0.2.1")
+    # O segundo é um endereço do próprio Tailscale, que só ele sabe alcançar.
+    candidatos = [endereco_usado_para("100.100.100.100")]
+    with contextlib.suppress(OSError):
+        candidatos += socket.gethostbyname_ex(socket.gethostname())[2]
+    fora = [um for um in candidatos if um and particular(um)]
+    return list(dict.fromkeys([um for um in (casa, *fora[:1]) if um]))
