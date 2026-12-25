@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import re
+import socket
 import ssl
 import subprocess
 import sys
@@ -138,6 +139,20 @@ def caminho_de_casa(aberto):
     """Abre ou corta o Wi-Fi de casa. Sem ele, só resta a rede particular."""
     regra = f"INPUT -p tcp --dport {celular.PORTA} ! -d {FORA_DE_CASA} -j DROP"
     sudo("iptables", "-D" if aberto else "-I", *regra.split())
+    try:
+        socket.create_connection(("127.0.0.1", celular.PORTA), timeout=2).close()
+        passou = True
+    except OSError:
+        passou = False
+    assert passou == aberto, "o corte do Wi-Fi simulado não funcionou"
+
+
+def receber(texto, endereco="127.0.0.1"):
+    """Cria uma tarefa no notebook, espera aparecer no celular e devolve a demora."""
+    inicio = time.time()
+    dizer_no_notebook(f"/tarefa {texto}", endereco)
+    esperar(f"adicionada: {texto}", segundos=60)
+    return f"{time.time() - inicio:.0f} s"
 
 
 def dizer_no_notebook(texto, endereco="127.0.0.1"):
@@ -332,26 +347,24 @@ def main():
         esperar("Em espera")
         print("ok: avisa quando perde o notebook e conecta de novo")
 
-        # Você sai de casa enquanto escreve: o Wi-Fi deixa de funcionar.
+        # Só com o Wi-Fi, para ter certeza de que é por ele que o aplicativo está.
+        sudo("ip", "link", "set", "particular", "down")
+        receber("criada em casa")
+        sudo("ip", "link", "set", "particular", "up")
+
+        # Você sai de casa enquanto escreve: só resta a rede particular.
         tocar(esperar("", tipo="EditText"))
         escrever("frase pela metade")
         caminho_de_casa(aberto=False)
-        saida = time.time()
-        esperar("Sem conexão")
-        esperar("Em espera", segundos=60)
-        print(f"ok: saiu de casa e reconectou sozinho em {time.time() - saida:.0f} s")
+        print("ok: saiu de casa e trocou sozinho em", receber("fora", FORA_DE_CASA))
         esperar("frase pela metade", tipo="EditText")
-        dizer_no_notebook("/tarefa criada fora de casa", FORA_DE_CASA)
-        esperar("adicionada: criada fora de casa")
         foto("5-fora")
-        print("ok: fora de casa, continua igual ao notebook e guarda o que foi escrito")
+        print("ok: o que estava sendo escrito continua no campo")
+
+        # Você volta, e a rede particular é desligada.
         caminho_de_casa(aberto=True)
         sudo("ip", "link", "set", "particular", "down")
-        esperar("Sem conexão")
-        esperar("Em espera", segundos=60)
-        dizer_no_notebook("/tarefa de volta em casa")
-        esperar("adicionada: de volta em casa")
-        print("ok: ao desligar a rede particular, volta sozinho ao Wi-Fi")
+        print("ok: voltou sozinho ao Wi-Fi em", receber("de volta em casa"))
 
         horario = datetime.now() + timedelta(minutes=3)
         relogio = adb("shell", "date '+%d %H:%M'").decode().strip()

@@ -26,6 +26,7 @@ class Caminhos {
     }
 
     private static final int ESPERA = 5000;
+    private static final int VANTAGEM = 400;
 
     /** Testa todos ao mesmo tempo e avisa uma vez só: o primeiro que der certo, ou nenhum. */
     static void testar(Collection<String> enderecos, String identidade, Retorno retorno) {
@@ -37,9 +38,11 @@ class Caminhos {
             new Thread(() -> {
                 boolean serve = false;
                 try {
+                    // Em casa os dois funcionam: o Wi-Fi sai na frente, por ser mais direto.
+                    if (endereco.startsWith("100.")) Thread.sleep(VANTAGEM);
                     conferir(endereco, identidade);
                     serve = true;
-                } catch (IOException | GeneralSecurityException falha) {
+                } catch (IOException | GeneralSecurityException | InterruptedException falha) {
                     // Este caminho não funciona agora. Os outros ainda podem funcionar.
                     if (identidadeErrada(falha)) outro.set(true);
                 }
