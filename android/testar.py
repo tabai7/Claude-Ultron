@@ -46,7 +46,7 @@ def elementos():
 def mostrar_registro():
     """Mostra o que o Android anotou sobre o aplicativo e a tela da frente."""
     registro = adb("logcat", "-d", "-b", "main,system,crash").decode(errors="replace")
-    assuntos = ("app.ultron", "AndroidRuntime", "topResumedActivity", "Process: ")
+    assuntos = ("app.ultron", "app.vozfalsa", "FATAL", "Process: ", "AltoFalante")
     linhas = [n for n in registro.splitlines() if any(a in n for a in assuntos)]
     print("REGISTRO:", *(linha[:230] for linha in linhas[-70:]), sep="\n  ")
 
@@ -142,16 +142,26 @@ def aviso_na_tela(texto):
     return "pkg=app.ultron" in ativos and texto in ativos
 
 
+def processo():
+    return adb("shell", "pidof", "app.ultron").decode().strip()
+
+
+def leu(texto):
+    """Confere o que a voz falsa recebeu para ler."""
+    registro = adb("logcat", "-d", "-s", "AltoFalante").decode(errors="replace")
+    return any("LEU:" in linha and texto in linha for linha in registro.splitlines())
+
+
 def app_fechado():
     """Encerra o aplicativo como o Android faz quando precisa de memória.
 
     Não usa "force-stop", que também apagaria os lembretes marcados.
     """
-    processo = adb("shell", "pidof", "app.ultron").decode().strip()
-    if processo:
+    numero = processo()
+    if numero:
         adb("shell", "am", "kill", "app.ultron")
-        adb("shell", "su", "0", "kill", "-9", processo)
-    return not processo
+        adb("shell", "su", "0", "kill", "-9", numero)
+    return not numero
 
 
 def esperar_que(condicao, falha, segundos=20):
@@ -175,7 +185,14 @@ def versao_instalada():
 
 
 def main():
+    # O Android simulado não tem microfone: usa a voz falsa da pasta "teste".
+    voz = "app.vozfalsa"
+    adb("shell", f"settings put secure voice_recognition_service {voz}/.Microfone")
+    adb("shell", f"settings put secure tts_default_synth {voz}")
+    adb("shell", "settings put global frase_falsa 'oi ultron'")
     notebook = ligar_notebook()
+    # Logo depois de instalar, o Android ainda fecha o aplicativo por conta própria.
+    time.sleep(10)
     try:
         abrir_app()
         esperar("Procurar meu notebook")
@@ -233,6 +250,9 @@ def main():
         assert versao_instalada() == nova, versao_instalada()
         print(f"ok: atualizou da versão 1 para a {nova}, direto do notebook")
 
+        # O próprio Android liga o aplicativo, para ele marcar tudo de novo.
+        esperar_que(lambda: processo(), "não ligou depois de atualizar", 40)
+        time.sleep(5)
         esperar_que(lambda: marcados() >= 29, "a atualização perdeu os lembretes")
         print("ok: os lembretes continuam marcados depois de atualizar")
 
@@ -240,6 +260,15 @@ def main():
         esperar("Em espera")
         assert not [n for n in elementos() if n.get("text") == "Atualizar aplicativo"]
         print("ok: depois de atualizar, entra direto e continua conectado")
+
+        tocar(esperar("Falar", tipo="Button"))
+        tocar(esperar("While using the app", tipo="Button"))
+        esperar("oi ultron")
+        esperar("recusou a chave")  # É o que o Gemini responde à chave falsa.
+        esperar_que(lambda: leu("recusou a chave"), "não leu a resposta em voz alta")
+        esperar("Falar", tipo="Button")
+        foto("4-voz")
+        print("ok: ouviu, respondeu em voz alta e parou depois do silêncio")
 
         horario = datetime.now() + timedelta(minutes=3)
         relogio = adb("shell", "date '+%d %H:%M'").decode().strip()
@@ -266,7 +295,7 @@ def main():
     print(f"ok: avisou sozinho, {atraso:.0f} s depois do horário marcado")
     adb("shell", "cmd", "statusbar", "expand-notifications")
     tocar(esperar("pedida no notebook"))
-    esperar_que(lambda: adb("shell", "pidof", "app.ultron").strip(), "não abriu")
+    esperar_que(lambda: processo(), "não abriu")
     print("ok: tocar no aviso abre o aplicativo")
 
     # Outro computador, no mesmo endereço, com outro certificado.
@@ -276,7 +305,7 @@ def main():
         abrir_app()
         esperar("não é o seu notebook")
         time.sleep(1)
-        foto("4-impostor")
+        foto("5-impostor")
         print("ok: bloqueia um notebook impostor")
         conferir_travamentos()
     finally:

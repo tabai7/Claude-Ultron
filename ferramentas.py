@@ -36,8 +36,10 @@ def criar_ferramentas(banco, avisar, perguntar):
         """Adiciona uma tarefa ou um lembrete. Só a descrição é obrigatória.
 
         O prazo usa o formato DD/MM/AAAA. Com a hora, no formato HH:MM, o usuário
-        recebe um aviso nesse horário. A repetição pode ser diaria, semanal ou
-        mensal, e exige um prazo.
+        recebe um aviso nesse horário. Se ele disse a hora, mas não o dia, deixe o
+        prazo vazio: o programa escolhe entre hoje e amanhã. A repetição exige um
+        prazo ou uma hora. Use diaria para todo dia, semanal para toda semana ou
+        toda segunda, e mensal só para todo mês.
         """
         data = tarefas.ler_data(prazo) if prazo else None
         horario = tarefas.ler_hora(hora) if hora else None
@@ -46,7 +48,7 @@ def criar_ferramentas(banco, avisar, perguntar):
         if hora and horario is None:
             return "Nada foi salvo: hora inválida. Use HH:MM."
         if repete and (not (data or horario) or repete not in tarefas.FREQUENCIAS):
-            return "Nada foi salvo: use diaria, semanal ou mensal, e informe o prazo."
+            return "Nada foi salvo: use diaria, semanal ou mensal, com prazo ou hora."
         numero = tarefas.adicionar(banco, descricao, data, horario)
         if repete:
             tarefas.repetir(banco, numero, repete)

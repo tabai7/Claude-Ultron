@@ -20,14 +20,16 @@ jobs:
       - name: Montar uma versão antiga e assinar com uma chave de teste
         run: |
           VERSAO=1 DESTINO=pronto/antigo android/montar.sh
+          android/teste/montar.sh
           python -m pip install -q -r requirements.txt
           python - <<'FIM'
           from pathlib import Path
           import assinar, celular
           celular.criar_certificado(assinar.CHAVE, anos=30)
-          antigo = Path("android/pronto/antigo/ultron-1.apk")
-          assinado = assinar.assinar(antigo.read_bytes(), assinar.CHAVE.read_bytes())
-          Path("android/pronto/antigo.apk").write_bytes(assinado)
+          pronto = Path("android/pronto")
+          for origem, destino in (("antigo/ultron-1.apk", "antigo.apk"), ("voz-falsa.apk",) * 2):
+              dados = (pronto / origem).read_bytes()
+              (pronto / destino).write_bytes(assinar.assinar(dados, assinar.CHAVE.read_bytes()))
           FIM
           "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner" verify android/pronto/antigo.apk
       - name: Ligar um Android simulado
@@ -67,6 +69,7 @@ jobs:
             sleep 10
           done
           adb shell cat /proc/loadavg
+          adb install android/pronto/voz-falsa.apk
           adb install android/pronto/antigo.apk
       - name: Testar o aplicativo
         run: python android/testar.py

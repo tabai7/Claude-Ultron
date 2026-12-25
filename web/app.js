@@ -11,6 +11,8 @@ let ocupado = false;
 let pedidoAtual = null;
 let conectado = true;
 let falandoAgora = false;
+let ouvindo = false;
+let porVoz = false; // a conversa por voz segue até você parar ou ficar em silêncio
 let ocupadoEmOutro = false;
 let sessao = null;
 let ultimaFala = 0;
@@ -20,24 +22,39 @@ const EU = Math.random().toString(36).slice(2);
 
 const NOMES_DOS_ESTADOS = {
   espera: "Em espera",
+  ouvindo: "Ouvindo",
   pensando: "Processando",
   falando: "Falando",
   permissao: "Aguardando sua autorização",
   desligado: "Sem conexão com o notebook",
 };
 
+const CONVITE = $("mensagem").placeholder;
+
 // Escolhe o estado atual e muda a cor da tela e o movimento do núcleo.
 function mudarEstado() {
   let estado = "espera";
   if (falandoAgora) estado = "falando";
+  if (ouvindo) estado = "ouvindo";
   if (ocupado || ocupadoEmOutro) estado = "pensando";
   if (pedidoAtual) estado = "permissao";
   if (!conectado) estado = "desligado";
+  mudarBotao();
   if (document.body.dataset.estado === estado) return;
   document.body.dataset.estado = estado;
   $("estado").textContent = NOMES_DOS_ESTADOS[estado];
   nucleo.mudar(estado);
   desenharFios();
+}
+
+// O mesmo lugar serve para falar, parar ou enviar o que está escrito.
+function mudarBotao() {
+  const parar = porVoz || falandoAgora;
+  const escrito = !ouvindo && Boolean($("mensagem").value.trim());
+  $("falar").hidden = escrito || !(parar || voz.podeOuvir());
+  $("falar").textContent = parar ? "Parar" : "Falar";
+  $("falar").classList.toggle("parar", parar);
+  $("enviar").hidden = !$("falar").hidden;
 }
 
 function mostrarHora() {
@@ -172,31 +189,62 @@ function mostrarPedido(pedido) {
     $("detalhes").textContent = pedido.detalhes;
     $("detalhes").hidden = !pedido.detalhes;
     if (!janela.open) janela.showModal();
+    // Avisa em voz alta, mas a autorização é sempre no botão.
+    if (porVoz) dizer(`Preciso da sua autorização para ${pedido.acao}`);
   }
 }
 
-// Lê a resposta em voz alta. Só usa vozes instaladas no próprio aparelho, para
-// que o texto não seja enviado a mais nenhum serviço.
-const sintese = window.speechSynthesis;
-const acharVoz = () => sintese?.getVoices().find((voz) => voz.localService && /^pt[-_]BR/i.test(voz.lang));
+// Com a voz ligada, o Ultron também lê as respostas do que você escreveu.
+const vozLigada = () => localStorage.getItem("voz") === "sim";
 
 function prepararVoz() {
-  const ligada = localStorage.getItem("voz") === "sim";
-  $("voz").hidden = !acharVoz();
-  $("voz").textContent = ligada ? "Voz ligada" : "Voz desligada";
-  $("voz").setAttribute("aria-pressed", ligada);
+  $("voz").hidden = !voz.podeFalar();
+  $("voz").textContent = vozLigada() ? "Voz ligada" : "Voz desligada";
+  $("voz").setAttribute("aria-pressed", vozLigada());
+  mudarBotao();
 }
 
-function dizer(texto) {
-  if (localStorage.getItem("voz") !== "sim" || !acharVoz()) return;
-  sintese.cancel();
-  const fala = new SpeechSynthesisUtterance(texto);
-  fala.voice = acharVoz();
-  fala.lang = "pt-BR";
-  fala.pitch = 0.7;
-  fala.onstart = () => { falandoAgora = true; mudarEstado(); };
-  fala.onend = fala.onerror = () => { falandoAgora = false; mudarEstado(); };
-  sintese.speak(fala);
+function ouvir() {
+  porVoz = ouvindo = true;
+  $("mensagem").blur();
+  $("mensagem").value = "";
+  $("mensagem").placeholder = "Pode falar";
+  mudarEstado();
+  voz.ouvir((texto) => { $("mensagem").value = texto; }, (texto, erro) => {
+    ouvindo = false;
+    $("mensagem").value = "";
+    if (erro) falar("aviso", erro);
+    if (texto && !ocupado) return enviar(texto);
+    // Silêncio encerra a conversa. Se havia outro pedido em andamento, guarda o texto.
+    $("mensagem").value = texto;
+    return pararVoz();
+  });
+}
+
+function pararVoz() {
+  porVoz = ouvindo = falandoAgora = false;
+  $("mensagem").placeholder = CONVITE;
+  voz.parar();
+  mudarEstado();
+}
+
+// Em uma conversa por voz, volta a ouvir depois de falar.
+function dizer(texto, continua = true) {
+  const audivel = texto && voz.podeFalar() && (porVoz || vozLigada());
+  if (porVoz && !(audivel && continua)) pararVoz();
+  if (!audivel) return;
+  ouvindo = false;
+  falandoAgora = true;
+  mudarEstado();
+  voz.dizer(texto, () => {
+    falandoAgora = false;
+    mudarEstado();
+    // A pausa evita que o microfone pegue o fim da voz do próprio Ultron.
+    setTimeout(() => {
+      if (!porVoz || ocupado || falandoAgora || ouvindo) return;
+      if (pedidoAtual) pararVoz(); else ouvir();
+    }, 350);
+  });
 }
 
 async function responderPedido(autorizo) {
@@ -281,19 +329,22 @@ async function enviar(texto) {
   ocupado = true;
   document.body.classList.add("ocupado");
   mudarEstado();
+  if (falandoAgora) pararVoz();
   falar("minha", texto);
   const espera = falar("pensando", "Processando…");
   // Durante a resposta, pergunta sempre se há um pedido de permissão.
   const relogio = setInterval(atualizar, 700);
   try {
-    const { falas } = await chamar("/api/mensagem", { texto, origem: EU });
+    const { falas } = await chamar("/api/mensagem", { texto, origem: EU, voz: porVoz });
     await atualizar();
     espera.remove();
     dizer(falas.filter((fala) => fala.tipo === "resposta").map((fala) => fala.texto).join(" "));
   } catch (erro) {
     espera.remove();
     const semRede = erro instanceof TypeError;
-    falar("aviso", semRede ? "Não consegui falar com o notebook. Ele está ligado com o Ultron aberto e no mesmo Wi-Fi?" : erro.message);
+    const motivo = semRede ? "Não consegui falar com o notebook. Ele está ligado com o Ultron aberto e no mesmo Wi-Fi?" : erro.message;
+    falar("aviso", motivo);
+    dizer(motivo, false);
   }
   clearInterval(relogio);
   ocupado = false;
@@ -306,8 +357,14 @@ $("formulario").onsubmit = (evento) => {
   evento.preventDefault();
   const texto = $("mensagem").value.trim();
   if (!texto || ocupado) return;
+  if (porVoz) pararVoz();
   $("mensagem").value = "";
   enviar(texto);
+};
+$("mensagem").oninput = mudarBotao;
+$("falar").onclick = () => {
+  if (porVoz || falandoAgora) pararVoz();
+  else if (!ocupado) ouvir();
 };
 
 $("mensagem").onkeydown = (evento) => {
@@ -345,8 +402,8 @@ $("avisos").onclick = async () => {
 };
 $("atualizar").onclick = () => window.Aparelho.atualizar();
 $("voz").onclick = () => {
-  localStorage.setItem("voz", localStorage.getItem("voz") === "sim" ? "nao" : "sim");
-  sintese.cancel();
+  localStorage.setItem("voz", vozLigada() ? "nao" : "sim");
+  pararVoz();
   prepararVoz();
 };
 $("ver-tarefas").onclick = () => {
@@ -358,8 +415,8 @@ $("tarefas").onscroll = desenharFios;
 addEventListener("resize", desenharFios);
 document.fonts.ready.then(desenharFios);
 
+voz.aoMudar = prepararVoz;
 prepararVoz();
-if (sintese) sintese.onvoiceschanged = prepararVoz;
 mostrarHora();
 setInterval(mostrarHora, 1000);
 if (acesso) atualizar(); else mostrarEntrada();
@@ -372,4 +429,8 @@ setInterval(() => {
   ultimaConsulta = Date.now();
   atualizar();
 }, 2500);
-document.onvisibilitychange = () => { if (acesso && !document.hidden) atualizar(); };
+document.onvisibilitychange = () => {
+  // O Ultron nunca ouve com a tela escondida.
+  if (document.hidden && porVoz) pararVoz();
+  if (acesso && !document.hidden) atualizar();
+};

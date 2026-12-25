@@ -34,13 +34,32 @@ O `iniciar.bat` abre a **tela**, com conversa, lista de tarefas e os botões
 Para usar só o terminal, rode `iniciar.bat terminal` (ou `python terminal.py`) e
 digite `sair` para encerrar. No Linux ou macOS, a tela abre com `python tela.py`.
 
-O holograma mostra o estado: âmbar em espera, azul enquanto pensa e vermelho quando
-aguarda a sua autorização, com a contagem em volta. Um fio liga cada tarefa a ele.
-Se o computador não tiver placa de vídeo, entra sozinho um modo mais leve. Se o
-aparelho tiver uma voz em português instalada, aparece o botão para ligar a voz.
+O holograma mostra o estado: âmbar em espera, claro ao ouvir, azul enquanto pensa e
+vermelho quando aguarda a sua autorização, com a contagem em volta. Um fio liga cada
+tarefa a ele.
+Se o computador não tiver placa de vídeo, entra sozinho um modo mais leve.
 
 Se você clicar em "Ativar avisos", a tela também mostra lembretes e as tarefas do dia
 em avisos do Windows. Ela precisa estar aberta para isso.
+
+## Conversar por voz
+
+Toque em **Falar** e diga o que quer, no notebook ou no celular. O Ultron responde em voz
+alta e volta a ouvir, então a conversa segue sem novos toques. Ela termina quando você
+fica em silêncio ou toca em **Parar**. Na primeira vez, permita o uso do microfone.
+
+- Ele só ouve depois do seu toque, e nunca com a tela escondida.
+- Pela voz, ele pede autorização, mas você sempre responde nos botões. Assim, uma TV ou
+  outra pessoa não consegue autorizar nada.
+- Se você parar no meio da frase, o texto fica no campo para corrigir e enviar.
+- "Voz ligada" faz o Ultron ler também as respostas do que você escreve.
+
+**Privacidade:** quem transforma a sua fala em texto é o serviço de voz do aparelho. O
+áudio costuma ser enviado ao Google, no celular, ou à Microsoft, no Edge. O Ultron só
+recebe o texto e não guarda o áudio. A leitura das respostas é feita no próprio aparelho.
+
+Precisa de internet, de um microfone e de uma voz em português do Brasil, que já vem no
+Windows e no Android nesse idioma.
 
 ## No celular
 
@@ -218,3 +237,4 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 12. Aplicativo Android com conexão criptografada
 - [x] 13. Conversa sincronizada e atualizações do notebook e do celular
 - [x] 14. Lembretes com horário no celular e modelo reserva
+- [x] 15. Conversa por voz no notebook e no celular

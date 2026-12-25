@@ -44,6 +44,13 @@ INSTRUCOES = (
     "Para apagar uma memória, oriente a usar /memorias e /esquecer com o número."
 )
 
+POR_VOZ = (
+    "O usuário falou esta mensagem e vai ouvir a resposta em voz alta. Responda em uma "
+    "ou duas frases curtas, como em uma conversa. Se ele pedir uma lista, diga todos os "
+    "itens em frases corridas, sem numerar. A fala foi transcrita por um programa e "
+    "pode ter erros: se o pedido não fizer sentido, pergunte antes de agir."
+)
+
 # Usados quando o .env não escolhe outros. Os dois são gratuitos e têm limites separados.
 MODELO = "gemini-flash-lite-latest"
 MODELO_RESERVA = "gemini-3.1-flash-lite"
@@ -52,7 +59,7 @@ ESPERA = 20_000  # milésimos de segundo sem nenhuma resposta
 DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
 
-def criar_configuracao(banco, avisar, perguntar):
+def criar_configuracao(banco, avisar, perguntar, voz=False):
     """Monta as instruções com a data, os atalhos e as memórias de agora."""
     agora = datetime.now()
     # O Gemini não sabe que dia e que horas são, então o programa informa.
@@ -64,6 +71,8 @@ def criar_configuracao(banco, avisar, perguntar):
     fatos = [texto for _, texto in memorias.listar(banco)]
     if fatos:
         partes.append("Fatos que o usuário pediu para lembrar: " + "; ".join(fatos))
+    if voz:
+        partes.append(POR_VOZ)
     return types.GenerateContentConfig(
         system_instruction=" ".join(partes),
         tools=ferramentas.criar_ferramentas(banco, avisar, perguntar),
@@ -108,7 +117,7 @@ class Conversa:
         self.modelos = list(dict.fromkeys((principal, reserva)))
         self.historico = []
 
-    def enviar(self, banco, mensagem, avisar, perguntar):
+    def enviar(self, banco, mensagem, avisar, perguntar, voz=False):
         """Envia a mensagem e devolve a resposta em pedaços, conforme ela chega."""
         if seguranca.tem_chave(mensagem):
             yield f"[{seguranca.BLOQUEADO}]"
@@ -124,7 +133,7 @@ class Conversa:
 
             return anotada
 
-        configuracao = criar_configuracao(banco, anotar(avisar), anotar(perguntar))
+        configuracao = criar_configuracao(banco, anotar(avisar), anotar(perguntar), voz)
         for modelo in self.modelos:
             chat = self.cliente.chats.create(model=modelo, history=self.historico)
             try:

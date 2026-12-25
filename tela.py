@@ -39,6 +39,7 @@ PASTA_WEB = Path(__file__).with_name("web")
 PAGINAS = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
+    "/voz.js": ("voz.js", "text/javascript"),
     "/nucleo.js": ("nucleo.js", "text/javascript"),
     "/estilo.css": ("estilo.css", "text/css"),
     "/icone.svg": ("icone.svg", "image/svg+xml"),
@@ -106,17 +107,20 @@ class Assistente:
         self.total_de_falas += 1
         self.falas.append({**fala, "id": self.total_de_falas})
 
-    def enviar(self, mensagem, origem=""):
-        """Responde à mensagem e registra a conversa. Devolve só as falas novas."""
+    def enviar(self, mensagem, origem="", voz=False):
+        """Responde à mensagem e registra a conversa. Devolve só as falas novas.
+
+        "voz" indica que a mensagem foi falada e que a resposta será ouvida.
+        """
         # Uma mensagem com chave não é registrada nem mostrada nos outros aparelhos.
         if not seguranca.tem_chave(mensagem):
             self.registrar({"tipo": "minha", "texto": mensagem, "origem": origem})
-        falas = self.responder(mensagem)
+        falas = self.responder(mensagem, voz)
         for fala in falas:
             self.registrar(fala)
         return falas
 
-    def responder(self, mensagem):
+    def responder(self, mensagem, voz=False):
         """Executa um comando ou conversa com o Gemini. Devolve as falas."""
         if seguranca.tem_chave(mensagem):
             return [{"tipo": "aviso", "texto": seguranca.BLOQUEADO}]
@@ -126,7 +130,7 @@ class Assistente:
                 return [{"tipo": "aviso", "texto": texto}]
             avisos = []
             partes = self.gemini.enviar(
-                dados, mensagem, avisar=avisos.append, perguntar=self.perguntar
+                dados, mensagem, avisos.append, self.perguntar, voz
             )
             resposta = "".join(partes).strip()
         falas = [{"tipo": "aviso", "texto": aviso} for aviso in avisos]
@@ -241,7 +245,9 @@ class Atendente(BaseHTTPRequestHandler):
             dados = json.loads(self.rfile.read(tamanho))
             if self.path == "/api/mensagem":
                 self.receber_mensagem(
-                    dados["texto"].strip(), str(dados.get("origem", ""))[:40]
+                    dados["texto"].strip(),
+                    str(dados.get("origem", ""))[:40],
+                    dados.get("voz") is True,
                 )
             elif self.path == "/api/permissao":
                 valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])
@@ -251,7 +257,7 @@ class Atendente(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError):
             self.responder(400, {"erro": "Pedido inválido."})
 
-    def receber_mensagem(self, texto, origem):
+    def receber_mensagem(self, texto, origem, voz):
         if not texto:
             raise ValueError
         # Uma conversa por vez, para as respostas não se misturarem.
@@ -259,7 +265,7 @@ class Atendente(BaseHTTPRequestHandler):
             self.responder(409, {"erro": "Ainda estou respondendo. Espere um pouco."})
             return
         try:
-            falas = self.assistente.enviar(texto, origem)
+            falas = self.assistente.enviar(texto, origem, voz)
         finally:
             self.assistente.ocupado.release()
         self.responder(200, {"falas": falas})

@@ -23,6 +23,7 @@ const nucleo = (() => {
   const ESTADOS = {
     espera: { cor: [1, 0.55, 0.17], ritmo: 1, agito: 0.012, alinhar: 0, luz: 1.5 },
     pensando: { cor: [0.32, 0.66, 1], ritmo: 6, agito: 0.1, alinhar: 0, luz: 1.75 },
+    ouvindo: { cor: [1, 0.9, 0.74], ritmo: 0.45, agito: 0.012, alinhar: 0, luz: 1.6 },
     falando: { cor: [1, 0.62, 0.25], ritmo: 1.6, agito: 0.045, alinhar: 0, luz: 1.7 },
     permissao: { cor: [1, 0.2, 0.13], ritmo: 0.7, agito: 0, alinhar: 1, luz: 1.5 },
     desligado: { cor: [0.5, 0.5, 0.52], ritmo: 0.15, agito: 0, alinhar: 0, luz: 0.55 },
@@ -46,6 +47,7 @@ const nucleo = (() => {
   const mouse = { x: 0, y: 0 };
   const olhar = { x: 0, y: 0 };
   let resta = -1;
+  let vibracao = 0; // sobe com a voz e se acalma sozinha
   let montagem = parado.matches ? 1 : 0;
   let ultimo = 0;
   let mudou = 0;
@@ -266,12 +268,12 @@ const nucleo = (() => {
     gl.uniform2f(lugar.centro, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
     gl.uniform2f(lugar.escala, (raio * 2) / innerWidth, (raio * 2) / innerHeight);
     gl.uniform1f(lugar.tempo, tempo);
-    gl.uniform1f(lugar.agito, agora.agito);
+    gl.uniform1f(lugar.agito, agora.agito + vibracao * 0.12);
     gl.uniform1f(lugar.montagem, montagem);
     gl.uniform1f(lugar.resta, resta);
     gl.uniform1f(lugar.ponto, (tela.width / tela.clientWidth) * Math.max(0.7, raio / 260));
     gl.uniform3fv(lugar.cor, agora.cor);
-    gl.uniform1f(lugar.luz, agora.luz);
+    gl.uniform1f(lugar.luz, agora.luz + vibracao * 0.35);
     gl.uniform1f(lugar.redondo, 0);
     gl.drawArrays(gl.TRIANGLES, 0, quantos.faixas);
     gl.drawArrays(gl.LINES, quantos.faixas, quantos.linhas);
@@ -291,6 +293,7 @@ const nucleo = (() => {
     ultimo = instante;
     const passo = parado.matches ? 1 : 1 - Math.exp(-passou * 3.2);
     medir(passo);
+    vibracao *= Math.exp(-passou * 5);
     agora.cor = agora.cor.map((v, i) => v + (alvo.cor[i] - v) * passo);
     for (const campo of ["ritmo", "agito", "alinhar", "luz"]) agora[campo] += (alvo[campo] - agora[campo]) * passo;
     olhar.x += (mouse.x - olhar.x) * passo;
@@ -310,6 +313,7 @@ const nucleo = (() => {
 
   return {
     mudar(nome) { alvo = ESTADOS[nome]; mudou = performance.now(); },
+    vibrar(forca) { if (!parado.matches) vibracao = Math.max(vibracao, Math.min(forca, 1)); },
     mostrarContagem(parte) { resta = parte === null ? -1 : parte; },
   };
 })();

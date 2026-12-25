@@ -309,6 +309,16 @@ class TesteAssistente(unittest.TestCase):
         self.assertIn("Parei no meio", resposta)
         self.assertEqual(len(tarefas.listar(self.banco)), 1)
 
+    def test_resposta_falada_e_curta(self):
+        gemini = self.criar_conversa()
+        chat = gemini.cliente.chats.create.return_value
+        chat.send_message_stream.return_value = [mock.Mock(text="Olá!")]
+        for voz in (False, True):
+            "".join(gemini.enviar(self.banco, "oi", print, None, voz))
+            configuracao = chat.send_message_stream.call_args.args[1]
+            recebeu = conversa.POR_VOZ in configuracao.system_instruction
+            self.assertEqual(recebeu, voz)
+
     def test_horarios(self):
         for texto, certo in (("15:30", "15:30"), ("9h", "09:00"), ("7h05", "07:05")):
             self.assertEqual(tarefas.ler_hora(texto), certo)
@@ -594,6 +604,14 @@ class TesteTela(unittest.TestCase):
         estado = json.loads(self.chamar(f"/api/estado?desde={ultima}")[1])
         self.assertEqual(estado["falas"], [])
         self.assertEqual(self.chamar("/api/estado?desde=" + "9" * 5000)[0], 200)
+
+    def test_mensagem_falada_chega_ao_gemini_como_voz(self):
+        enviar = self.assistente.gemini.enviar
+        enviar.return_value = ["Olá!"]
+        for dados, voz in (({}, False), ({"voz": True}, True), ({"voz": "x"}, False)):
+            _, resposta = self.chamar("/api/mensagem", {"texto": "oi", **dados})
+            self.assertIn("Olá!", resposta)
+            self.assertIs(enviar.call_args.args[-1], voz)
 
     def test_celular_recebe_o_aplicativo_assinado(self):
         with tempfile.TemporaryDirectory() as pasta:

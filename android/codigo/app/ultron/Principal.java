@@ -6,6 +6,8 @@ import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.net.http.SslCertificate;
 import android.net.http.SslError;
@@ -39,7 +41,12 @@ public class Principal extends Activity {
     static final int PORTA_BUSCA = 8767;
     static final String TELA_CONECTAR = "file:///android_asset/conectar.html";
 
+    private static final int PEDIU_AVISOS = 0;
+    private static final int PEDIU_MICROFONE = 1;
+
     private WebView tela;
+    private Voz voz;
+    private int vezEsperando;
     private SharedPreferences dados;
     private String endereco = "";
     private String[] recado = {"espera", "Abra o Ultron no notebook e use o mesmo Wi-Fi."};
@@ -61,6 +68,8 @@ public class Principal extends Activity {
         tela.addJavascriptInterface(new Ponte(), "Aparelho");
         tela.setWebViewClient(new Navegacao());
         setContentView(tela);
+        voz = new Voz(this, this::avisarPagina);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
         endereco = dados.getString("endereco", "");
         if (dados.contains("identidade")) abrirNotebook(endereco);
@@ -72,8 +81,16 @@ public class Principal extends Activity {
         moveTaskToBack(true);
     }
 
+    /** Fora da tela, o aplicativo não ouve nem fala. */
+    @Override
+    protected void onStop() {
+        voz.calar();
+        super.onStop();
+    }
+
     @Override
     protected void onDestroy() {
+        voz.encerrar();
         tela.destroy();
         super.onDestroy();
     }
@@ -98,8 +115,35 @@ public class Principal extends Activity {
     /** Desde o Android 13, cada aplicativo precisa pedir para mostrar avisos. */
     private void pedirAvisos() {
         if (Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0);
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, PEDIU_AVISOS);
         }
+    }
+
+    /** Na primeira vez, o Android pergunta se o aplicativo pode usar o microfone. */
+    private void ouvir(int vez) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            voz.ouvir(vez);
+        } else {
+            vezEsperando = vez;
+            requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, PEDIU_MICROFONE);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int pedido, String[] nomes, int[] respostas) {
+        if (pedido != PEDIU_MICROFONE) return;
+        if (respostas.length > 0 && respostas[0] == PackageManager.PERMISSION_GRANTED) voz.ouvir(vezEsperando);
+        else avisarPagina("erro", vezEsperando, "not-allowed");
+    }
+
+    /** Conta à página o que a voz está fazendo. */
+    private void avisarPagina(String tipo, int vez, String texto) {
+        runOnUiThread(() -> {
+            if (isDestroyed() || !conectado) return;
+            if (tipo.equals("calado") || tipo.equals("erro")) tela.setKeepScreenOn(false);
+            tela.evaluateJavascript(String.format("window.daVoz?.(%s, %s, %s)",
+                    JSONObject.quote(tipo), vez, JSONObject.quote(texto)), null);
+        });
     }
 
     /** Pergunta a todos os aparelhos do Wi-Fi qual deles é o notebook. */
@@ -285,6 +329,41 @@ public class Principal extends Activity {
         public void ligarAvisos() {
             runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
+        }
+
+        @JavascriptInterface
+        public boolean podeOuvir() {
+            return voz.podeOuvir();
+        }
+
+        @JavascriptInterface
+        public boolean podeFalar() {
+            return voz.podeFalar();
+        }
+
+        /** Durante a conversa por voz, a tela não se apaga sozinha. */
+        @JavascriptInterface
+        public void ouvir(int vez) {
+            runOnUiThread(() -> {
+                tela.setKeepScreenOn(true);
+                Principal.this.ouvir(vez);
+            });
+        }
+
+        @JavascriptInterface
+        public void dizer(String texto, int vez) {
+            runOnUiThread(() -> {
+                tela.setKeepScreenOn(true);
+                voz.dizer(texto, vez);
+            });
+        }
+
+        @JavascriptInterface
+        public void calar() {
+            runOnUiThread(() -> {
+                tela.setKeepScreenOn(false);
+                voz.calar();
+            });
         }
 
         @JavascriptInterface

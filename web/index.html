@@ -8,6 +8,7 @@
   <link rel="icon" href="icone.svg">
   <link rel="stylesheet" href="estilo.css">
   <script src="nucleo.js" defer></script>
+  <script src="voz.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body data-estado="espera">
@@ -56,7 +57,9 @@
       <form id="formulario">
         <label class="oculto" for="mensagem">Mensagem</label>
         <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva um pedido ou /ajuda"></textarea>
-        <button class="principal">Enviar</button>
+        <!-- Só um dos dois aparece: "Falar" com o campo vazio, "Enviar" com texto. -->
+        <button id="falar" class="principal" type="button" hidden>Falar</button>
+        <button id="enviar" class="principal">Enviar</button>
       </form>
     </main>
   </div>
