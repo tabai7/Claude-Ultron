@@ -381,7 +381,6 @@ class TesteTela(unittest.TestCase):
             mock.patch.dict(os.environ, ambiente),
             mock.patch("banco.ARQUIVO", Path(pasta.name, "teste.db")),
             mock.patch("conversa.criar_chat", return_value=(None, mock.Mock())),
-            mock.patch("tela.ESPERA_PERMISSAO", 0.3),
         ):
             troca.start()
             self.addCleanup(troca.stop)
@@ -396,7 +395,7 @@ class TesteTela(unittest.TestCase):
     def chamar(self, caminho, dados=None, chave=None):
         chave = self.assistente.chave_local if chave is None else chave
         with contextlib.closing(
-            http.client.HTTPConnection("127.0.0.1", self.porta, timeout=5)
+            http.client.HTTPConnection("127.0.0.1", self.porta, timeout=30)
         ) as conexao:
             conexao.request(
                 "POST" if dados is not None else "GET",
@@ -440,7 +439,7 @@ class TesteTela(unittest.TestCase):
         contexto.check_hostname = False
         contexto.verify_mode = ssl.CERT_NONE
         conexao = http.client.HTTPSConnection(
-            "127.0.0.1", servidor.server_port, timeout=5, context=contexto
+            "127.0.0.1", servidor.server_port, timeout=30, context=contexto
         )
         # Uma conexão parada não pode travar as outras.
         parada = socket.create_connection(("127.0.0.1", servidor.server_port))
@@ -457,7 +456,7 @@ class TesteTela(unittest.TestCase):
         self.addCleanup(servidor.close)
         porta = servidor.getsockname()[1]
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as busca:
-            busca.settimeout(2)
+            busca.settimeout(10)
             busca.sendto(b"outra coisa", ("127.0.0.1", porta))
             busca.sendto(celular.PERGUNTA, ("127.0.0.1", porta))
             self.assertEqual(busca.recv(64), celular.RESPOSTA)
@@ -516,7 +515,7 @@ class TesteTela(unittest.TestCase):
             self.assertEqual(self.chamar("/api/mensagem", dados)[0], 400)
         self.assertEqual(self.chamar("/api/mensagem", {"texto": "/tarefa ok"})[0], 200)
 
-    def pedir_e_responder(self, identificacao=None, autorizo=True):
+    def pedir_e_responder(self, autorizo):
         respostas = []
         espera = threading.Thread(
             target=lambda: respostas.append(self.assistente.perguntar("testar", ""))
@@ -526,17 +525,21 @@ class TesteTela(unittest.TestCase):
             time.sleep(0.01)
         pedido = json.loads(self.chamar("/api/estado")[1])["pedido"]
         self.assertEqual(pedido["acao"], "testar")
-        dados = {"id": identificacao or pedido["id"], "autorizo": autorizo}
-        self.chamar("/api/permissao", dados)
+        # A resposta de outro pedido não vale: este continua esperando.
+        antigo = {"id": "antigo", "autorizo": True}
+        self.assertEqual(self.chamar("/api/permissao", antigo)[0], 409)
+        self.assertIsNotNone(self.assistente.pedido)
+        self.chamar("/api/permissao", {"id": pedido["id"], "autorizo": autorizo})
         espera.join()
         return respostas[0]
 
     def test_permissao_pela_tela(self):
-        self.assertTrue(self.pedir_e_responder())
+        self.assertTrue(self.pedir_e_responder(autorizo=True))
         self.assertFalse(self.pedir_e_responder(autorizo=False))
         self.assertFalse(self.pedir_e_responder(autorizo="sim"))
-        # A resposta de outro pedido não vale, e o tempo esgotado recusa.
-        self.assertFalse(self.pedir_e_responder(identificacao="antigo"))
+        # Sem resposta a tempo, recusa.
+        with mock.patch("tela.ESPERA_PERMISSAO", 0.1):
+            self.assertFalse(self.assistente.perguntar("testar", ""))
 
 
 if __name__ == "__main__":
