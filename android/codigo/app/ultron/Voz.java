@@ -125,6 +125,8 @@ class Voz implements RecognitionListener {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true));
+        // A partir daqui, a página conta o tempo sem ouvir nada.
+        retorno.avisar("ouvindo", vez, "");
     }
 
     /** Para de ouvir e de falar. */

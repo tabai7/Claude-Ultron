@@ -26,6 +26,8 @@ const voz = (() => {
   let terminar = null;
   let escuta = null;
   let leitura = null;
+  let vigia = null;
+  const LIMITE = 12000;
 
   function acabar(numero, ...dados) {
     if (numero !== vez || !terminar) return;
@@ -34,6 +36,17 @@ const voz = (() => {
     avisar(...dados);
   }
   const falhar = (numero, erro) => acabar(numero, "", ERROS[erro] ?? "Não consegui ouvir. Toque em Falar para tentar de novo.");
+
+  // Se o reconhecimento travar, como em uma internet ruim, termina com o que já entendeu.
+  function vigiar(numero, texto) {
+    clearTimeout(vigia);
+    vigia = setTimeout(() => {
+      if (numero !== vez || !terminar) return;
+      const avisar = terminar;
+      parar();
+      avisar(texto, "");
+    }, LIMITE);
+  }
 
   // Só usa vozes instaladas no próprio aparelho, para que a resposta não seja enviada a
   // mais nenhum serviço.
@@ -45,9 +58,11 @@ const voz = (() => {
     escuta = new Reconhecimento();
     escuta.lang = "pt-BR";
     escuta.interimResults = true;
+    escuta.onstart = () => vigiar(numero, "");
     escuta.onresult = ({ results }) => {
       if (numero !== vez) return;
       texto = [...results].map((trecho) => trecho[0].transcript).join("").trim();
+      vigiar(numero, texto);
       nucleo.vibrar(0.7);
       parcial(texto);
     };
@@ -69,6 +84,7 @@ const voz = (() => {
   function parar() {
     vez += 1;
     terminar = null;
+    clearTimeout(vigia);
     if (celular) celular.calar();
     escuta?.abort();
     escuta = null;
@@ -80,6 +96,7 @@ const voz = (() => {
     if (tipo === "pronta") return api.aoMudar();
     if (numero !== vez) return undefined;
     if (tipo === "nivel") nucleo.vibrar(Number(texto));
+    if (tipo === "ouvindo" || tipo === "parcial") vigiar(numero, texto);
     if (tipo === "parcial") parcial(texto);
     if (tipo === "ouvido") acabar(numero, texto, "");
     if (tipo === "erro") falhar(numero, texto);
