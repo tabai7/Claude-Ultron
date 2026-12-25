@@ -20,13 +20,16 @@ let ultimaFala = 0;
 // Identifica este aparelho, para não repetir na tela o que você digitou aqui.
 const EU = Math.random().toString(36).slice(2);
 
+// No notebook, a página vem do próprio computador; no celular, vem pelo Wi-Fi.
+const NO_NOTEBOOK = location.hostname === "127.0.0.1";
+
 const NOMES_DOS_ESTADOS = {
   espera: "Em espera",
   ouvindo: "Ouvindo",
   pensando: "Processando",
   falando: "Falando",
   permissao: "Aguardando sua autorização",
-  desligado: "Sem conexão com o notebook",
+  desligado: NO_NOTEBOOK ? "O programa está fechado" : "Sem conexão com o notebook",
 };
 
 const CONVITE = $("mensagem").placeholder;
@@ -84,6 +87,10 @@ function mostrarEntrada() {
   sessionStorage.removeItem("acesso");
   $("app").hidden = true;
   $("entrada").hidden = false;
+  // No notebook não há senha: isto só acontece em uma janela que ficou de antes.
+  if (!NO_NOTEBOOK) return;
+  document.querySelectorAll("#entrada :is(label, input, button)").forEach((e) => { e.hidden = true; });
+  $("erro-senha").textContent = "Esta janela ficou aberta de antes. Feche-a e use a nova.";
 }
 
 // textContent mostra tudo como texto puro: nada que o Gemini escreva vira código.
@@ -115,14 +122,13 @@ function mostrarAtualizacao(versao) {
 }
 
 function mostrarTarefas(tarefas) {
-  const pendentes = tarefas.filter((tarefa) => !tarefa.concluida);
-  $("total").textContent = pendentes.length || "";
-  $("vazio").hidden = pendentes.length > 0;
+  $("total").textContent = tarefas.length || "";
+  $("vazio").hidden = tarefas.length > 0;
   // Sem novidades, não mexe na lista: assim ela não perde a rolagem nem o foco.
-  const retrato = JSON.stringify(pendentes);
+  const retrato = JSON.stringify(tarefas);
   if ($("tarefas").dataset.retrato === retrato) return;
   $("tarefas").dataset.retrato = retrato;
-  $("tarefas").replaceChildren(...pendentes.map((tarefa) => {
+  $("tarefas").replaceChildren(...tarefas.map((tarefa) => {
     const item = document.createElement("li");
     item.dataset.situacao = tarefa.situacao || "";
     const botao = document.createElement("button");
@@ -216,7 +222,7 @@ function ouvir() {
     ouvindo = false;
     $("mensagem").value = "";
     if (erro) falar("aviso", erro);
-    if (texto && !ocupado) return enviar(texto);
+    if (texto && !ocupado) return enviarMensagem(texto);
     // Silêncio encerra a conversa. Se havia outro pedido em andamento, guarda o texto.
     $("mensagem").value = texto;
     return pararVoz();
@@ -328,8 +334,10 @@ async function atualizar() {
   }
 }
 
+// Devolve false se a mensagem não chegou, para quem chamou poder guardar o texto.
 async function enviar(texto) {
-  if (ocupado) return;
+  if (ocupado) return false;
+  let chegou = true;
   ocupado = true;
   document.body.classList.add("ocupado");
   mudarEstado();
@@ -346,7 +354,11 @@ async function enviar(texto) {
   } catch (erro) {
     espera.remove();
     const semRede = erro instanceof TypeError;
-    const motivo = semRede ? "Não consegui falar com o notebook. Ele está ligado com o Ultron aberto e no mesmo Wi-Fi?" : erro.message;
+    const semNotebook = NO_NOTEBOOK
+      ? "O programa está fechado. Abra o iniciar.bat de novo."
+      : "Não consegui falar com o notebook. Ele está ligado com o Ultron aberto e no mesmo Wi-Fi?";
+    const motivo = semRede ? semNotebook : erro.message;
+    chegou = false;
     falar("aviso", motivo);
     dizer(motivo, false);
   }
@@ -355,6 +367,14 @@ async function enviar(texto) {
   document.body.classList.remove("ocupado");
   mudarEstado();
   atualizar();
+  return chegou;
+}
+
+// Se não der certo, a mensagem volta para o campo, para você não escrever de novo.
+async function enviarMensagem(texto) {
+  if (await enviar(texto) || $("mensagem").value) return;
+  $("mensagem").value = texto;
+  mudarBotao();
 }
 
 $("formulario").onsubmit = (evento) => {
@@ -363,7 +383,7 @@ $("formulario").onsubmit = (evento) => {
   if (!texto || ocupado) return;
   if (porVoz) pararVoz();
   $("mensagem").value = "";
-  enviar(texto);
+  enviarMensagem(texto);
 };
 $("mensagem").oninput = mudarBotao;
 $("falar").onclick = () => {
@@ -378,12 +398,12 @@ $("mensagem").onkeydown = (evento) => {
   }
 };
 
-$("nova").onsubmit = (evento) => {
+$("nova").onsubmit = async (evento) => {
   evento.preventDefault();
   const texto = $("nova-tarefa").value.trim();
   if (!texto || ocupado) return;
   $("nova-tarefa").value = "";
-  enviar(`/tarefa ${texto}`);
+  if (!(await enviar(`/tarefa ${texto}`))) $("nova-tarefa").value ||= texto;
 };
 
 $("entrada").onsubmit = async (evento) => {

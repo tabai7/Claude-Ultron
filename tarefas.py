@@ -11,6 +11,10 @@ COLUNAS = "id, descricao, concluida, prazo, repete, hora"
 HORA_PADRAO = "09:00"
 LIMITE_LEMBRETES = 60
 
+# Quantas concluídas aparecem na lista. As outras continuam guardadas.
+CONCLUIDAS_VISIVEIS = 10
+ANOS = range(2000, 2101)
+
 
 def criar_tabela(banco):
     """Cria a tabela de tarefas, se ela ainda não existir."""
@@ -47,9 +51,21 @@ def adicionar(banco, descricao, prazo=None, hora=None):
     return cursor.lastrowid
 
 
-def listar(banco):
-    """Devolve todas as tarefas, na ordem em que foram criadas."""
-    return banco.execute(f"SELECT {COLUNAS} FROM tarefas ORDER BY id").fetchall()
+def listar(banco, concluidas=CONCLUIDAS_VISIVEIS):
+    """Devolve as pendentes e só as últimas concluídas, na ordem de criação."""
+    return banco.execute(
+        f"SELECT {COLUNAS} FROM tarefas WHERE concluida = 0 OR id IN "
+        "(SELECT id FROM tarefas WHERE concluida = 1 ORDER BY id DESC LIMIT ?) "
+        "ORDER BY id",
+        (concluidas,),
+    ).fetchall()
+
+
+def concluidas_fora_da_lista(banco):
+    """Conta as concluídas antigas, que listar() não devolve."""
+    consulta = "SELECT COUNT(*) FROM tarefas WHERE concluida = 1"
+    (total,) = banco.execute(consulta).fetchone()
+    return max(0, total - CONCLUIDAS_VISIVEIS)
 
 
 def buscar(banco, numero):
@@ -118,11 +134,28 @@ def apagar(banco, numero):
     return cursor.rowcount > 0
 
 
+def impedimento(tarefa, numero):
+    """Diz por que a tarefa não pode mudar, ou devolve um texto vazio."""
+    if tarefa is None:
+        return f"Não encontrei a tarefa {numero}."
+    if tarefa[2]:
+        return f"Nada mudou: a tarefa {numero} já está concluída."
+    return ""
+
+
+def alerta(tarefa):
+    """Avisa se o lembrete não vai tocar, porque o horário já passou."""
+    _, _, _, prazo, repete, hora = tarefa
+    if repete or not (prazo and hora) or momento(prazo, hora) > datetime.now():
+        return ""
+    return ". Atenção: esse horário já passou"
+
+
 def definir_prazo(banco, numero, prazo):
     """Define o prazo (uma data) e devolve uma frase com o resultado."""
     tarefa = buscar(banco, numero)
-    if tarefa is None:
-        return f"Não encontrei a tarefa {numero}."
+    if motivo := impedimento(tarefa, numero):
+        return motivo
     repete = tarefa[4]
     if repete and repete.startswith("mensal"):
         repete = f"mensal:{prazo.day}"
@@ -131,14 +164,15 @@ def definir_prazo(banco, numero, prazo):
             "UPDATE tarefas SET prazo = ?, repete = ? WHERE id = ?",
             (prazo.isoformat(), repete, numero),
         )
-    return f"Prazo da tarefa {numero}: {prazo:%d/%m/%Y}"
+    tarefa = buscar(banco, numero)
+    return f"Prazo da tarefa {numero}: {detalhes(tarefa)}{alerta(tarefa)}"
 
 
 def definir_hora(banco, numero, hora):
     """Define o horário do lembrete, ou tira o horário se "hora" for None."""
     tarefa = buscar(banco, numero)
-    if tarefa is None:
-        return f"Não encontrei a tarefa {numero}."
+    if motivo := impedimento(tarefa, numero):
+        return motivo
     prazo = tarefa[3]
     if hora and not prazo:
         prazo = dia_para(hora).isoformat()
@@ -148,7 +182,8 @@ def definir_hora(banco, numero, hora):
         )
     if hora is None:
         return f"A tarefa {numero} não tem mais horário."
-    return f"Lembrete da tarefa {numero}: {detalhes(buscar(banco, numero))}"
+    tarefa = buscar(banco, numero)
+    return f"Lembrete da tarefa {numero}: {detalhes(tarefa)}{alerta(tarefa)}"
 
 
 def repetir(banco, numero, frequencia):
@@ -157,8 +192,8 @@ def repetir(banco, numero, frequencia):
     if frequencia not in (*FREQUENCIAS, "nunca"):
         return "Use diaria, semanal, mensal ou nunca. Exemplo: /repetir 1 mensal"
     tarefa = buscar(banco, numero)
-    if tarefa is None:
-        return f"Não encontrei a tarefa {numero}."
+    if motivo := impedimento(tarefa, numero):
+        return motivo
     if frequencia == "nunca":
         repete = None
     elif not tarefa[3]:
@@ -177,9 +212,11 @@ def repetir(banco, numero, frequencia):
 def ler_data(texto):
     """Transforma "27/12/2026" em data. Devolve None se o texto for inválido."""
     try:
-        return datetime.strptime(texto, "%d/%m/%Y").date()
+        data = datetime.strptime(texto, "%d/%m/%Y").date()
     except ValueError:
         return None
+    # Um ano digitado errado, como 9999, travaria a conta das repetições.
+    return data if data.year in ANOS else None
 
 
 def ler_hora(texto):
@@ -213,8 +250,8 @@ def lembretes(banco):
     # Inclui a última hora, para o notebook mostrar o que venceu com a tela fechada.
     inicio = datetime.now() - timedelta(hours=1)
     avisos = []
-    for numero, descricao, concluida, prazo, repete, hora in listar(banco):
-        if concluida or not prazo:
+    for numero, descricao, _, prazo, repete, hora in listar(banco, concluidas=0):
+        if not prazo:
             continue
         dia = date.fromisoformat(prazo)
         vezes = 1

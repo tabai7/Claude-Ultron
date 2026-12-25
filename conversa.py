@@ -22,7 +22,7 @@ logging.getLogger("google_genai.types").setLevel(logging.ERROR)
 INSTRUCOES = (
     f"Você é o {NOME}, o assistente pessoal do usuário. {ESTILO}"
     "Responda em português do Brasil, de forma clara e curta. "
-    "Escreva em texto simples, sem Markdown, pois a resposta aparece no terminal. "
+    "Escreva em texto simples, sem Markdown, pois a resposta aparece como foi escrita. "
     "Use as ferramentas para adicionar, listar, concluir, repetir e definir o "
     "prazo de tarefas. Só diga que fez algo se a ferramenta confirmar. "
     "Quando o usuário pedir para ser lembrado em um horário, guarde a tarefa com a "
@@ -30,8 +30,10 @@ INSTRUCOES = (
     "Antes de concluir ou mudar uma tarefa, consulte a lista para achar o número. "
     "Ao falar de prazos, use a contagem de dias da lista: só é para hoje o que diz "
     "vence hoje. "
-    "Ao mostrar tarefas, escreva uma por linha, com o número e a data em linguagem "
-    "comum, sem copiar marcas como [x]. Só mostre as concluídas se o usuário pedir. "
+    "Ao mostrar tarefas, escreva uma por linha e nunca deixe uma pendente de fora. "
+    "Comece com o número que está na lista, pois o usuário usa esse número nos "
+    "comandos: nunca conte de novo a partir de 1. Escreva a data em linguagem comum. "
+    "Só mostre as concluídas se o usuário pedir. "
     "Uma tarefa que se repete e não tem hora precisa de prazo: use a próxima data que "
     "servir. "
     "Para apagar tarefas, abrir sites fora da lista de atalhos e procurar, ler ou "
@@ -87,6 +89,11 @@ def explicar(erro):
         return "O Gemini demorou demais para responder. Tente daqui a pouco."
     if isinstance(erro, httpx2.HTTPError):
         return "Falha de conexão. Verifique sua internet e tente de novo."
+    if erro.code == 429 and "PerDay" in str(erro):
+        return (
+            "O limite gratuito de hoje acabou. Tente amanhã. As tarefas e os comandos "
+            "com / continuam funcionando."
+        )
     if erro.code == 429:
         return "Limite gratuito atingido. Espere 1 minuto e tente de novo."
     if erro.code >= 500:

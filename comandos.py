@@ -4,6 +4,7 @@ Cada função recebe o banco e o texto depois do comando, e devolve a resposta.
 """
 
 import sqlite3
+import unicodedata
 
 import arquivos
 import atalhos
@@ -50,6 +51,8 @@ def tarefa(banco, texto):
 
 def listar_tarefas(banco, texto):
     linhas = [tarefas.formatar(item) for item in tarefas.listar(banco)]
+    if antigas := tarefas.concluidas_fora_da_lista(banco):
+        linhas.append(f"Concluídas mais antigas, fora da lista: {antigas}")
     return "\n".join(linhas) or "Nenhuma tarefa ainda."
 
 
@@ -166,10 +169,17 @@ COMANDOS = {
 }
 
 
+def sem_acentos(texto):
+    """Transforma "/Memórias" em "/memorias". O teclado do celular corrige sozinho."""
+    separado = unicodedata.normalize("NFD", texto.lower())
+    return "".join(letra for letra in separado if not unicodedata.combining(letra))
+
+
 def executar(banco, mensagem):
     """Executa um comando e devolve o texto da resposta."""
-    nome, _, texto = mensagem.partition(" ")
-    funcao = COMANDOS.get(nome.lower())
+    nome, *resto = mensagem.split(maxsplit=1)
+    texto = "".join(resto)
+    funcao = COMANDOS.get(sem_acentos(nome))
     if funcao is None:
         return "Comando desconhecido. Digite /ajuda para ver os comandos."
     return funcao(banco, texto.strip())

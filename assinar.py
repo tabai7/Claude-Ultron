@@ -23,9 +23,17 @@ PEDACO = 1024 * 1024
 
 
 def mais_novo():
-    """Devolve a versão e o arquivo do aplicativo, como (2, "ultron-2.apk")."""
-    aplicativos = PASTA_APLICATIVO.glob("ultron-*.apk")
-    return max((int(arquivo.stem.split("-")[1]), arquivo) for arquivo in aplicativos)
+    """Devolve a versão e o arquivo do aplicativo, como (2, "ultron-2.apk").
+
+    Se um antivírus tiver apagado o arquivo, devolve (0, None).
+    """
+    return max(
+        (
+            (int(arquivo.stem.split("-")[1]), arquivo)
+            for arquivo in PASTA_APLICATIVO.glob("ultron-*.apk")
+        ),
+        default=(0, None),
+    )
 
 
 def com_tamanho(*partes):

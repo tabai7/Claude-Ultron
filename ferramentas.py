@@ -1,5 +1,7 @@
 """Funções que o Gemini pode pedir para o Ultron executar durante a conversa."""
 
+from datetime import datetime
+
 import arquivos
 import atalhos
 import memorias
@@ -47,6 +49,9 @@ def criar_ferramentas(banco, avisar, perguntar):
             return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
         if hora and horario is None:
             return "Nada foi salvo: hora inválida. Use HH:MM."
+        passou = data and horario and tarefas.momento(data, horario) < datetime.now()
+        if passou and not repete:
+            return "Nada foi salvo: esse horário já passou. Pergunte o dia e a hora."
         if repete and (not (data or horario) or repete not in tarefas.FREQUENCIAS):
             return "Nada foi salvo: use diaria, semanal ou mensal, com prazo ou hora."
         numero = tarefas.adicionar(banco, descricao, data, horario)
@@ -59,12 +64,21 @@ def criar_ferramentas(banco, avisar, perguntar):
         )
 
     def listar_tarefas() -> str:
-        """Lista todas as tarefas. [x] é concluída e [ ] é pendente."""
-        linhas = [
-            f"{tarefas.formatar(tarefa)} {tarefas.contagem(tarefa)}".rstrip()
-            for tarefa in tarefas.listar(banco)
-        ]
-        return "\n".join(linhas) or "Nenhuma tarefa."
+        """Lista as tarefas pendentes e as últimas concluídas, com seus números."""
+
+        def montar(tarefa):
+            partes = [f"tarefa {tarefa[0]}: {tarefa[1]}"]
+            partes += [tarefas.detalhes(tarefa), tarefas.contagem(tarefa)]
+            return ", ".join(parte for parte in partes if parte)
+
+        # Separadas e contadas, para o Gemini não esquecer nenhuma pendente.
+        lista = tarefas.listar(banco)
+        pendentes = [montar(tarefa) for tarefa in lista if not tarefa[2]]
+        feitas = [montar(tarefa) for tarefa in lista if tarefa[2]]
+        total = len(feitas) + tarefas.concluidas_fora_da_lista(banco)
+        linhas = [f"PENDENTES: {len(pendentes)}", *pendentes]
+        linhas += [f"CONCLUÍDAS: {total}. As últimas são:", *feitas] if feitas else []
+        return "\n".join(linhas)
 
     def concluir_tarefa(numero: int) -> str:
         """Marca como concluída a tarefa com este número."""

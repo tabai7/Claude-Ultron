@@ -42,7 +42,10 @@ def copiar(banco):
 
 def data_da_ultima():
     """Devolve a data da cópia mais nova, como "25/12", ou None."""
-    copias = listar()
+    try:
+        copias = listar()
+    except OSError:
+        return None  # A pasta pode estar em um disco desligado.
     if not copias:
         return None
     _, _, mes, dia = copias[-1].stem.split("-")

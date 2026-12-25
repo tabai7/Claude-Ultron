@@ -10,6 +10,24 @@ import tarefas
 from personalidade import NOME
 
 
+def responder(gemini, dados, mensagem):
+    """Executa um comando ou mostra a resposta do Gemini, conforme ela chega."""
+    if seguranca.tem_chave(mensagem):
+        print(f"[{seguranca.BLOQUEADO}]\n")
+    elif mensagem.startswith("/"):
+        print(comandos.executar(dados, mensagem) + "\n")
+    else:
+        print(f"{NOME}: ", end="", flush=True)
+        for pedaco in gemini.enviar(
+            dados,
+            mensagem,
+            avisar=lambda texto: print(f"\n[{texto}]"),
+            perguntar=permissoes.perguntar_no_terminal,
+        ):
+            print(pedaco, end="", flush=True)
+        print("\n")
+
+
 def main():
     gemini = conversa.Conversa()
     dados = banco.abrir()
@@ -32,20 +50,12 @@ def main():
             continue
         if mensagem.lower() == "sair":
             break
-        if seguranca.tem_chave(mensagem):
-            print(f"[{seguranca.BLOQUEADO}]\n")
-        elif mensagem.startswith("/"):
-            print(comandos.executar(dados, mensagem) + "\n")
-        else:
-            print(f"{NOME}: ", end="", flush=True)
-            for pedaco in gemini.enviar(
-                dados,
-                mensagem,
-                avisar=lambda texto: print(f"\n[{texto}]"),
-                perguntar=permissoes.perguntar_no_terminal,
-            ):
-                print(pedaco, end="", flush=True)
-            print("\n")
+        try:
+            responder(gemini, dados, mensagem)
+        except Exception as erro:  # noqa: BLE001 - um defeito não deve fechar o programa
+            print(
+                f"\n[Algo deu errado: {erro!r}. Confira as tarefas antes de repetir.]\n"
+            )
 
     dados.close()
     print("Até logo!")

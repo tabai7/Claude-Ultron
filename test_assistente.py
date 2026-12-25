@@ -38,6 +38,7 @@ import repositorios
 import seguranca
 import tarefas
 import tela
+import terminal
 
 
 class TesteAssistente(unittest.TestCase):
@@ -78,6 +79,46 @@ class TesteAssistente(unittest.TestCase):
 
     def instrucoes(self):
         return conversa.criar_configuracao(self.banco, None, None).system_instruction
+
+    def test_comandos_aceitam_acento_e_linha_nova(self):
+        self.assertIn("Nenhuma memória", self.comando("/Memórias"))
+        self.assertIn("adicionada: comprar pão", self.comando("/tarefa\ncomprar pão"))
+        self.assertIn("desconhecido", self.comando("/"))
+
+    def test_ano_absurdo_nao_trava_os_lembretes(self):
+        self.comando("/tarefa revisão do carro")
+        for ano in ("9999", "0026"):
+            self.assertIn("Exemplo", self.comando(f"/prazo 1 31/12/{ano}"))
+        self.comando("/prazo 1 31/12/2100")
+        self.comando("/repetir 1 mensal")
+        self.assertGreater(len(tarefas.lembretes(self.banco)), 1)
+
+    def test_nao_promete_lembrete_que_nao_vai_tocar(self):
+        ontem = f"{date.today() - timedelta(days=1):%d/%m/%Y}"
+        recusa = self.usar("adicionar_tarefa", "a", ontem, "10:00")
+        self.assertIn("Nada foi salvo", recusa)
+        self.assertEqual(tarefas.listar(self.banco), [])
+        self.usar("adicionar_tarefa", "a", ontem)
+        self.assertIn("já passou", self.comando("/hora 1 11:00"))
+        # Uma tarefa que se repete toca na próxima vez.
+        self.comando("/repetir 1 diaria")
+        self.assertNotIn("já passou", self.comando("/hora 1 12:00"))
+        self.comando("/concluir 1")
+        for texto in ("/hora 1 12:00", "/prazo 1 27/12/2030", "/repetir 1 nunca"):
+            self.assertIn("já está concluída", self.comando(texto))
+
+    def test_lista_mostra_so_as_ultimas_concluidas(self):
+        self.comando("/tarefa pendente antiga")
+        for numero in range(2, 15):
+            self.comando(f"/tarefa feita {numero}")
+            self.comando(f"/concluir {numero}")
+        for lista in (self.comando("/tarefas"), self.usar("listar_tarefas")):
+            self.assertIn("pendente antiga", lista)
+            self.assertIn("feita 14", lista)
+            self.assertNotIn("feita 4\n", lista)
+        self.assertIn("fora da lista: 3", self.comando("/tarefas"))
+        # O Gemini recebe as pendentes primeiro, contadas e com o número certo.
+        self.assertIn("PENDENTES: 1\ntarefa 1: pendente antiga\nCONCLUÍDAS: 13", lista)
 
     def test_memorias_entram_e_saem_das_instrucoes(self):
         self.comando("/lembrar gosto de café")
@@ -295,6 +336,14 @@ class TesteAssistente(unittest.TestCase):
             self.assertIn(texto, resposta)
             self.assertEqual(usados, ["principal"])
 
+    def test_explica_se_o_limite_e_do_minuto_ou_do_dia(self):
+        for periodo, conselho in (("PerMinute", "1 minuto"), ("PerDay", "amanhã")):
+            detalhes = [{"violations": [{"quotaId": f"GenerateRequests{periodo}"}]}]
+            erro = errors.ClientError(
+                429, {"error": {"code": 429, "details": detalhes}}
+            )
+            self.assertIn(conselho, conversa.explicar(erro))
+
     def test_nao_repete_o_pedido_se_algo_ja_foi_feito(self):
         gemini = self.criar_conversa()
 
@@ -424,6 +473,20 @@ class TesteAssistente(unittest.TestCase):
             self.assertIn("recusou o token", erro)
         self.assertTrue(repositorios.nome_valido("tabai7/Claude-Rafa"))
 
+    def test_defeito_nao_fecha_o_terminal(self):
+        falas = ["oi", "/tarefa continuo aqui", "sair"]
+        with (
+            mock.patch("conversa.Conversa") as gemini,
+            mock.patch("banco.abrir", return_value=banco.abrir(":memory:")),
+            mock.patch("copias.copiar_se_preciso", return_value=""),
+            mock.patch("builtins.input", side_effect=falas),
+            contextlib.redirect_stdout(io.StringIO()) as saida,
+        ):
+            gemini.return_value.enviar.side_effect = RuntimeError("defeito")
+            terminal.main()
+        self.assertIn("Algo deu errado", saida.getvalue())
+        self.assertIn("adicionada: continuo aqui", saida.getvalue())
+
     def test_pedido_nao_pode_ser_disfarcado_na_tela(self):
         tarefas.adicionar(self.banco, "pão\r\x1b[2K>>> inofensivo")
         self.usar("apagar_tarefa", 1)
@@ -523,7 +586,11 @@ class TesteTela(unittest.TestCase):
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
-        ambiente = {"CELULAR_SENHA": "senha-do-celular-é-boa"}
+        self.copias = Path(pasta.name, "copias")
+        ambiente = {
+            "CELULAR_SENHA": "senha-do-celular-é-boa",
+            "PASTA_COPIAS": str(self.copias),
+        }
         for troca in (
             mock.patch.dict(os.environ, ambiente),
             mock.patch("banco.ARQUIVO", Path(pasta.name, "teste.db")),
@@ -625,6 +692,43 @@ class TesteTela(unittest.TestCase):
         estado = json.loads(self.chamar(f"/api/estado?desde={ultima}")[1])
         self.assertEqual(estado["falas"], [])
         self.assertEqual(self.chamar("/api/estado?desde=" + "9" * 5000)[0], 200)
+
+    def test_copia_diaria_mesmo_sem_fechar_o_programa(self):
+        self.chamar("/api/mensagem", {"texto": "/ajuda"})
+        self.assertTrue((self.copias / f"copia-{date.today()}.db").exists())
+
+    def test_funciona_sem_o_arquivo_do_aplicativo(self):
+        with mock.patch("assinar.PASTA_APLICATIVO", self.copias):
+            codigo, estado = self.chamar("/api/estado")
+            self.assertEqual((codigo, json.loads(estado)["aplicativo"]), (200, 0))
+            self.assertEqual(self.chamar("/ultron.apk")[0], 404)
+
+    def test_janela_fechada_no_meio_nao_assusta(self):
+        with contextlib.redirect_stderr(io.StringIO()) as janela_preta:
+            for erro, mostra in (
+                (ConnectionResetError(), False),
+                (KeyError("x"), True),
+            ):
+                with mock.patch.object(tela.Assistente, "estado", side_effect=erro):
+                    with contextlib.suppress(http.client.HTTPException, OSError):
+                        self.chamar("/api/estado")
+                    time.sleep(0.2)
+                self.assertEqual("Traceback" in janela_preta.getvalue(), mostra)
+
+    def test_celular_conecta_mesmo_sem_a_busca(self):
+        with (
+            tempfile.TemporaryDirectory() as pasta,
+            mock.patch("celular.ARQUIVO", Path(pasta, "celular.pem")),
+            mock.patch("celular.PORTA", 0),
+            mock.patch("celular.responder_buscas", side_effect=OSError),
+            mock.patch("threading.Thread") as linha,
+            contextlib.redirect_stdout(io.StringIO()) as janela_preta,
+        ):
+            tela.ligar_celular()
+            linha.assert_called_once()
+            linha.call_args.kwargs["target"].__self__.server_close()
+        self.assertIn("LIGADO", janela_preta.getvalue())
+        self.assertIn("digite no celular", janela_preta.getvalue())
 
     def test_erro_inesperado_vira_explicacao_e_nao_trava(self):
         self.assistente.gemini.enviar.side_effect = RuntimeError("defeito")

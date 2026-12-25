@@ -8,6 +8,7 @@ import hmac
 import json
 import os
 import secrets
+import ssl
 import subprocess
 import sys
 import threading
@@ -135,6 +136,9 @@ class Assistente:
         if seguranca.tem_chave(mensagem):
             return [{"tipo": "aviso", "texto": seguranca.BLOQUEADO}]
         with closing(banco.abrir()) as dados:
+            # O Ultron pode ficar aberto por vários dias, e a cópia é diária.
+            if aviso := copias.copiar_se_preciso(dados):
+                print(aviso)
             if mensagem.startswith("/"):
                 texto = comandos.executar(dados, mensagem)
                 return [{"tipo": "aviso", "texto": texto}]
@@ -156,11 +160,10 @@ class Assistente:
                 {
                     "numero": tarefa[0],
                     "descricao": tarefa[1],
-                    "concluida": bool(tarefa[2]),
                     "detalhes": tarefas.detalhes(tarefa),
                     "situacao": tarefas.situacao(tarefa),
                 }
-                for tarefa in tarefas.listar(dados)
+                for tarefa in tarefas.listar(dados, concluidas=0)
             ]
             quantidade = len(memorias.listar(dados))
             lembretes = tarefas.lembretes(dados)
@@ -238,10 +241,13 @@ class Atendente(BaseHTTPRequestHandler):
 
     def entregar_aplicativo(self):
         """Assina o aplicativo com a chave deste notebook e envia ao celular."""
+        _, arquivo = assinar.mais_novo()
+        if arquivo is None:
+            self.responder(404, {"erro": "Falta o aplicativo na pasta android."})
+            return
         if not assinar.CHAVE.exists():
             self.responder(409, {"erro": "Falta o assinatura.pem no notebook."})
             return
-        _, arquivo = assinar.mais_novo()
         aplicativo = assinar.assinar(arquivo.read_bytes(), assinar.CHAVE.read_bytes())
         self.responder(200, aplicativo, "application/vnd.android.package-archive")
 
@@ -286,6 +292,12 @@ class Servidor(ThreadingHTTPServer):
     # No Windows, esta opção deixaria dois programas usarem a mesma porta.
     allow_reuse_address = os.name != "nt"
 
+    def handle_error(self, *dados):
+        """Ignora conexões que caem, como ao fechar a janela, e mostra o resto."""
+        quedas = (ConnectionError, TimeoutError, ssl.SSLError)
+        if not isinstance(sys.exception(), quedas):
+            super().handle_error(*dados)
+
 
 class ServidorCelular(Servidor):
     """Igual ao servidor da janela, mas com criptografia."""
@@ -303,9 +315,6 @@ class ServidorCelular(Servidor):
         )
         return segura, origem
 
-    def handle_error(self, *_):
-        """Ignora conexões que caem ou que não aceitam o certificado."""
-
 
 def abrir_janela(endereco):
     """Abre no Edge, sem abas nem barra de endereço, ou no navegador padrão."""
@@ -321,12 +330,15 @@ def ligar_celular():
     """Aceita o aplicativo do celular, no mesmo Wi-Fi."""
     try:
         servidor = ServidorCelular(("0.0.0.0", celular.PORTA), Atendente)
-        celular.responder_buscas()
     except OSError as erro:
         print(f"Não consegui ligar o acesso pelo celular: {erro}")
         return
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     print("\nAcesso pelo aplicativo do celular LIGADO.")
+    try:
+        celular.responder_buscas()
+    except OSError:
+        print("O botão de procurar não vai funcionar: digite no celular o endereço.")
     print(f"  Endereço:            {celular.endereco_na_rede()}")
     print(f"  Código de segurança: {celular.codigo()}")
     print("Se o celular não conectar, veja no Windows se o seu Wi-Fi está como")
@@ -348,7 +360,9 @@ def main():
         # 127.0.0.1 só aceita este computador.
         servidor = Servidor(("127.0.0.1", PORTA), Atendente)
     except OSError:
-        sys.exit(f"Não consegui abrir. O {NOME} já está aberto em outra janela?")
+        sys.exit(
+            f"O {NOME} parece já estar aberto. Feche a outra janela preta e abra de novo."
+        )
 
     print(f"{NOME} online. Deixe esta janela aberta; feche-a para encerrar.")
     if assistente.senha_celular:

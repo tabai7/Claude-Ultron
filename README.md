@@ -131,7 +131,8 @@ As tarefas ficam no arquivo `dados.db`, na pasta do projeto, e não vão para o
 GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
 das tarefas é enviado ao Gemini.
 
-Ao concluir uma tarefa repetida, o Ultron cria a próxima sozinho.
+Ao concluir uma tarefa repetida, o Ultron cria a próxima sozinho. A lista mostra todas
+as pendentes e só as 10 últimas concluídas; as outras continuam guardadas.
 
 ## Lembretes
 
@@ -158,7 +159,7 @@ funcionam sempre, porque não usam o Gemini.
 
 ## Cópias de segurança
 
-Uma vez por dia, ao abrir, o Ultron copia o `dados.db` para a pasta `copias` e
+Uma vez por dia, o Ultron copia o `dados.db` para a pasta `copias` e
 guarda as 7 mais novas. Use `/copia` para copiar na hora. Para se proteger também
 de perda ou defeito do notebook, coloque em `PASTA_COPIAS`, no `.env`, uma pasta do
 OneDrive ou do Google Drive.
