@@ -1,0 +1,9 @@
+{
+  "name": "Ultron",
+  "short_name": "Ultron",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#14171b",
+  "theme_color": "#14171b",
+  "icons": [{ "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -17,7 +17,7 @@ jobs:
         run: |
           (echo GEMINI_API_KEY=chave-falsa)> .env
           (echo /tarefa teste& echo /tarefas& echo oi& echo sair& echo.)> entrada.txt
-          call iniciar.bat < entrada.txt > saida.txt 2>&1
+          call iniciar.bat terminal < entrada.txt > saida.txt 2>&1
           type saida.txt
           findstr /c:"[ ] 1. teste" saida.txt || exit /b 1
           findstr /c:"recusou a chave" saida.txt || exit /b 1
@@ -29,3 +29,15 @@ jobs:
           .venv\Scripts\python.exe -c "import atalhos; print(atalhos.abrir('bloco de notas'))"
           Start-Sleep 3
           Get-Process notepad
+      - name: Abrir a tela no Edge
+        run: |
+          $env:PYTHONUNBUFFERED = "1"
+          $tela = Start-Process .venv\Scripts\python.exe tela.py -PassThru -RedirectStandardOutput tela.txt
+          Start-Sleep 6
+          Get-Content tela.txt -Encoding utf8
+          (Invoke-WebRequest http://127.0.0.1:8765/).StatusCode
+          Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" |
+            Where-Object CommandLine -match "--app=http://127.0.0.1:8765" |
+            Select-Object -First 1 -ExpandProperty Name | Tee-Object -Variable edge
+          Stop-Process $tela
+          if (-not $edge) { throw "O Edge não abriu" }

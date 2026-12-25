@@ -1,14 +1,20 @@
 """Testes automáticos. Rode com: python -m unittest"""
 
+import base64
 import contextlib
+import http.client
 import io
+import json
 import os
 import sqlite3
 import tempfile
+import threading
+import time
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 import arquivos
 import atalhos
@@ -18,8 +24,10 @@ import conversa
 import copias
 import ferramentas
 import permissoes
+import repositorios
 import seguranca
 import tarefas
+import tela
 
 
 class TesteAssistente(unittest.TestCase):
@@ -224,11 +232,137 @@ class TesteAssistente(unittest.TestCase):
             for normal in ("Oi, tudo bem?", "aizawa ligou", "tarefa sk-8 da AQ. X"):
                 self.assertFalse(seguranca.tem_chave(normal))
 
+    def test_contagem_de_dias(self):
+        for dias, texto in ((0, "vence hoje"), (11, "vence em 11"), (-2, "há 2 dia")):
+            prazo = date.today() + timedelta(days=dias)
+            numero = tarefas.adicionar(self.banco, "teste", prazo)
+            tarefa = tarefas.buscar(self.banco, numero)
+            self.assertIn(texto, tarefas.contagem(tarefa))
+
+    def test_github_so_consulta_e_com_permissao(self):
+        texto = base64.b64encode("olá".encode()).decode()
+        resposta = mock.Mock(status_code=200)
+        resposta.json.return_value = {"encoding": "base64", "content": texto}
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_TOKEN": "token-de-teste"}),
+            mock.patch("repositorios.httpx2.get", return_value=resposta) as get,
+        ):
+            for nome in ("sem-barra", "a/b/c", "a/..", "../user", "a/b?x=1"):
+                self.usar("ver_repositorio", nome, resposta="sim")
+                self.pergunta.assert_not_called()
+            self.usar("ver_repositorio", "eu/projeto", "a.txt", resposta="")
+            self.usar("ver_repositorio", "eu/projeto", "../../user", resposta="sim")
+            get.assert_not_called()
+
+            lido = self.usar("ver_repositorio", "eu/projeto", "a b.txt", resposta="sim")
+            self.assertEqual(lido, "olá")
+            endereco = get.call_args.args[0]
+            self.assertEqual(
+                endereco, "https://api.github.com/repos/eu/projeto/contents/a%20b.txt"
+            )
+            segredo = base64.b64encode(b"token-de-teste").decode()
+            resposta.json.return_value["content"] = segredo
+            lido = self.usar("ver_repositorio", "eu/projeto", "b.txt", resposta="sim")
+            self.assertEqual(lido, seguranca.BLOQUEADO)
+            resposta.status_code = 401
+            erro = self.usar("listar_repositorios", resposta="sim")
+            self.assertIn("recusou o token", erro)
+        self.assertTrue(repositorios.nome_valido("tabai7/Claude-Rafa"))
+
     def test_pedido_nao_pode_ser_disfarcado_na_tela(self):
         tarefas.adicionar(self.banco, "pão\r\x1b[2K>>> inofensivo")
         self.usar("apagar_tarefa", 1)
         self.assertNotIn("\x1b", self.tela.getvalue())
         self.assertNotIn("\r", self.tela.getvalue())
+
+
+class TesteTela(unittest.TestCase):
+    def setUp(self):
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        ambiente = {"CELULAR_SENHA": "senha-do-celular-é-boa"}
+        for troca in (
+            mock.patch.dict(os.environ, ambiente),
+            mock.patch("banco.ARQUIVO", Path(pasta.name, "teste.db")),
+            mock.patch("conversa.criar_chat", return_value=(None, mock.Mock())),
+            mock.patch("tela.ESPERA_PERMISSAO", 0.3),
+        ):
+            troca.start()
+            self.addCleanup(troca.stop)
+        self.assistente = tela.Assistente()
+        classe = type("Atendente", (tela.Atendente,), {"assistente": self.assistente})
+        servidor = tela.Servidor(("127.0.0.1", 0), classe)
+        self.porta = servidor.server_port
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        self.addCleanup(servidor.server_close)
+        self.addCleanup(servidor.shutdown)
+
+    def chamar(self, caminho, dados=None, chave=None):
+        chave = self.assistente.chave_local if chave is None else chave
+        with contextlib.closing(
+            http.client.HTTPConnection("127.0.0.1", self.porta, timeout=5)
+        ) as conexao:
+            conexao.request(
+                "POST" if dados is not None else "GET",
+                caminho,
+                body=None if dados is None else json.dumps(dados),
+                headers={"X-Acesso": quote(chave)},
+            )
+            resposta = conexao.getresponse()
+            return resposta.status, resposta.read().decode()
+
+    def test_so_entra_com_a_chave_ou_a_senha(self):
+        self.assertEqual(self.chamar("/api/estado")[0], 200)
+        senha = "senha-do-celular-é-boa"
+        self.assertEqual(self.chamar("/api/estado", chave=senha)[0], 200)
+        dados = {"texto": "/tarefa invasor"}
+        for chave in ("", "errada", "senha", "x", "y"):
+            self.assertEqual(self.chamar("/api/mensagem", dados, chave)[0], 401)
+        # Depois de 5 erros, nem a senha certa entra por 1 minuto. A janela, sim.
+        self.assertEqual(self.chamar("/api/estado", chave=senha)[0], 401)
+        self.assertEqual(json.loads(self.chamar("/api/estado")[1])["tarefas"], [])
+
+    def test_sem_senha_definida_o_celular_nao_entra(self):
+        self.assistente.senha_celular = ""
+        self.assertEqual(self.chamar("/api/estado", chave="")[0], 401)
+
+    def test_so_entrega_os_arquivos_da_pagina(self):
+        self.assertEqual(self.chamar("/", chave="")[0], 200)
+        for caminho in (
+            "/.env",
+            "/../.env",
+            "/dados.db",
+            "/web/../.env",
+            "/%2e%2e/.env",
+        ):
+            self.assertEqual(self.chamar(caminho)[0], 404)
+
+    def test_pedidos_estranhos_nao_derrubam(self):
+        for dados in ({}, [], {"texto": 5}, {"texto": " "}, {"texto": "x" * 30_000}):
+            self.assertEqual(self.chamar("/api/mensagem", dados)[0], 400)
+        self.assertEqual(self.chamar("/api/mensagem", {"texto": "/tarefa ok"})[0], 200)
+
+    def pedir_e_responder(self, identificacao=None, autorizo=True):
+        respostas = []
+        espera = threading.Thread(
+            target=lambda: respostas.append(self.assistente.perguntar("testar", ""))
+        )
+        espera.start()
+        while self.assistente.pedido is None:
+            time.sleep(0.01)
+        pedido = json.loads(self.chamar("/api/estado")[1])["pedido"]
+        self.assertEqual(pedido["acao"], "testar")
+        dados = {"id": identificacao or pedido["id"], "autorizo": autorizo}
+        self.chamar("/api/permissao", dados)
+        espera.join()
+        return respostas[0]
+
+    def test_permissao_pela_tela(self):
+        self.assertTrue(self.pedir_e_responder())
+        self.assertFalse(self.pedir_e_responder(autorizo=False))
+        self.assertFalse(self.pedir_e_responder(autorizo="sim"))
+        # A resposta de outro pedido não vale, e o tempo esgotado recusa.
+        self.assertFalse(self.pedir_e_responder(identificacao="antigo"))
 
 
 if __name__ == "__main__":

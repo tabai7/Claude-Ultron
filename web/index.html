@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14171b">
+  <title>Ultron</title>
+  <link rel="icon" href="icone.svg">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <form id="entrada" class="entrada" hidden>
+    <img src="icone.svg" alt="" width="64" height="64">
+    <h1 data-nome>Ultron</h1>
+    <label for="senha">Senha do celular</label>
+    <input id="senha" type="password" autocomplete="current-password" required>
+    <button class="principal">Entrar</button>
+    <p id="erro-senha" role="alert"></p>
+  </form>
+
+  <div id="app" class="app" hidden>
+    <header>
+      <img src="icone.svg" alt="" width="28" height="28">
+      <h1 data-nome>Ultron</h1>
+      <span id="conexao" role="status"></span>
+      <button id="avisos" class="discreto" hidden>Ativar avisos</button>
+      <button id="ver-tarefas" class="discreto" aria-expanded="false" aria-controls="painel">Tarefas <b id="total"></b></button>
+    </header>
+
+    <main>
+      <div id="falas" class="falas" aria-live="polite"></div>
+      <form id="formulario" class="formulario">
+        <label class="oculto" for="mensagem">Mensagem</label>
+        <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva um pedido ou /ajuda"></textarea>
+        <button class="principal">Enviar</button>
+      </form>
+    </main>
+
+    <aside id="painel" aria-label="Tarefas">
+      <h2>Tarefas</h2>
+      <ul id="tarefas"></ul>
+      <p id="vazio" class="vazio">Nada pendente.</p>
+      <form id="nova" class="formulario">
+        <label class="oculto" for="nova-tarefa">Nova tarefa</label>
+        <input id="nova-tarefa" maxlength="300" placeholder="Nova tarefa" autocomplete="off">
+        <button class="discreto">Adicionar</button>
+      </form>
+    </aside>
+  </div>
+
+  <dialog id="permissao" aria-labelledby="titulo-permissao">
+    <h2 id="titulo-permissao">Você autoriza?</h2>
+    <p>O <span data-nome>Ultron</span> quer <strong id="acao"></strong></p>
+    <pre id="detalhes"></pre>
+    <p class="vazio">Vale só para esta ação. Sem resposta em 2 minutos, ela é recusada.</p>
+    <div class="botoes">
+      <button id="recusar" autofocus>Recusar</button>
+      <button id="autorizar" class="principal">Autorizar</button>
+    </div>
+  </dialog>
+</body>
+</html>

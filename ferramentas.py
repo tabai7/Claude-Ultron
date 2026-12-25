@@ -4,6 +4,7 @@ import arquivos
 import atalhos
 import memorias
 import permissoes
+import repositorios
 import seguranca
 import tarefas
 
@@ -51,7 +52,10 @@ def criar_ferramentas(banco, avisar, perguntar):
 
     def listar_tarefas() -> str:
         """Lista todas as tarefas. [x] é concluída e [ ] é pendente."""
-        linhas = [tarefas.formatar(tarefa) for tarefa in tarefas.listar(banco)]
+        linhas = [
+            f"{tarefas.formatar(tarefa)} {tarefas.contagem(tarefa)}".rstrip()
+            for tarefa in tarefas.listar(banco)
+        ]
         return "\n".join(linhas) or "Nenhuma tarefa."
 
     def concluir_tarefa(numero: int) -> str:
@@ -141,6 +145,36 @@ def criar_ferramentas(banco, avisar, perguntar):
         except FileExistsError:
             return feito(f"Nada foi salvo: já existe um arquivo {nome}")
 
+    def consultar_github(acao, funcao, *dados):
+        if dados and not repositorios.nome_valido(dados[0]):
+            return "Use o nome completo do repositório, no formato dono/nome."
+        if not autorizado(f"ler no GitHub e enviar ao Gemini: {acao}"):
+            return RECUSADO
+        try:
+            texto = funcao(*dados)
+        except repositorios.ErroGitHub as erro:
+            return feito(str(erro))
+        if seguranca.tem_chave(texto):
+            return feito(seguranca.BLOQUEADO)
+        return texto or "Nada encontrado."
+
+    def listar_repositorios() -> str:
+        """Lista os repositórios do usuário no GitHub. O programa pede permissão."""
+        return consultar_github("a lista de repositórios", repositorios.listar)
+
+    def ver_repositorio(repositorio: str, caminho: str = "") -> str:
+        """Mostra uma pasta ou um arquivo do GitHub. O programa pede permissão.
+
+        O repositório usa o formato dono/nome. Caminho vazio mostra a pasta principal.
+        """
+        alvo = f"{repositorio}, {caminho or 'pasta principal'}"
+        return consultar_github(alvo, repositorios.ver, repositorio, caminho)
+
+    def ver_problemas(repositorio: str) -> str:
+        """Lista problemas e pull requests abertos de um repositório dono/nome."""
+        alvo = f"os problemas abertos de {repositorio}"
+        return consultar_github(alvo, repositorios.problemas, repositorio)
+
     return [
         adicionar_tarefa,
         listar_tarefas,
@@ -154,4 +188,7 @@ def criar_ferramentas(banco, avisar, perguntar):
         procurar_arquivos,
         ler_arquivo,
         criar_nota,
+        listar_repositorios,
+        ver_repositorio,
+        ver_problemas,
     ]

@@ -26,7 +26,27 @@ python terminal.py
 
 Coloque a chave no `.env` antes do último comando.
 
-Digite `sair` para encerrar.
+## Tela e terminal
+
+O `iniciar.bat` abre a **tela**, com conversa, lista de tarefas e os botões
+"Autorizar" e "Recusar". Deixe aberta a janela preta, que é o programa.
+
+Para usar só o terminal, rode `iniciar.bat terminal` (ou `python terminal.py`) e
+digite `sair` para encerrar. No Linux ou macOS, a tela abre com `python tela.py`.
+
+A tela mostra avisos do sistema com as tarefas atrasadas e de hoje, se você clicar
+em "Ativar avisos". Ela precisa estar aberta para isso.
+
+## No celular
+
+1. No `.env` do notebook, crie uma senha em `CELULAR_SENHA` e abra o `iniciar.bat`.
+2. Se o Windows perguntar sobre o firewall, permita só **redes privadas**.
+3. Com o celular no mesmo Wi-Fi, abra o endereço que aparece na janela preta.
+4. No Chrome, use o menu e "Adicionar à tela inicial" para criar o ícone.
+
+O notebook precisa estar ligado. A senha e as mensagens passam pelo Wi-Fi sem
+criptografia: use só na rede da sua casa, nunca em Wi-Fi público. Para desligar o
+acesso, apague a senha do `.env`.
 
 ## Tarefas
 
@@ -83,6 +103,19 @@ Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`. O Ultron só trabalha dentro d
 
 O Ultron nunca muda nem apaga um arquivo que já existe.
 
+## GitHub
+
+O Ultron consulta repositórios, arquivos e problemas abertos, sempre com a sua
+permissão. Ele não consegue mudar nada.
+
+1. Crie um token em https://github.com/settings/personal-access-tokens/new
+2. Escolha uma validade curta e só os repositórios que ele pode ver.
+3. Em "Repository permissions", dê apenas leitura (*Read-only*) a "Contents" e
+   "Issues".
+4. Cole o token em `GITHUB_TOKEN`, no `.env`.
+
+O token não vai para o Gemini, mas o conteúdo que você autorizar, sim.
+
 ## Permissões
 
 Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
@@ -94,7 +127,7 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
 `/permissoes`. Pedem permissão: apagar tarefas pela conversa, abrir sites fora da
-lista, e procurar, ler ou criar arquivos pela conversa. Ao autorizar a leitura, o
+lista, procurar, ler ou criar arquivos pela conversa, e consultar o GitHub. Ao autorizar a leitura, o
 texto do arquivo é enviado ao Gemini.
 
 ## Chaves
@@ -116,3 +149,5 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 6. Memória e testes automáticos no Windows
 - [x] 7. Sistema de permissões
 - [x] 8. Trava de chaves, cópia de segurança e tarefas repetidas
+- [x] 9. Tela no notebook e no celular
+- [x] 10. GitHub, somente para leitura

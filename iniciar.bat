@@ -20,7 +20,9 @@ if not exist ".env" (
     pause
 )
 
-".venv\Scripts\python.exe" terminal.py
+set programa=tela.py
+if "%1"=="terminal" set programa=terminal.py
+".venv\Scripts\python.exe" %programa%
 pause
 exit /b
 

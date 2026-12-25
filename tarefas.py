@@ -168,6 +168,17 @@ def situacao(tarefa):
     return "HOJE" if data == date.today() else ""
 
 
+def contagem(tarefa):
+    """Diz quanto falta para o prazo. O Gemini erra essa conta; o programa, não."""
+    _, _, concluida, prazo, _ = tarefa
+    if concluida or not prazo:
+        return ""
+    dias = (date.fromisoformat(prazo) - date.today()).days
+    if dias < 0:
+        return f"atrasada há {-dias} dia(s)"
+    return f"vence em {dias} dia(s)" if dias else "vence hoje"
+
+
 def detalhes(tarefa):
     """Devolve o prazo e a repetição em texto, como "05/01/2027, mensal"."""
     _, _, _, prazo, repete = tarefa

@@ -1,0 +1,69 @@
+:root {
+  color-scheme: dark;
+  --fundo: #14171b;
+  --painel: #1b1f25;
+  --linha: #2d333b;
+  --texto: #e4e7eb;
+  --fraco: #98a1ad;
+  --brasa: #ff5a3c;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 16px/1.5 "Segoe UI", Roboto, system-ui, sans-serif; }
+h1, h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+button, input, textarea { font: inherit; color: inherit; border-radius: 6px; }
+button { cursor: pointer; border: 1px solid var(--linha); background: transparent; padding: .5rem .9rem; min-height: 44px; }
+button:hover { border-color: var(--fraco); }
+.principal { background: var(--brasa); border-color: var(--brasa); color: #14171b; font-weight: 600; }
+.ocupado .formulario .principal { opacity: .45; }
+.discreto { color: var(--fraco); }
+input, textarea { width: 100%; background: var(--fundo); border: 1px solid var(--linha); padding: .6rem .75rem; min-height: 44px; }
+textarea { resize: none; field-sizing: content; max-height: 9rem; }
+:focus-visible { outline: 2px solid var(--brasa); outline-offset: 2px; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.app { height: 100dvh; display: grid; grid-template: auto 1fr / 1fr 320px; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: .6rem; padding: .5rem 1rem; border-bottom: 1px solid var(--linha); }
+header #conexao { margin-right: auto; color: var(--brasa); font-size: .85rem; }
+#ver-tarefas { display: none; }
+#total { color: var(--brasa); }
+
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.falas { flex: 1; overflow-y: auto; padding: 1.25rem 1rem; display: flex; flex-direction: column; gap: .75rem; }
+.fala { max-width: 62ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+.minha { align-self: flex-end; background: var(--linha); border-radius: 10px 10px 2px 10px; padding: .5rem .8rem; }
+.resposta { padding: .1rem 0; }
+.aviso { color: var(--fraco); font-size: .92rem; border: 1px solid var(--linha); border-radius: 6px; padding: .45rem .75rem; }
+.pensando { color: var(--fraco); }
+.formulario { display: flex; gap: .5rem; padding: .75rem 1rem; border-top: 1px solid var(--linha); }
+
+aside { background: var(--painel); border-left: 1px solid var(--linha); display: flex; flex-direction: column; min-height: 0; }
+aside h2 { padding: 1rem 1rem .5rem; }
+aside ul { list-style: none; margin: 0; padding: 0 1rem; overflow-y: auto; }
+aside li { display: flex; gap: .6rem; padding: .45rem 0; align-items: flex-start; overflow-wrap: anywhere; }
+aside li div { min-width: 0; padding-top: .15rem; }
+aside small { display: block; color: var(--fraco); }
+aside small.urgente { color: var(--brasa); }
+aside form { margin-top: auto; }
+.marcar { flex: none; width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%; border-color: var(--fraco); }
+.marcar:hover { background: var(--brasa); border-color: var(--brasa); }
+.vazio { color: var(--fraco); font-size: .92rem; }
+aside .vazio { padding: 0 1rem; margin: 0; }
+
+dialog { background: var(--painel); color: var(--texto); border: 1px solid var(--brasa); border-radius: 10px; padding: 1.25rem; width: min(30rem, calc(100vw - 2rem)); }
+dialog::backdrop { background: rgb(0 0 0 / .65); }
+dialog strong { overflow-wrap: anywhere; }
+dialog pre { background: var(--fundo); padding: .75rem; border-radius: 6px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.botoes { display: flex; gap: .5rem; justify-content: flex-end; }
+
+.entrada { max-width: 20rem; margin: 0 auto; padding: 18vh 1rem 0; display: grid; gap: .75rem; }
+.entrada h1 { font-size: 1.5rem; }
+.entrada p { color: var(--brasa); margin: 0; }
+
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  #ver-tarefas { display: block; }
+  aside { display: none; border-left: 0; }
+  .com-tarefas aside { display: flex; }
+  .com-tarefas main { display: none; }
+}

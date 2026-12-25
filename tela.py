@@ -1,0 +1,260 @@
+"""Abre o assistente em uma janela, no notebook e (se você quiser) no celular.
+
+Este arquivo é um pequeno servidor: ele entrega a página da pasta "web" e responde
+aos pedidos dela. Todo pedido precisa de uma chave de acesso.
+"""
+
+import hmac
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote
+
+import banco
+import comandos
+import conversa
+import copias
+import seguranca
+import tarefas
+from personalidade import NOME
+
+PORTA = 8765
+TAMANHO_MAXIMO = 20_000
+ESPERA_PERMISSAO = 120  # segundos
+TENTATIVAS = 5  # senhas erradas por minuto
+
+PASTA_WEB = Path(__file__).with_name("web")
+PAGINAS = {
+    "/": ("index.html", "text/html"),
+    "/app.js": ("app.js", "text/javascript"),
+    "/estilo.css": ("estilo.css", "text/css"),
+    "/icone.svg": ("icone.svg", "image/svg+xml"),
+    "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
+}
+
+
+class Assistente:
+    """Guarda a conversa e o pedido de permissão que está esperando resposta."""
+
+    def __init__(self):
+        self._cliente, self.chat = conversa.criar_chat()
+        self.chave_local = secrets.token_urlsafe(32)
+        self.senha_celular = os.getenv("CELULAR_SENHA", "")
+        self.ocupado = threading.Lock()
+        self.pedido = None
+        self.erros = []
+
+    def acesso_permitido(self, chave):
+        """Confere a chave da janela ou a senha do celular."""
+        chave = chave.encode()
+        if hmac.compare_digest(chave, self.chave_local.encode()):
+            return True
+        agora = time.monotonic()
+        self.erros = [erro for erro in self.erros if agora - erro < 60]
+        if not self.senha_celular or len(self.erros) >= TENTATIVAS:
+            return False
+        if hmac.compare_digest(chave, self.senha_celular.encode()):
+            return True
+        self.erros.append(agora)
+        return False
+
+    def perguntar(self, acao, detalhes):
+        """Mostra o pedido na página e espera o botão Autorizar ou Recusar."""
+        pedido = {
+            "id": secrets.token_hex(8),
+            "acao": acao,
+            "detalhes": detalhes,
+            "resposta": False,
+            "respondido": threading.Event(),
+        }
+        self.pedido = pedido
+        # Sem resposta a tempo, o pedido é recusado.
+        pedido["respondido"].wait(ESPERA_PERMISSAO)
+        self.pedido = None
+        return pedido["resposta"]
+
+    def responder_pedido(self, identificacao, autorizada):
+        """Registra a resposta, somente se ela for do pedido que está na tela."""
+        pedido = self.pedido
+        if pedido is None or pedido["id"] != identificacao:
+            return False
+        pedido["resposta"] = autorizada is True
+        pedido["respondido"].set()
+        return True
+
+    def enviar(self, mensagem):
+        """Executa um comando ou conversa com o Gemini. Devolve as falas."""
+        if seguranca.tem_chave(mensagem):
+            return [{"tipo": "aviso", "texto": seguranca.BLOQUEADO}]
+        with closing(banco.abrir()) as dados:
+            if mensagem.startswith("/"):
+                texto = comandos.executar(dados, mensagem)
+                return [{"tipo": "aviso", "texto": texto}]
+            avisos = []
+            configuracao = conversa.criar_configuracao(
+                dados, avisar=avisos.append, perguntar=self.perguntar
+            )
+            partes = conversa.conversar(self.chat, mensagem, configuracao)
+            resposta = "".join(partes).strip()
+        falas = [{"tipo": "aviso", "texto": aviso} for aviso in avisos]
+        return [*falas, {"tipo": "resposta", "texto": resposta or "(sem resposta)"}]
+
+    def estado(self):
+        """Devolve o que a página precisa mostrar agora."""
+        with closing(banco.abrir()) as dados:
+            lista = [
+                {
+                    "numero": tarefa[0],
+                    "descricao": tarefa[1],
+                    "concluida": bool(tarefa[2]),
+                    "detalhes": tarefas.detalhes(tarefa),
+                    "situacao": tarefas.situacao(tarefa),
+                }
+                for tarefa in tarefas.listar(dados)
+            ]
+        pedido = self.pedido
+        if pedido:
+            pedido = {campo: pedido[campo] for campo in ("id", "acao", "detalhes")}
+        return {"nome": NOME, "tarefas": lista, "pedido": pedido}
+
+
+class Atendente(BaseHTTPRequestHandler):
+    """Recebe cada pedido da página."""
+
+    assistente = None
+    timeout = 30
+
+    def log_message(self, *_):
+        """Não mostra cada pedido na janela preta."""
+
+    def responder(self, codigo, conteudo, tipo="application/json"):
+        if tipo == "application/json":
+            conteudo = json.dumps(conteudo, ensure_ascii=False).encode()
+        self.send_response(codigo)
+        self.send_header("Content-Type", f"{tipo}; charset=utf-8")
+        self.send_header("Content-Length", str(len(conteudo)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        # A página só carrega arquivos daqui e não pode ser embutida em outro site.
+        self.send_header(
+            "Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'"
+        )
+        self.end_headers()
+        self.wfile.write(conteudo)
+
+    def autorizado(self):
+        # Outros sites não conseguem enviar este cabeçalho para cá.
+        if self.assistente.acesso_permitido(unquote(self.headers.get("X-Acesso", ""))):
+            return True
+        self.responder(401, {"erro": "Acesso negado."})
+        return False
+
+    def do_GET(self):
+        if self.path in PAGINAS:
+            arquivo, tipo = PAGINAS[self.path]
+            self.responder(200, (PASTA_WEB / arquivo).read_bytes(), tipo)
+        elif self.path == "/api/estado":
+            if self.autorizado():
+                self.responder(200, self.assistente.estado())
+        else:
+            self.responder(404, {"erro": "Não encontrado."})
+
+    def do_POST(self):
+        if not self.autorizado():
+            return
+        try:
+            tamanho = int(self.headers.get("Content-Length", 0))
+            if not 0 < tamanho <= TAMANHO_MAXIMO:
+                raise ValueError
+            dados = json.loads(self.rfile.read(tamanho))
+            if self.path == "/api/mensagem":
+                self.receber_mensagem(dados["texto"].strip())
+            elif self.path == "/api/permissao":
+                valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])
+                self.responder(200 if valeu else 409, {"valeu": valeu})
+            else:
+                self.responder(404, {"erro": "Não encontrado."})
+        except (ValueError, KeyError, TypeError, AttributeError):
+            self.responder(400, {"erro": "Pedido inválido."})
+
+    def receber_mensagem(self, texto):
+        if not texto:
+            raise ValueError
+        # Uma conversa por vez, para as respostas não se misturarem.
+        if not self.assistente.ocupado.acquire(blocking=False):
+            self.responder(409, {"erro": "Ainda estou respondendo. Espere um pouco."})
+            return
+        try:
+            falas = self.assistente.enviar(texto)
+        finally:
+            self.assistente.ocupado.release()
+        self.responder(200, {"falas": falas})
+
+
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+    # No Windows, esta opção deixaria dois programas usarem a mesma porta.
+    allow_reuse_address = os.name != "nt"
+
+
+def endereco_na_rede():
+    """Descobre o endereço do notebook no Wi-Fi. Nenhum dado é enviado."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as conexao:
+        try:
+            conexao.connect(("192.0.2.1", 9))
+            return conexao.getsockname()[0]
+        except OSError:
+            return None
+
+
+def abrir_janela(endereco):
+    """Abre no Edge, sem abas nem barra de endereço, ou no navegador padrão."""
+    for variavel in ("ProgramFiles(x86)", "ProgramFiles"):
+        edge = Path(os.getenv(variavel, ""), "Microsoft/Edge/Application/msedge.exe")
+        if os.getenv(variavel) and edge.exists():
+            subprocess.Popen([str(edge), f"--app={endereco}"])
+            return
+    webbrowser.open(endereco)
+
+
+def main():
+    assistente = Assistente()
+    if assistente.senha_celular and len(assistente.senha_celular) < 10:
+        sys.exit("A CELULAR_SENHA, no .env, precisa ter pelo menos 10 letras.")
+
+    with closing(banco.abrir()) as dados:
+        aviso = copias.copiar_se_preciso(dados)
+    if aviso:
+        print(aviso)
+
+    Atendente.assistente = assistente
+    # 127.0.0.1 só aceita este computador; 0.0.0.0 aceita também o Wi-Fi.
+    origem = "0.0.0.0" if assistente.senha_celular else "127.0.0.1"
+    try:
+        servidor = Servidor((origem, PORTA), Atendente)
+    except OSError:
+        sys.exit(f"Não consegui abrir. O {NOME} já está aberto em outra janela?")
+
+    print(f"{NOME} online. Deixe esta janela aberta; feche-a para encerrar.")
+    if assistente.senha_celular:
+        print("Acesso pelo celular LIGADO. Use só no Wi-Fi da sua casa.")
+        print(f"No celular, abra: http://{endereco_na_rede()}:{PORTA}")
+    # A chave vai depois do "#", parte que o navegador não envia pela rede.
+    abrir_janela(f"http://127.0.0.1:{PORTA}/#{assistente.chave_local}")
+    servidor.serve_forever()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nAté logo!")
