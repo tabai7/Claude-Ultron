@@ -20,6 +20,7 @@ from collections import deque
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import assinar
@@ -310,6 +311,11 @@ class Servidor(ThreadingHTTPServer):
     daemon_threads = True
     # No Windows, esta opção deixaria dois programas usarem a mesma porta.
     allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        # O caminho comum também procura o nome do computador. No Windows, um nome com
+        # acento, como "JOÃO-PC", impediria o programa de abrir.
+        TCPServer.server_bind(self)
 
     def handle_error(self, *dados):
         """Ignora conexões que caem, como ao fechar a janela, e mostra o resto."""

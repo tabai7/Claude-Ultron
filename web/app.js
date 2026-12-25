@@ -354,9 +354,16 @@ function avisarUrgentes(tarefas) {
   });
 }
 
+// Na internet lenta, uma consulta antiga pode terminar depois de uma nova. Ela é ignorada,
+// para a tela não voltar atrás.
+let consultas = 0;
+let ultimaMostrada = 0;
 async function atualizar() {
+  const consulta = ++consultas;
   try {
     const novo = await chamar(`/api/estado?desde=${ultimaFala}&marca=${ultimoEstado.marca || ""}`);
+    if (consulta < ultimaMostrada) return true;
+    ultimaMostrada = consulta;
     const estado = novo.igual ? { ...ultimoEstado, falas: [] } : novo;
     ultimoEstado = estado;
     sessao ??= estado.sessao;
@@ -383,6 +390,7 @@ async function atualizar() {
     guardarEnderecos(estado.enderecos);
     return true;
   } catch {
+    if (consulta < ultimaMostrada) return true;
     conectado = false;
     mudarEstado();
     trocarDeCaminho();

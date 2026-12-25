@@ -6,7 +6,7 @@ O nome e a personalidade ficam em `personalidade.py`.
 
 ## Como usar no Windows
 
-1. Instale o Python 3.11 ou mais novo: https://www.python.org/downloads/
+1. Instale o Python 3.11 ou mais novo, de 64 bits: https://www.python.org/downloads/
 2. Crie sua chave em https://aistudio.google.com/apikey
 3. Abra a pasta do projeto e dê dois cliques em `iniciar.bat`.
 4. Na primeira vez, ele instala as bibliotecas e abre o arquivo `.env` no Bloco

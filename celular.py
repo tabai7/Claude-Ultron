@@ -116,7 +116,8 @@ def enderecos():
     casa = endereco_usado_para("192.0.2.1")
     # O segundo é um endereço do próprio Tailscale, que só ele sabe alcançar.
     candidatos = [endereco_usado_para("100.100.100.100")]
-    with contextlib.suppress(OSError):
+    # O UnicodeError acontece no Windows, se o nome do computador tiver acentos.
+    with contextlib.suppress(OSError, UnicodeError):
         candidatos += socket.gethostbyname_ex(socket.gethostname())[2]
     fora = [um for um in candidatos if um and particular(um)]
     return list(dict.fromkeys([um for um in (casa, *fora[:1]) if um]))

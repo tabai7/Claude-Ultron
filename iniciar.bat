@@ -10,7 +10,7 @@ if errorlevel 1 set python=python
 
 if not exist ".venv\pronto.txt" (
     echo Preparando o Ultron. So demora na primeira vez...
-    %python% -c "import sys; sys.exit(sys.version_info < (3, 11))"
+    %python% -c "import sys; sys.exit(sys.version_info < (3, 11) or sys.maxsize < 2**32)"
     if errorlevel 1 goto sem_python
     %python% -m venv .venv
     if errorlevel 1 goto erro
@@ -19,8 +19,9 @@ if not exist ".venv\pronto.txt" (
     echo ok> ".venv\pronto.txt"
 )
 
-if not exist ".env" (
-    copy ".env.example" ".env" >nul
+if not exist ".env" copy ".env.example" ".env" >nul
+findstr /c:"=cole_sua_chave_aqui" ".env" >nul
+if not errorlevel 1 (
     start "" notepad.exe ".env"
     echo Cole sua chave no Bloco de Notas e salve. Depois volte aqui.
     pause
@@ -45,7 +46,7 @@ pause
 exit /b 1
 
 :sem_python
-echo Instale o Python 3.11 ou mais novo em https://www.python.org/downloads/
+echo Instale o Python 3.11 ou mais novo, de 64 bits: https://www.python.org/downloads/
 pause
 exit /b 1
 

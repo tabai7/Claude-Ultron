@@ -601,7 +601,7 @@ class TesteTela(unittest.TestCase):
         self.assistente = tela.Assistente()
         classe = type("Atendente", (tela.Atendente,), {"assistente": self.assistente})
         servidor = tela.Servidor(("127.0.0.1", 0), classe)
-        self.porta = servidor.server_port
+        self.porta = servidor.server_address[1]
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
         self.addCleanup(servidor.server_close)
         self.addCleanup(servidor.shutdown)
@@ -619,6 +619,16 @@ class TesteTela(unittest.TestCase):
             )
             resposta = conexao.getresponse()
             return resposta.status, resposta.read().decode(errors="replace")
+
+    def test_abre_em_um_computador_com_acento_no_nome(self):
+        # Em alguns Pythons, o Windows causa este erro com um nome como "JOÃO-PC".
+        erro = UnicodeDecodeError("utf-8", b"JO\xc3O", 2, 3, "invalid")
+        with (
+            mock.patch("socket.gethostbyaddr", side_effect=erro),
+            mock.patch("socket.gethostbyname_ex", side_effect=erro),
+        ):
+            tela.Servidor(("127.0.0.1", 0), tela.Atendente).server_close()
+            celular.enderecos()
 
     def test_so_entra_com_a_chave_ou_a_senha(self):
         self.assertEqual(self.chamar("/api/estado")[0], 200)
@@ -653,10 +663,10 @@ class TesteTela(unittest.TestCase):
         contexto.check_hostname = False
         contexto.verify_mode = ssl.CERT_NONE
         conexao = http.client.HTTPSConnection(
-            "127.0.0.1", servidor.server_port, timeout=30, context=contexto
+            "127.0.0.1", servidor.server_address[1], timeout=30, context=contexto
         )
         # Uma conexão parada não pode travar as outras.
-        parada = socket.create_connection(("127.0.0.1", servidor.server_port))
+        parada = socket.create_connection(("127.0.0.1", servidor.server_address[1]))
         senha = quote("senha-do-celular-é-boa")
         conexao.request("GET", "/api/estado", headers={"X-Acesso": senha})
         resumo = hashlib.sha256(conexao.sock.getpeercert(True)).hexdigest().upper()

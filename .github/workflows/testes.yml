@@ -7,11 +7,29 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.15"]  # a mais antiga aceita e a mais nova
+    env:
+      PY_PYTHON3: ${{ matrix.python }}  # escolhe a versão que "py -3" abre
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
+      - name: Sem a chave, o Bloco de Notas abre de novo
+        shell: cmd
+        run: |
+          (echo.& echo.& echo.)> teclas.txt
+          call iniciar.bat terminal < teclas.txt > primeira.txt 2>&1
+          call iniciar.bat terminal < teclas.txt > segunda.txt 2>&1
+          taskkill /f /im notepad.exe
+          type segunda.txt
+          findstr /c:"Cole sua chave" primeira.txt || exit /b 1
+          findstr /c:"Cole sua chave" segunda.txt || exit /b 1
+          findstr /c:"Coloque a GEMINI_API_KEY" segunda.txt || exit /b 1
+          .venv\Scripts\python.exe --version | findstr /c:"${{ matrix.python }}" || exit /b 1
       - name: Instalar e abrir com o iniciar.bat, usando uma chave falsa
         shell: cmd
         run: |
@@ -30,7 +48,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/zipball/$GITHUB_SHA" > ultron.zip
-          mkdir antiga && cd antiga && python -m zipfile -e ../ultron.zip . && cd */
+          # Pasta com acento, espaço e parênteses, comuns no Windows.
+          mkdir "João da Silva (1)" && cd "João da Silva (1)" && python -m zipfile -e ../ultron.zip . && cd */
           grep "$GITHUB_SHA" versao.txt
           # Finge que esta cópia é mais antiga e está diferente.
           git -C "$GITHUB_WORKSPACE" fetch -q --depth 2 origin "$GITHUB_SHA"
