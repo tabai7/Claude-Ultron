@@ -30,7 +30,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/zipball/$GITHUB_SHA" > ultron.zip
-          mkdir antiga && cd antiga && unzip -q ../ultron.zip && cd */
+          mkdir antiga && cd antiga && python -m zipfile -e ../ultron.zip . && cd */
           grep "$GITHUB_SHA" versao.txt
           # Finge que esta cópia é mais antiga e está diferente.
           git -C "$GITHUB_WORKSPACE" fetch -q --depth 2 origin "$GITHUB_SHA"
