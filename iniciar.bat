@@ -1,9 +1,9 @@
 @echo off
-rem Instala o Jarvis na primeira vez e abre o programa nas seguintes.
+rem Instala o Ultron na primeira vez e abre o programa nas seguintes.
 cd /d "%~dp0"
 
 if not exist ".venv\pronto.txt" (
-    echo Preparando o Jarvis. So demora na primeira vez...
+    echo Preparando o Ultron. So demora na primeira vez...
     py -3 -c "import sys; sys.exit(sys.version_info < (3, 11))"
     if errorlevel 1 goto sem_python
     py -3 -m venv .venv
@@ -20,7 +20,7 @@ if not exist ".env" (
     pause
 )
 
-".venv\Scripts\python.exe" jarvis.py
+".venv\Scripts\python.exe" terminal.py
 pause
 exit /b
 

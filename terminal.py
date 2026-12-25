@@ -1,4 +1,4 @@
-"""Jarvis no terminal. Para abrir com botões e janela, use tela.py."""
+"""O assistente no terminal. Para abrir com botões e janela, use tela.py."""
 
 import banco
 import comandos
@@ -7,13 +7,14 @@ import copias
 import permissoes
 import seguranca
 import tarefas
+from personalidade import NOME
 
 
 def main():
     # "_cliente" precisa continuar existindo enquanto o chat estiver em uso.
     _cliente, chat = conversa.criar_chat()
     dados = banco.abrir()
-    print("Jarvis pronto! Digite 'sair' para encerrar.")
+    print(f"{NOME} online. Digite 'sair' para encerrar.")
     print("Digite /ajuda para ver os comandos.\n")
 
     aviso = copias.copiar_se_preciso(dados)
@@ -37,7 +38,7 @@ def main():
         elif mensagem.startswith("/"):
             print(comandos.executar(dados, mensagem) + "\n")
         else:
-            print("Jarvis: ", end="", flush=True)
+            print(f"{NOME}: ", end="", flush=True)
             configuracao = conversa.criar_configuracao(
                 dados,
                 avisar=lambda texto: print(f"\n[{texto}]"),

@@ -14,12 +14,13 @@ import atalhos
 import ferramentas
 import memorias
 import seguranca
+from personalidade import ESTILO, NOME
 
 # Esconde o aviso técnico que a biblioteca mostra quando o Gemini usa uma ferramenta.
 logging.getLogger("google_genai.types").setLevel(logging.ERROR)
 
 INSTRUCOES = (
-    "Você é o Jarvis, um assistente pessoal educado e prestativo. "
+    f"Você é o {NOME}, o assistente pessoal do usuário. {ESTILO}"
     "Responda em português do Brasil, de forma clara e curta. "
     "Escreva em texto simples, sem Markdown, pois a resposta aparece no terminal. "
     "Use as ferramentas para adicionar, listar, concluir, repetir e definir o "

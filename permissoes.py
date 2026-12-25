@@ -1,10 +1,12 @@
 """Pede a permissão do usuário antes de uma ação importante.
 
 A trava fica aqui, no programa: o Gemini pode pedir uma ação, mas só a pessoa
-que está usando o Jarvis pode autorizar. Cada "sim" vale para uma única ação.
+que está usando o Ultron pode autorizar. Cada "sim" vale para uma única ação.
 """
 
 from datetime import datetime
+
+from personalidade import NOME
 
 
 def criar_tabela(banco):
@@ -28,7 +30,7 @@ def limpar(texto):
 
 def perguntar_no_terminal(acao, detalhes):
     """Mostra o pedido e devolve True somente se o usuário digitar "sim"."""
-    print(f"\n\n>>> PERMISSÃO: o Jarvis quer {acao}")
+    print(f"\n\n>>> PERMISSÃO: o {NOME} quer {acao}")
     for linha in detalhes.splitlines():
         print(f"    | {linha}")
     try:

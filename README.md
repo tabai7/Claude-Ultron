@@ -1,6 +1,8 @@
-# Jarvis
+# Ultron
 
 Assistente pessoal em Python que roda no terminal e usa a Gemini API.
+
+O nome e a personalidade ficam em `personalidade.py`.
 
 ## Como usar no Windows
 
@@ -19,7 +21,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 cp .env.example .env
-python jarvis.py
+python terminal.py
 ```
 
 Coloque a chave no `.env` antes do último comando.
@@ -41,28 +43,28 @@ Digite `sair` para encerrar.
 Você também pode pedir conversando: "me lembra de comprar pão amanhã" ou
 "o que falta fazer?". As linhas entre colchetes, como
 `[Tarefa 1 adicionada: comprar pão]`, confirmam o que foi salvo de verdade.
-O Jarvis só mostra os prazos; ele não envia alertas.
+O Ultron só mostra os prazos; ele não envia alertas.
 
-As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto, e não vão para o
+As tarefas ficam no arquivo `dados.db`, na pasta do projeto, e não vão para o
 GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
 das tarefas é enviado ao Gemini.
 
-Ao concluir uma tarefa repetida, o Jarvis cria a próxima sozinho.
+Ao concluir uma tarefa repetida, o Ultron cria a próxima sozinho.
 
 ## Cópias de segurança
 
-Uma vez por dia, ao abrir, o Jarvis copia o `jarvis.db` para a pasta `copias` e
+Uma vez por dia, ao abrir, o Ultron copia o `dados.db` para a pasta `copias` e
 guarda as 7 mais novas. Use `/copia` para copiar na hora. Para se proteger também
 de perda ou defeito do notebook, coloque em `PASTA_COPIAS`, no `.env`, uma pasta do
 OneDrive ou do Google Drive.
 
-Para restaurar: feche o Jarvis, copie o arquivo desejado para a pasta do projeto e
-troque o nome dele para `jarvis.db`.
+Para restaurar: feche o Ultron, copie o arquivo desejado para a pasta do projeto e
+troque o nome dele para `dados.db`.
 
 ## Memória
 
 Peça "lembre que eu sou vegetariano" ou use `/lembrar`. Veja a lista com
-`/memorias` e apague com `/esquecer 1`. Os fatos ficam no `jarvis.db` e são
+`/memorias` e apague com `/esquecer 1`. Os fatos ficam no `dados.db` e são
 enviados ao Gemini em cada conversa, então não guarde senhas nem dados sensíveis.
 
 ## Abrir sites e programas
@@ -73,20 +75,20 @@ permissão. Outros programas não abrem.
 
 ## Arquivos
 
-Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`. O Jarvis só trabalha dentro dela.
+Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`. O Ultron só trabalha dentro dela.
 
 - `/procurar contrato` busca pelo nome, sem enviar nada ao Gemini.
 - Na conversa, você pode pedir para procurar, ler um arquivo de texto (`.txt`,
   `.md` ou `.csv`) ou criar uma nota nova. Isso pede a sua permissão.
 
-O Jarvis nunca muda nem apaga um arquivo que já existe.
+O Ultron nunca muda nem apaga um arquivo que já existe.
 
 ## Permissões
 
-Antes de uma ação delicada, o Jarvis para e mostra o que quer fazer:
+Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 
 ```
->>> PERMISSÃO: o Jarvis quer apagar a tarefa 2: ligar para a oficina
+>>> PERMISSÃO: o Ultron quer apagar a tarefa 2: ligar para a oficina
 >>> Digite 'sim' para autorizar (Enter recusa):
 ```
 
@@ -97,7 +99,7 @@ texto do arquivo é enviado ao Gemini.
 
 ## Chaves
 
-Nunca cole chaves ou senhas na conversa. O Jarvis bloqueia os formatos mais comuns
+Nunca cole chaves ou senhas na conversa. O Ultron bloqueia os formatos mais comuns
 antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 
 ## Testes

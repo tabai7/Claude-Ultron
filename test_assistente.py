@@ -22,7 +22,7 @@ import seguranca
 import tarefas
 
 
-class TesteJarvis(unittest.TestCase):
+class TesteAssistente(unittest.TestCase):
     def setUp(self):
         # ":memory:" cria um banco temporário, sem tocar nas tarefas reais.
         self.banco = banco.abrir(":memory:")
@@ -201,12 +201,12 @@ class TesteJarvis(unittest.TestCase):
     def test_copia_de_seguranca(self):
         with tempfile.TemporaryDirectory() as pasta:
             for dia in range(1, 10):
-                Path(pasta, f"jarvis-2020-01-0{dia}.db").touch()
+                Path(pasta, f"copia-2020-01-0{dia}.db").touch()
             Path(pasta, "minhas fotos.zip").touch()
             with mock.patch.dict(os.environ, {"PASTA_COPIAS": pasta}):
                 self.comando("/tarefa importante")
                 self.assertEqual(copias.copiar_se_preciso(self.banco), "")
-                copia = banco.abrir(Path(pasta, f"jarvis-{date.today()}.db"))
+                copia = banco.abrir(Path(pasta, f"copia-{date.today()}.db"))
                 self.assertIn("importante", comandos.executar(copia, "/tarefas"))
                 copia.close()
             nomes = [arquivo.name for arquivo in Path(pasta).iterdir()]

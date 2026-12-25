@@ -19,7 +19,7 @@ def copiar(banco):
     """Cria (ou atualiza) a cópia de hoje e devolve o caminho dela."""
     pasta = pasta_das_copias()
     pasta.mkdir(parents=True, exist_ok=True)
-    destino = pasta / f"jarvis-{date.today()}.db"
+    destino = pasta / f"copia-{date.today()}.db"
     # Copia para um arquivo provisório: se faltar luz, a cópia boa não se perde.
     provisorio = destino.with_suffix(".parcial")
     with closing(sqlite3.connect(provisorio)) as copia:
@@ -30,7 +30,7 @@ def copiar(banco):
     copias = sorted(
         arquivo
         for arquivo in pasta.iterdir()
-        if re.fullmatch(r"jarvis-\d{4}-\d\d-\d\d\.db", arquivo.name)
+        if re.fullmatch(r"copia-\d{4}-\d\d-\d\d\.db", arquivo.name)
     )
     for antiga in copias[:-QUANTIDADE]:
         antiga.unlink()
@@ -40,7 +40,7 @@ def copiar(banco):
 def copiar_se_preciso(banco):
     """Faz uma cópia por dia. Devolve um aviso se algo der errado."""
     try:
-        if not (pasta_das_copias() / f"jarvis-{date.today()}.db").exists():
+        if not (pasta_das_copias() / f"copia-{date.today()}.db").exists():
             copiar(banco)
     except (OSError, sqlite3.Error) as erro:
         return f"Atenção: não consegui fazer a cópia de segurança ({erro})."

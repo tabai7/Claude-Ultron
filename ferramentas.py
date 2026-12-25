@@ -1,4 +1,4 @@
-"""Funções que o Gemini pode pedir para o Jarvis executar durante a conversa."""
+"""Funções que o Gemini pode pedir para o Ultron executar durante a conversa."""
 
 import arquivos
 import atalhos

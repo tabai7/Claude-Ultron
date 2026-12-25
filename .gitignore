@@ -2,8 +2,8 @@
 .env
 
 # Tarefas pessoais
-jarvis.db
-jarvis.db-journal
+dados.db
+dados.db-journal
 copias/
 
 # Arquivos gerados pelo Python
