@@ -126,9 +126,11 @@ body:has(.entrada:not([hidden])) #palco { left: 50%; top: 34%; width: min(84vw, 
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   #nucleo { mask-image: linear-gradient(#000 46%, rgb(0 0 0 / .1) 60%); }
   h1, time { font-size: 2.1rem; }
-  header { gap: 1rem; flex-wrap: wrap; }
+  header { gap: 0 1rem; flex-wrap: wrap; justify-content: flex-end; }
+  /* Todos os botões do alto na mesma linha do nome, mesmo quando passam para a de baixo. */
+  header button { margin-top: -5px; padding: 0; }
   .relogio { display: none; }
-  #ver-tarefas { display: block; color: var(--texto); min-height: 34px; }
+  #ver-tarefas { display: block; color: var(--texto); }
   aside { display: none; }
   main { grid-column: 1; padding-top: 34vh; }
   .falas { mask-image: linear-gradient(transparent, #000 2rem); }
