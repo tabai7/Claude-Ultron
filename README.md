@@ -68,7 +68,10 @@ o que está no notebook, que precisa estar ligado, com o Ultron aberto e no mesm
 Wi-Fi.
 
 1. No `.env` do notebook, crie uma senha em `CELULAR_SENHA` e abra o `iniciar.bat`.
-2. Se o Windows perguntar sobre o firewall, permita só **redes privadas**.
+2. Se o Windows perguntar sobre o firewall, permita só **redes privadas**. Confira
+   também se o Wi-Fi da sua casa está como "Rede privada" em Configurações, Rede e
+   Internet, Wi-Fi, Propriedades. O Windows costuma escolher "pública", que bloqueia o
+   celular.
 3. No celular, abra o arquivo do aplicativo. O Android vai pedir para permitir a
    instalação, porque ele não vem da Play Store.
 4. Abra o Ultron e toque em "Procurar meu notebook".

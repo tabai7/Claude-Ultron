@@ -21,7 +21,7 @@ from unittest import mock
 from urllib.parse import quote
 
 import httpx2
-from google.genai import errors
+from google.genai import errors, types
 
 import arquivos
 import assinar
@@ -263,6 +263,7 @@ class TesteAssistente(unittest.TestCase):
         for resultado in resultados:
             chat = mock.Mock()
             chat.send_message_stream.side_effect = [resultado]
+            chat.get_history.return_value = []
             chats.append(chat)
         gemini.cliente.chats.create.side_effect = chats
         resposta = "".join(gemini.enviar(self.banco, "oi", print, None))
@@ -308,6 +309,26 @@ class TesteAssistente(unittest.TestCase):
             resposta = "".join(gemini.enviar(self.banco, "oi", print, None))
         self.assertIn("Parei no meio", resposta)
         self.assertEqual(len(tarefas.listar(self.banco)), 1)
+
+    def test_conversa_longa_e_cortada_em_uma_mensagem_do_usuario(self):
+        def conteudo(quem, **parte):
+            return types.Content(role=quem, parts=[types.Part(**parte)])
+
+        pedido = types.FunctionCall(name="listar_tarefas", args={})
+        resultado = types.FunctionResponse(name="listar_tarefas", response={"r": "ok"})
+        historico = []
+        for numero in range(conversa.MEMORIA_DA_CONVERSA + 5):
+            historico += [
+                conteudo("user", text=f"pergunta {numero}"),
+                conteudo("model", function_call=pedido),
+                conteudo("user", function_response=resultado),
+                conteudo("model", text=f"resposta {numero}"),
+            ]
+            curto = conversa.recentes(historico)
+            self.assertIn("pergunta", curto[0].parts[0].text)
+            self.assertIs(curto[-1], historico[-1])
+        self.assertEqual(curto[0].parts[0].text, "pergunta 5")
+        self.assertEqual(len(curto), 4 * conversa.MEMORIA_DA_CONVERSA)
 
     def test_resposta_falada_e_curta(self):
         gemini = self.criar_conversa()
@@ -604,6 +625,15 @@ class TesteTela(unittest.TestCase):
         estado = json.loads(self.chamar(f"/api/estado?desde={ultima}")[1])
         self.assertEqual(estado["falas"], [])
         self.assertEqual(self.chamar("/api/estado?desde=" + "9" * 5000)[0], 200)
+
+    def test_erro_inesperado_vira_explicacao_e_nao_trava(self):
+        self.assistente.gemini.enviar.side_effect = RuntimeError("defeito")
+        with contextlib.redirect_stderr(io.StringIO()) as janela_preta:
+            codigo, resposta = self.chamar("/api/mensagem", {"texto": "oi"})
+        self.assertEqual(codigo, 200)
+        self.assertIn("Algo deu errado", resposta)
+        self.assertIn("defeito", janela_preta.getvalue())
+        self.assertEqual(self.chamar("/api/mensagem", {"texto": "/ajuda"})[0], 200)
 
     def test_mensagem_falada_chega_ao_gemini_como_voz(self):
         enviar = self.assistente.gemini.enviar

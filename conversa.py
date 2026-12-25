@@ -32,7 +32,8 @@ INSTRUCOES = (
     "vence hoje. "
     "Ao mostrar tarefas, escreva uma por linha, com o número e a data em linguagem "
     "comum, sem copiar marcas como [x]. Só mostre as concluídas se o usuário pedir. "
-    "Uma tarefa que se repete precisa de prazo: use a próxima data que servir. "
+    "Uma tarefa que se repete e não tem hora precisa de prazo: use a próxima data que "
+    "servir. "
     "Para apagar tarefas, abrir sites fora da lista de atalhos e procurar, ler ou "
     "criar arquivos, chame a ferramenta direto: o programa pede a permissão ao "
     "usuário. Se ele recusar, aceite e não tente outro caminho. "
@@ -55,6 +56,7 @@ POR_VOZ = (
 MODELO = "gemini-flash-lite-latest"
 MODELO_RESERVA = "gemini-3.1-flash-lite"
 ESPERA = 20_000  # milésimos de segundo sem nenhuma resposta
+MEMORIA_DA_CONVERSA = 15  # quantas das suas últimas mensagens o Gemini relê
 
 DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
@@ -101,6 +103,23 @@ def vale_a_reserva(erro):
     return isinstance(erro, httpx2.TimeoutException)
 
 
+def recentes(historico):
+    """Devolve só o fim da conversa.
+
+    O Gemini relê tudo a cada mensagem. Sem este corte, uma conversa de dias ficaria
+    lenta e gastaria o limite gratuito. O corte é sempre em uma mensagem sua, para não
+    separar um pedido da resposta dele.
+    """
+    minhas = [
+        posicao
+        for posicao, conteudo in enumerate(historico)
+        if conteudo.role == "user" and any(parte.text for parte in conteudo.parts)
+    ]
+    if len(minhas) <= MEMORIA_DA_CONVERSA:
+        return historico
+    return historico[minhas[-MEMORIA_DA_CONVERSA] :]
+
+
 class Conversa:
     """Uma conversa com o Gemini. O histórico fica só na memória do programa."""
 
@@ -141,7 +160,7 @@ class Conversa:
                     if pedaco.text:
                         comecou = True
                         yield pedaco.text
-                self.historico = chat.get_history(curated=True)
+                self.historico = recentes(chat.get_history(curated=True))
                 return
             except (errors.APIError, httpx2.HTTPError) as erro:
                 falha = erro

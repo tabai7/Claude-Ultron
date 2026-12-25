@@ -28,6 +28,8 @@ import org.json.JSONObject;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.security.MessageDigest;
 import java.util.Arrays;
 
@@ -95,15 +97,47 @@ public class Principal extends Activity {
         super.onDestroy();
     }
 
+    /** Confere se o notebook responde antes de abrir, para não deixar a tela vazia. */
     private void abrirNotebook(String novo) {
         endereco = novo;
-        conectado = false;
+        mostrarConexao("pensando", "Conectando…");
+        new Thread(() -> {
+            boolean responde;
+            try (Socket conexao = new Socket()) {
+                conexao.connect(new InetSocketAddress(novo, PORTA), 5000);
+                responde = true;
+            } catch (java.io.IOException semResposta) {
+                responde = false;
+            }
+            boolean respondeu = responde;
+            runOnUiThread(() -> {
+                if (isDestroyed() || !novo.equals(endereco)) return;
+                if (respondeu) carregarNotebook();
+                else semResposta();
+            });
+        }).start();
+    }
+
+    private void carregarNotebook() {
         // Faz o Android conferir a identidade de novo, em vez de lembrar a última.
         tela.clearSslPreferences();
         // O que vem depois do "#" não é enviado pela rede: só a página o lê, e ela só
         // abre depois que a identidade do notebook foi conferida.
         String senha = Uri.encode(dados.getString("senha", ""));
         tela.loadUrl("https://" + endereco + ":" + PORTA + "/#" + senha);
+    }
+
+    /** O endereço do notebook pode ter mudado: procura uma vez antes de desistir. */
+    private void semResposta() {
+        if (!jaProcurou && dados.contains("identidade")) {
+            jaProcurou = true;
+            mostrarConexao("pensando", "Procurando o notebook no Wi-Fi…");
+            procurar();
+        } else {
+            mostrarConexao("desligado", "Não consegui conectar em " + endereco
+                    + ". O Ultron está aberto no notebook? No Windows, o Wi-Fi precisa estar "
+                    + "como rede privada.");
+        }
     }
 
     private void mostrarConexao(String estado, String texto) {
@@ -139,7 +173,7 @@ public class Principal extends Activity {
     /** Conta à página o que a voz está fazendo. */
     private void avisarPagina(String tipo, int vez, String texto) {
         runOnUiThread(() -> {
-            if (isDestroyed() || !conectado) return;
+            if (isDestroyed()) return;
             if (tipo.equals("calado") || tipo.equals("erro")) tela.setKeepScreenOn(false);
             tela.evaluateJavascript(String.format("window.daVoz?.(%s, %s, %s)",
                     JSONObject.quote(tipo), vez, JSONObject.quote(texto)), null);
@@ -234,15 +268,7 @@ public class Principal extends Activity {
         @Override
         public void onReceivedError(WebView v, WebResourceRequest pedido, WebResourceError erro) {
             if (!pedido.isForMainFrame() || pedido.getUrl().toString().startsWith("file:")) return;
-            // O endereço do notebook pode ter mudado: procura uma vez antes de desistir.
-            if (!jaProcurou && dados.contains("identidade")) {
-                jaProcurou = true;
-                mostrarConexao("pensando", "Procurando o notebook no Wi-Fi…");
-                procurar();
-            } else {
-                mostrarConexao("desligado", "Não consegui conectar em " + endereco
-                        + ". O Ultron está aberto no notebook?");
-            }
+            semResposta();
         }
 
         @Override
@@ -287,6 +313,15 @@ public class Principal extends Activity {
             runOnUiThread(() -> {
                 if (enderecoDeCasa(digitado)) abrirNotebook(digitado);
                 else mostrarConexao("desligado", "Endereço inválido. Ele se parece com 192.168.0.10.");
+            });
+        }
+
+        /** Tenta o endereço atual e, se não der, procura o notebook no Wi-Fi. */
+        @JavascriptInterface
+        public void reconectar() {
+            runOnUiThread(() -> {
+                jaProcurou = false;
+                abrirNotebook(endereco);
             });
         }
 

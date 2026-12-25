@@ -39,6 +39,8 @@ function mudarEstado() {
   if (ocupado || ocupadoEmOutro) estado = "pensando";
   if (pedidoAtual) estado = "permissao";
   if (!conectado) estado = "desligado";
+  // O endereço do notebook pode ter mudado enquanto o aplicativo estava aberto.
+  $("reconectar").hidden = conectado || !window.Aparelho?.reconectar;
   mudarBotao();
   if (document.body.dataset.estado === estado) return;
   document.body.dataset.estado = estado;
@@ -250,7 +252,9 @@ function dizer(texto, continua = true) {
 async function responderPedido(autorizo) {
   const id = pedidoAtual;
   $("permissao").close();
-  if (id) await chamar("/api/permissao", { id, autorizo }).catch(() => {});
+  if (id) await chamar("/api/permissao", { id, autorizo }).catch(() => {
+    pedidoAtual = null; // A resposta não chegou: se o pedido ainda valer, volta a aparecer.
+  });
 }
 
 // No celular, quem avisa é o próprio Android, mesmo com o aplicativo fechado. No
@@ -400,6 +404,7 @@ $("avisos").onclick = async () => {
   else await Notification.requestPermission();
   atualizar();
 };
+$("reconectar").onclick = () => window.Aparelho.reconectar();
 $("atualizar").onclick = () => window.Aparelho.atualizar();
 $("voz").onclick = () => {
   localStorage.setItem("voz", vozLigada() ? "nao" : "sim");
@@ -431,6 +436,6 @@ setInterval(() => {
 }, 2500);
 document.onvisibilitychange = () => {
   // O Ultron nunca ouve com a tela escondida.
-  if (document.hidden && porVoz) pararVoz();
+  if (document.hidden && (porVoz || (falandoAgora && window.Aparelho))) pararVoz();
   if (acesso && !document.hidden) atualizar();
 };

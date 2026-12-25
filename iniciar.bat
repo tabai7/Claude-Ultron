@@ -2,11 +2,17 @@
 rem Instala o Ultron na primeira vez e abre o programa nas seguintes.
 cd /d "%~dp0"
 
+if not exist "requirements.txt" goto sem_extrair
+
+set python=py -3
+py -3 --version >nul 2>nul
+if errorlevel 1 set python=python
+
 if not exist ".venv\pronto.txt" (
     echo Preparando o Ultron. So demora na primeira vez...
-    py -3 -c "import sys; sys.exit(sys.version_info < (3, 11))"
+    %python% -c "import sys; sys.exit(sys.version_info < (3, 11))"
     if errorlevel 1 goto sem_python
-    py -3 -m venv .venv
+    %python% -m venv .venv
     if errorlevel 1 goto erro
     ".venv\Scripts\python.exe" -m pip install --no-cache-dir -r requirements.txt
     if errorlevel 1 goto erro
@@ -31,6 +37,12 @@ rem trocar ate este arquivo enquanto ele roda.
     pause
     exit /b
 )
+
+:sem_extrair
+echo Os arquivos ainda estao dentro do ZIP. Feche esta janela, clique no ZIP com o
+echo botao direito, escolha "Extrair tudo" e abra o iniciar.bat da pasta nova.
+pause
+exit /b 1
 
 :sem_python
 echo Instale o Python 3.11 ou mais novo em https://www.python.org/downloads/

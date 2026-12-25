@@ -24,6 +24,7 @@ from personalidade import NOME
 
 REPOSITORIO = "tabai7/Claude-Rafa"
 PASTA = Path(__file__).parent
+ESPERA = 600  # segundos, para a internet lenta conseguir baixar as bibliotecas
 PESSOAIS = {".env", "dados.db", "copias", ".venv", "versao_anterior"}
 
 
@@ -57,13 +58,17 @@ def rodar(pasta, *comando):
         for nome, valor in os.environ.items()
         if not nome.startswith(("GEMINI_", "GITHUB_", "CELULAR_", "PASTA_"))
     }
-    resultado = subprocess.run(
-        [sys.executable, *comando],
-        cwd=pasta,
-        env=ambiente,
-        capture_output=True,
-        check=False,
-    )
+    try:
+        resultado = subprocess.run(
+            [sys.executable, *comando],
+            cwd=pasta,
+            env=ambiente,
+            capture_output=True,
+            check=False,
+            timeout=ESPERA,
+        )
+    except subprocess.TimeoutExpired:
+        return False
     return resultado.returncode == 0
 
 

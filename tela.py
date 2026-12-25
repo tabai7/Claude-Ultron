@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import webbrowser
 from collections import deque
 from contextlib import closing
@@ -36,6 +37,10 @@ ESPERA_PERMISSAO = 120  # segundos
 TENTATIVAS = 5  # senhas erradas por minuto
 
 PASTA_WEB = Path(__file__).with_name("web")
+ERRO_INESPERADO = (
+    "Algo deu errado aqui no programa. Confira as tarefas antes de repetir o pedido. "
+    "O motivo está na janela preta do notebook; copie-o para pedir ajuda."
+)
 PAGINAS = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
@@ -115,7 +120,12 @@ class Assistente:
         # Uma mensagem com chave não é registrada nem mostrada nos outros aparelhos.
         if not seguranca.tem_chave(mensagem):
             self.registrar({"tipo": "minha", "texto": mensagem, "origem": origem})
-        falas = self.responder(mensagem, voz)
+        try:
+            falas = self.responder(mensagem, voz)
+        except Exception:  # noqa: BLE001 - aqui, qualquer erro deve virar uma explicação
+            # O erro completo aparece na janela preta.
+            traceback.print_exc()
+            falas = [{"tipo": "aviso", "texto": ERRO_INESPERADO}]
         for fala in falas:
             self.registrar(fala)
         return falas
@@ -318,7 +328,9 @@ def ligar_celular():
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     print("\nAcesso pelo aplicativo do celular LIGADO.")
     print(f"  Endereço:            {celular.endereco_na_rede()}")
-    print(f"  Código de segurança: {celular.codigo()}\n")
+    print(f"  Código de segurança: {celular.codigo()}")
+    print("Se o celular não conectar, veja no Windows se o seu Wi-Fi está como")
+    print("'Rede privada': Configurações, Rede e Internet, Wi-Fi, Propriedades.\n")
 
 
 def main():

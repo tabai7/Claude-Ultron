@@ -310,6 +310,17 @@ def main():
         assert recusas[0] == recusas[1], depois
         print("ok: o reconhecimento de voz do Google aceita o Ultron")
 
+        # O Ultron fechou e abriu de novo no notebook, com o aplicativo aberto.
+        notebook.terminate()
+        notebook.wait()
+        esperar("Reconectar", tipo="Button")
+        tocar(esperar("Reconectar", tipo="Button"))
+        esperar("Não encontrei o notebook")
+        notebook = ligar_notebook()
+        tocar(esperar("Conectar", tipo="Button"))
+        esperar("Em espera")
+        print("ok: avisa quando perde o notebook e conecta de novo")
+
         horario = datetime.now() + timedelta(minutes=3)
         relogio = adb("shell", "date '+%d %H:%M'").decode().strip()
         assert abs(ler(relogio) - ler(f"{datetime.now():%d %H:%M}")) <= timedelta(
