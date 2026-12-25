@@ -1,0 +1,6 @@
+# Segredos: a chave da API nunca deve ir para o GitHub
+.env
+
+# Arquivos gerados pelo Python
+.venv/
+__pycache__/
