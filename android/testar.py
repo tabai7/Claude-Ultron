@@ -3,16 +3,19 @@
 Roda no GitHub, com o emulador já ligado. Não usa nenhuma chave verdadeira.
 """
 
+import base64
 import http.client
 import json
 import os
 import re
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+import zlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -87,6 +90,7 @@ def esperar(procurado, tipo="", segundos=40):
                 return no
         time.sleep(1)
     foto("falha")
+    foto_no_registro()
     print(f"FALHOU: não apareceu {procurado!r} {tipo}. Na tela:")
     for no in nos[:60]:
         dados = [no.get(campo) for campo in ("package", "class", "text", "bounds")]
@@ -112,6 +116,22 @@ def escrever(texto):
 def foto(nome):
     FOTOS.mkdir(parents=True, exist_ok=True)
     (FOTOS / f"{nome}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def foto_no_registro():
+    """Escreve uma foto reduzida no registro, para ver uma falha sem baixar nada."""
+    dados = adb("exec-out", "screencap")
+    if len(dados) < 16:
+        return
+    largura, altura = struct.unpack_from("<II", dados)
+    pontos = (
+        16 + (y * largura + x) * 4
+        for y in range(0, altura, 4)
+        for x in range(0, largura, 4)
+    )
+    reduzida = b"".join(dados[ponto : ponto + 3] for ponto in pontos)
+    texto = base64.b64encode(zlib.compress(reduzida, 9)).decode()
+    print(f"FOTO {largura // 4}x{altura // 4} {texto}")
 
 
 def abrir_app():
@@ -342,6 +362,11 @@ def main():
         esperar("Reconectar", tipo="Button")
         tocar(esperar("Reconectar", tipo="Button"))
         esperar("Não encontrei o notebook")
+        # Aqui a tela de conexão muda duas vezes em instantes. Ela não pode ficar vazia.
+        for _ in range(12):
+            tocar(esperar("Conectar", tipo="Button"))
+            esperar("Não encontrei o notebook", segundos=15)
+        print("ok: a tela de conexão aguenta 12 tentativas seguidas")
         notebook = ligar_notebook()
         tocar(esperar("Conectar", tipo="Button"))
         esperar("Em espera")
