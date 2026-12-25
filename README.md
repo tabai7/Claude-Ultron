@@ -23,11 +23,20 @@ Digite `sair` para encerrar.
 | `/tarefa comprar pão` | Adiciona uma tarefa |
 | `/tarefas` | Mostra a lista |
 | `/concluir 1` | Marca a tarefa 1 como feita |
+| `/prazo 1 27/12/2026` | Define o prazo da tarefa 1 |
+| `/apagar 1` | Apaga a tarefa 1 de vez |
+| `/ajuda` | Mostra os comandos |
 
-As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto. Elas não são
-enviadas ao Gemini nem ao GitHub.
+Você também pode pedir conversando: "me lembra de comprar pão amanhã" ou
+"o que falta fazer?". O Jarvis só mostra os prazos; ele não envia alertas.
+Para evitar enganos, apagar só funciona pelo comando.
+
+As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto, e não vão para o
+GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
+das tarefas é enviado ao Gemini.
 
 ## Etapas
 
 - [x] 1. Chat no terminal
 - [x] 2. Tarefas guardadas em SQLite
+- [x] 3. Tarefas pela conversa, prazos e apagar
