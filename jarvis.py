@@ -1,4 +1,4 @@
-"""Jarvis: um assistente de terminal. Etapa 1: apenas o chat."""
+"""Jarvis: um assistente de terminal. Conversa com o Gemini e guarda tarefas."""
 
 import os
 import sys
@@ -7,6 +7,8 @@ import httpx2
 from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
+
+import tarefas
 
 INSTRUCOES = (
     "Você é o Jarvis, um assistente pessoal educado e prestativo. "
@@ -46,10 +48,44 @@ def responder(chat, mensagem):
         print("\n[Falha de conexão. Verifique sua internet e tente de novo.]\n")
 
 
+def executar_comando(banco, mensagem):
+    """Executa um comando de tarefas, sem enviar nada ao Gemini."""
+    comando, _, texto = mensagem.partition(" ")
+    comando = comando.lower()
+    texto = texto.strip()
+
+    if comando == "/tarefa":
+        if texto:
+            numero = tarefas.adicionar(banco, texto)
+            print(f"Tarefa {numero} adicionada: {texto}\n")
+        else:
+            print("Escreva a tarefa. Exemplo: /tarefa comprar pão\n")
+    elif comando == "/tarefas":
+        lista = tarefas.listar(banco)
+        if not lista:
+            print("Nenhuma tarefa ainda.")
+        for numero, descricao, concluida in lista:
+            marca = "x" if concluida else " "
+            print(f"[{marca}] {numero}. {descricao}")
+        print()
+    elif comando == "/concluir":
+        # O limite de tamanho evita números grandes demais para o banco.
+        if not (texto.isdecimal() and len(texto) <= 9):
+            print("Informe o número da tarefa. Exemplo: /concluir 1\n")
+        elif tarefas.concluir(banco, int(texto)):
+            print(f"Tarefa {int(texto)} concluída!\n")
+        else:
+            print(f"Não encontrei a tarefa {int(texto)}.\n")
+    else:
+        print("Comando desconhecido. Use /tarefa, /tarefas ou /concluir.\n")
+
+
 def main():
     # "cliente" precisa continuar existindo enquanto o chat estiver em uso.
     cliente, chat = criar_chat()
-    print("Jarvis pronto! Digite 'sair' para encerrar.\n")
+    banco = tarefas.abrir_banco()
+    print("Jarvis pronto! Digite 'sair' para encerrar.")
+    print("Tarefas: /tarefa comprar pão | /tarefas | /concluir 1\n")
 
     while True:
         mensagem = input("Você: ").strip()
@@ -57,8 +93,12 @@ def main():
             continue
         if mensagem.lower() == "sair":
             break
-        responder(chat, mensagem)
+        if mensagem.startswith("/"):
+            executar_comando(banco, mensagem)
+        else:
+            responder(chat, mensagem)
 
+    banco.close()
     print("Até logo!")
 
 

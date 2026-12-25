@@ -1,6 +1,10 @@
 # Segredos: a chave da API nunca deve ir para o GitHub
 .env
 
+# Tarefas pessoais
+jarvis.db
+jarvis.db-journal
+
 # Arquivos gerados pelo Python
 .venv/
 __pycache__/

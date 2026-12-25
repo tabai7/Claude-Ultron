@@ -16,7 +16,18 @@ Precisa do Python 3.11 ou mais novo. Rode os comandos dentro da pasta do projeto
 
 Digite `sair` para encerrar.
 
+## Tarefas
+
+| Comando | O que faz |
+|---|---|
+| `/tarefa comprar pão` | Adiciona uma tarefa |
+| `/tarefas` | Mostra a lista |
+| `/concluir 1` | Marca a tarefa 1 como feita |
+
+As tarefas ficam no arquivo `jarvis.db`, na pasta do projeto. Elas não são
+enviadas ao Gemini nem ao GitHub.
+
 ## Etapas
 
 - [x] 1. Chat no terminal
-- [ ] 2. Tarefas guardadas em SQLite
+- [x] 2. Tarefas guardadas em SQLite
