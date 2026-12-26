@@ -141,6 +141,7 @@ aumente o número em `android/versao.txt` e rode `android/montar.sh`.
 | `/tarefa comprar pão` | Adiciona uma tarefa |
 | `/tarefas` | Mostra a lista |
 | `/concluir 1` | Marca a tarefa 1 como feita |
+| `/reabrir 1` | Desfaz a conclusão, se foi engano |
 | `/prazo 1 27/12/2026` | Define o prazo da tarefa 1 |
 | `/hora 1 15:30` | Avisa nesse horário (`/hora 1 nunca` tira o horário) |
 | `/repetir 1 mensal` | Repete a tarefa: diaria, semanal, mensal ou nunca |
@@ -157,6 +158,29 @@ das tarefas é enviado ao Gemini.
 
 Ao concluir uma tarefa repetida, o Ultron cria a próxima sozinho. A lista mostra todas
 as pendentes e só as 10 últimas concluídas; as outras continuam guardadas.
+
+Concluiu por engano? Toque em "Desfazer", ao lado do aviso, ou use `/reabrir`. Se a
+tarefa era repetida, a próxima vez que tinha sido criada sai da lista.
+
+## Foto vira tarefa
+
+Toque em **Foto**, escolha ou tire uma foto de um bilhete, convite ou receita e envie. O
+Ultron lê, mostra as tarefas com data e hora e só guarda depois que você autorizar.
+**Confira sempre as datas e horas**: ele pode ler errado.
+
+A foto é reduzida antes de sair do aparelho, o que também tira o local onde foi feita. Ela
+vai para o Gemini, do Google, e não fica guardada no notebook. Na camada gratuita, o
+Google pode usar o que recebe e ter pessoas revisando: não envie documentos, cartões nem
+exames.
+
+## Resumo do dia
+
+Todo dia às 8h, chega um aviso com as tarefas de hoje e as atrasadas. Em um dia sem nada,
+não chega aviso. No celular, ele funciona como os lembretes, com o notebook desligado, e
+já leva os próximos 7 dias.
+
+- `/resumo` mostra o de hoje na hora.
+- `/resumo 07:30` muda o horário e `/resumo nunca` desliga.
 
 ## Lembretes
 
@@ -203,13 +227,57 @@ Use `/abrir youtube` ou peça na conversa: "abre a calculadora". O que está nas
 listas de `atalhos.py`, que você pode editar, abre direto. Outros sites pedem a sua
 permissão. Outros programas não abrem.
 
+## Rotinas
+
+Uma rotina abre vários sites e programas de uma vez. Peça "cria uma rotina de estudo que
+abre o youtube e o bloco de notas" ou use o comando:
+
+```
+/rotina estudo: youtube, bloco de notas, https://www.exemplo.com.br
+```
+
+Depois, `/rotina estudo` ou "abre a rotina de estudo". Cada uma tem até 6 itens, que são
+nomes das listas de `atalhos.py` ou endereços com `https://`. `/rotina` mostra todas e
+`/rotina estudo: nunca` apaga. Tudo abre no notebook, mesmo com o pedido vindo do celular.
+
+## Volume e música
+
+Só no Windows. Peça "abaixa o som", "volume em 30" ou "pausa a música", ou use `/som 30`,
+`/som mais`, `/som menos 20`, `/som mudo`, `/som pausar`, `/som próxima` e `/som anterior`.
+
+O Ultron aperta as teclas de som do teclado. Ele não vê o volume nem a música: "pausar"
+com nada tocando pode começar a tocar, e a porcentagem é aproximada.
+
+## Google Agenda
+
+O Ultron mostra os seus compromissos, mas não consegue criar, mudar nem apagar nenhum.
+
+1. No **computador**, abra https://calendar.google.com, clique na engrenagem e em
+   "Configurações".
+2. À esquerda, clique no nome da sua agenda e depois em "Integrar agenda".
+3. Copie o "Endereço secreto no formato iCal", que termina em `basic.ics`. Se ele
+   estiver escondido, clique no desenho do olho.
+4. Cole em `AGENDA_GOOGLE`, no `.env`, e abra o Ultron de novo.
+
+Quem tiver esse endereço vê a sua agenda toda: não o envie a ninguém. Se ele vazar, use
+"Redefinir", na mesma página do Google.
+
+- `/agenda` mostra os próximos 7 dias, sem usar o Gemini.
+- Os compromissos também entram no resumo do dia.
+- Se você perguntar na conversa, o Ultron pede permissão para enviar ao Gemini os
+  compromissos daquele período.
+- Ele enxerga 60 dias à frente. O Google pode demorar algumas horas para mostrar uma
+  mudança recente por esse endereço.
+
 ## Arquivos
 
 Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`. O Ultron só trabalha dentro dela.
 
 - `/procurar contrato` busca pelo nome, sem enviar nada ao Gemini.
-- Na conversa, você pode pedir para procurar, ler um arquivo de texto (`.txt`,
+- Na conversa, você pode pedir para procurar, ler um arquivo (`.pdf`, `.txt`,
   `.md` ou `.csv`) ou criar uma nota nova. Isso pede a sua permissão.
+- Um PDF longo é lido em partes. Um PDF digitalizado, que é só foto das páginas, ou com
+  senha não pode ser lido.
 
 O Ultron nunca muda nem apaga um arquivo que já existe.
 
@@ -236,9 +304,13 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 ```
 
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
-`/permissoes`. Pedem permissão: apagar tarefas pela conversa, abrir sites fora da
-lista, procurar, ler ou criar arquivos pela conversa, e consultar o GitHub. Ao autorizar a leitura, o
-texto do arquivo é enviado ao Gemini.
+`/permissoes`. Pedem permissão, na conversa: apagar tarefas, guardar o que leu em uma foto,
+criar rotinas, abrir sites fora da lista, procurar, ler ou criar arquivos, ver a agenda e
+consultar o GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.
+
+Um arquivo, um convite ou uma foto podem trazer ordens escritas por outra pessoa. Por isso,
+depois que o Ultron lê algo assim, **qualquer** ação da mesma resposta pede permissão, até
+as mais simples.
 
 ## Chaves
 
@@ -267,3 +339,4 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 14. Lembretes com horário no celular e modelo reserva
 - [x] 15. Conversa por voz no notebook e no celular
 - [x] 16. Aplicativo fora de casa, por uma rede particular
+- [x] 17. Resumo do dia, rotinas, som, agenda, PDF, foto que vira tarefa e desfazer
