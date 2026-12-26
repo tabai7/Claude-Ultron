@@ -135,10 +135,22 @@ jobs:
               print("janela de permissão:", botao, resposta)
               assert resposta is esperado
           FIM
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tela-${{ matrix.python }}
-          path: tela.png
+      - name: Comparar a foto da tela com a do próprio Windows
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          .venv\Scripts\python.exe -c "import notebook; open('tela.png', 'wb').write(notebook.fotografar_tela())"
+          $nossa = [System.Drawing.Bitmap]::new("$pwd\tela.png")
+          $dele = [System.Drawing.Bitmap]::new($nossa.Width, $nossa.Height)
+          [System.Drawing.Graphics]::FromImage($dele).CopyFromScreen(0, 0, 0, 0, $dele.Size)
+          $iguais = 0; $total = 0; $cores = @{}
+          for ($x = 4; $x -lt $nossa.Width; $x += 16) {
+            for ($y = 4; $y -lt $nossa.Height; $y += 16) {
+              $cor = $nossa.GetPixel($x, $y); $total++; $cores[$cor.ToArgb()] = 1
+              if ($cor -eq $dele.GetPixel($x, $y)) { $iguais++ }
+            }
+          }
+          "Pontos iguais: $iguais de $total, com $($cores.Count) cores"
+          if ($iguais -lt 0.9 * $total -or $cores.Count -lt 3) { throw "A foto saiu errada" }
       - name: Usar o Ultron pelo Claude
         shell: bash
         run: |

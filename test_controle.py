@@ -87,7 +87,7 @@ class Servico(BaseHTTPRequestHandler):
             um = {"name": "somar", "description": "Soma.", "inputSchema": {}}
             um["inputSchema"] = {"properties": {"a": {}, "b": {}}, "required": ["a"]}
             if dados.get("cursor"):
-                certo = {"tools": [{"name": "segunda"}]}
+                certo = {"tools": [{"name": "segunda"}, {"name": "falhar"}]}
             else:
                 certo = {"tools": [um], "nextCursor": "p2"}
             self.responder({**resposta, "result": certo}, sse=True)
@@ -192,6 +192,11 @@ class TesteConexoes(ComBanco):
             self.assertIn("segunda", lista)
             texto = funcoes["usar_conexao"]("teste", "somar", '{"a": 1}')
             self.assertIn("São João {'a': 1}", texto)
+            # Um nome inventado não chega a pedir permissão.
+            antes = len(self.pedidos)
+            texto = funcoes["usar_conexao"]("teste", "inventada")
+            self.assertIn("não existe em teste. Existem: somar", texto)
+            self.assertEqual(len(self.pedidos), antes)
             self.assertIn("não conseguiu", funcoes["usar_conexao"]("teste", "falhar"))
             ultimo = {k.lower(): v for k, v in Servico.pedidos[-1][2].items()}
             self.assertEqual(ultimo["mcp-protocol-version"], versao)

@@ -427,7 +427,7 @@ def criar_ferramentas(
                 return RECUSADO
             return de_fora(conexoes.descrever(conexao))
         except conexoes.ErroConexao as erro:
-            return feito(de_fora(str(erro)))
+            return de_fora(str(erro))
 
     def usar_conexao(nome: str, ferramenta: str, dados: str = "") -> str:
         """Faz um pedido a uma conexão do usuário. O programa pede permissão.
@@ -443,11 +443,12 @@ def criar_ferramentas(
             )
             if seguranca.tem_chave(f"{ferramenta} {detalhes}"):
                 return feito(seguranca.BLOQUEADO)
+            fazer = conexoes.preparar(conexao, ferramenta)
             if not autorizado(f"usar {ferramenta} em {conexao[0]}", detalhes):
                 return RECUSADO
-            texto = conexoes.usar(conexao, ferramenta, valores)
+            texto = fazer(valores)
         except conexoes.ErroConexao as erro:
-            return feito(de_fora(str(erro)))
+            return de_fora(str(erro))
         return de_fora(texto)
 
     def abrir_programa(nome: str) -> str:

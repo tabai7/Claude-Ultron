@@ -292,8 +292,16 @@ def descrever(conexao):
     )
 
 
-def usar(conexao, ferramenta, dados):
-    """Faz o pedido a uma conexão, seja ela MCP ou API."""
+def preparar(conexao, ferramenta):
+    """Confere se dá para fazer o pedido e devolve a função que o faz, com os dados.
+
+    Em um servidor MCP, a ferramenta precisa existir: o Gemini às vezes inventa o nome, e
+    você autorizaria à toa.
+    """
     if conexao[1] == "api":
-        return chamar_api(conexao, ferramenta, dados)
-    return ServidorMCP(conexao).usar(ferramenta, dados)
+        return lambda dados: chamar_api(conexao, ferramenta, dados)
+    servidor = ServidorMCP(conexao)
+    if ferramenta not in [uma["name"] for uma in servidor.ferramentas()]:
+        lista = descrever(conexao)
+        raise ErroConexao(f"{ferramenta} não existe em {conexao[0]}. Existem: {lista}")
+    return lambda dados: servidor.usar(ferramenta, dados)

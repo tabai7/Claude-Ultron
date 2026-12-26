@@ -312,8 +312,9 @@ def pedir_ao_celular(ordem, resultado, espera_abrir=""):
 
 def testar_acoes():
     pedir_ao_celular("alarme 06:45", "Alarme às 06:45")
-    alarmes = adb("shell", "dumpsys alarm").decode(errors="replace")
-    assert "deskclock" in alarmes, "o alarme não foi criado"
+    proximo = adb("shell", "settings get system next_alarm_formatted").decode()
+    print("próximo alarme do Android:", proximo.strip())
+    assert "6:45" in proximo, "o alarme não foi criado"
     print("ok: criou um alarme no relógio do celular")
     pedir_ao_celular("timer 7", "Timer de 7 min")
     print("ok: criou um timer")
