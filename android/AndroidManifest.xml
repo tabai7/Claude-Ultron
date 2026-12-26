@@ -11,11 +11,18 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Conversar por voz. O Android pergunta na primeira vez que você toca em "Falar". -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Criar um alarme ou um timer no relógio do celular, quando você pedir. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Sem um microfone, o resto do aplicativo continua funcionando. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <!-- Encontrar pelo nome o aplicativo que você pedir para abrir. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application

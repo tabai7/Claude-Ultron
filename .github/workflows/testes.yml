@@ -88,6 +88,84 @@ jobs:
           assert all(apertada(tecla) & 1 for tecla in teclas), "o Windows não recebeu"
           assert not any(apertada(tecla) & 0x8000 for tecla in teclas), "ficou presa"
           FIM
+      - name: Controlar o notebook de verdade
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe - <<'FIM'
+          import ctypes, struct, subprocess, sys, threading, time
+          import notebook, ponte_claude
+
+          inicio = time.time()
+          lista = notebook.programas()
+          print(f"{len(lista)} programas em {time.time() - inicio:.1f} s:", lista[:60])
+          assert len(lista) > 5
+          print(notebook.procurar_programa("e"))
+          achado = notebook.procurar_programa("character map")
+          print(notebook.abrir_programa(achado))
+          time.sleep(6)
+          rodando = subprocess.run(["tasklist"], capture_output=True).stdout.lower()
+          assert b"charmap.exe" in rodando, "o programa não abriu"
+
+          inicio = time.time()
+          imagem = notebook.fotografar_tela()
+          print(f"tela: {len(imagem) // 1024} KB em {time.time() - inicio:.1f} s,",
+                struct.unpack(">II", imagem[16:24]))
+          open("tela.png", "wb").write(imagem)
+
+          # Marca o desligamento e desiste na mesma hora.
+          print(notebook.energia("desligar"))
+          resposta = notebook.energia("cancelar")
+          print(resposta)
+          assert "cancelado" in resposta
+          assert "Não havia" in notebook.energia("cancelar")
+
+          usuario = ctypes.windll.user32
+          def clicar(botao):
+              for _ in range(50):
+                  time.sleep(0.2)
+                  if janela := usuario.FindWindowW(None, "Ultron: permissão"):
+                      usuario.PostMessageW(janela, 0x0111, botao, 0)
+                      return
+          for botao, esperado in ((6, True), (7, False), (None, False)):
+              if botao is None:
+                  ponte_claude.ESPERA = 2  # ninguém responde
+              else:
+                  threading.Thread(target=clicar, args=(botao,)).start()
+              resposta = ponte_claude.perguntar("apagar a tarefa 1: ação", "ç\nç")
+              print("janela de permissão:", botao, resposta)
+              assert resposta is esperado
+          FIM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tela-${{ matrix.python }}
+          path: tela.png
+      - name: Usar o Ultron pelo Claude
+        shell: bash
+        run: |
+          mkdir -p "$APPDATA/Claude"
+          .venv/Scripts/python.exe -c "import ponte_claude; print(ponte_claude.configurar())"
+          cat "$APPDATA/Claude/claude_desktop_config.json"
+          # A biblioteca oficial do MCP faz o papel do Claude, em outra pasta.
+          python -m venv "$RUNNER_TEMP/mcp"
+          "$RUNNER_TEMP/mcp/Scripts/python.exe" -m pip install -q mcp==2.4.1 || {
+            echo "a biblioteca do MCP ainda não instala neste Python"; exit 0; }
+          cat > "$RUNNER_TEMP/claude.py" <<'FIM'
+          import asyncio, json, os, pathlib
+          from mcp.client.client import Client
+          from mcp.client.stdio import StdioServerParameters
+
+          async def main():
+              pasta = pathlib.Path(os.environ["APPDATA"], "Claude")
+              dados = json.loads((pasta / "claude_desktop_config.json").read_text("utf-8"))
+              async with Client(StdioServerParameters(**dados["mcpServers"]["ultron"])) as ele:
+                  print(len((await ele.list_tools()).tools), "ferramentas")
+                  await ele.call_tool("adicionar_tarefa", {"descricao": "maçã do Claude"})
+                  texto = (await ele.call_tool("listar_tarefas", {})).content[0].text
+                  assert "maçã do Claude" in texto, texto
+
+          asyncio.run(main())
+          FIM
+          cd "$RUNNER_TEMP" && PYTHONUTF8=1 mcp/Scripts/python.exe claude.py
       - name: Ler uma agenda grande sem pesar
         shell: bash
         run: |

@@ -124,12 +124,13 @@ class Assistente:
         self.total_de_falas += 1
         self.falas.append({**fala, "id": self.total_de_falas})
 
-    def enviar(self, mensagem, origem="", voz=False, envio="", foto=None):
+    def enviar(self, mensagem, origem="", voz=False, envio="", foto=None, app=False):
         """Responde à mensagem e registra a conversa. Devolve só as falas novas.
 
         "voz" indica que a mensagem foi falada e que a resposta será ouvida. "envio" é o
         número que o aparelho deu a ela, para não ser feita duas vezes. A foto não fica
-        guardada em lugar nenhum do notebook.
+        guardada em lugar nenhum do notebook. "app" indica que ela veio do aplicativo do
+        celular, que sabe cumprir ordens.
         """
         if envio and envio in dict(self.feitas):
             return dict(self.feitas)[envio]
@@ -139,17 +140,19 @@ class Assistente:
             fala = {"tipo": "minha", "texto": texto, "origem": origem}
             self.registrar({**fala, "envio": envio})
         try:
-            falas = self.responder(mensagem, voz, foto)
+            falas = self.responder(mensagem, voz, foto, app)
         except Exception:  # noqa: BLE001 - aqui, qualquer erro deve virar uma explicação
             # O erro completo aparece na janela preta.
             traceback.print_exc()
             falas = [{"tipo": "aviso", "texto": ERRO_INESPERADO}]
         for fala in falas:
-            self.registrar(fala)
+            # Uma ordem é só para o celular que pediu.
+            if fala["tipo"] != "ordem":
+                self.registrar(fala)
         self.feitas.append((envio, falas))
         return falas
 
-    def responder(self, mensagem, voz=False, foto=None):
+    def responder(self, mensagem, voz=False, foto=None, app=False):
         """Executa um comando ou conversa com o Gemini. Devolve as falas."""
         if seguranca.tem_chave(mensagem):
             return [{"tipo": "aviso", "texto": seguranca.BLOQUEADO}]
@@ -160,12 +163,19 @@ class Assistente:
             if mensagem.startswith("/") and not foto:
                 texto = comandos.executar(dados, mensagem)
                 return [{"tipo": "aviso", "texto": texto}]
-            avisos = []
+            avisos, ordens = [], []
             partes = self.gemini.enviar(
-                dados, mensagem, avisos.append, self.perguntar, voz, foto
+                dados,
+                mensagem,
+                avisos.append,
+                self.perguntar,
+                voz,
+                foto,
+                ordens.append if app else None,
             )
             resposta = "".join(partes).strip()
         falas = [{"tipo": "aviso", "texto": aviso} for aviso in avisos]
+        falas += [{"tipo": "ordem", "texto": "", "ordem": ordem} for ordem in ordens]
         return [*falas, {"tipo": "resposta", "texto": resposta or "(sem resposta)"}]
 
     def estado(self, desde=0):
@@ -303,6 +313,7 @@ class Atendente(BaseHTTPRequestHandler):
                     dados.get("voz") is True,
                     str(dados.get("envio", ""))[:40],
                     ler_foto(dados["foto"]) if com_foto else None,
+                    dados.get("app") is True,
                 )
             elif self.path == "/api/permissao":
                 valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])

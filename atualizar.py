@@ -60,7 +60,9 @@ def rodar(pasta, *comando):
     ambiente = {
         nome: valor
         for nome, valor in os.environ.items()
-        if not nome.startswith(("GEMINI_", "GITHUB_", "CELULAR_", "PASTA_"))
+        if not nome.startswith(
+            ("GEMINI_", "GITHUB_", "CELULAR_", "PASTA_", "AGENDA_", "CHAVE_")
+        )
     }
     try:
         resultado = subprocess.run(

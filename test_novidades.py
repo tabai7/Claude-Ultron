@@ -20,6 +20,7 @@ import agenda
 import arquivos
 import banco
 import comandos
+import conexoes
 import conversa
 import ferramentas
 import resumo
@@ -68,6 +69,7 @@ class Base(unittest.TestCase):
         self.addCleanup(self.banco.close)
         self.pedidos = []
         self.avisos = []
+        self.ordens = []
         self.addCleanup(setattr, agenda.Guardada, "lista", ())
         self.addCleanup(setattr, agenda.Guardada, "quando", None)
 
@@ -77,7 +79,12 @@ class Base(unittest.TestCase):
             return autoriza
 
         lista = ferramentas.criar_ferramentas(
-            self.banco, self.avisos.append, perguntar, foto
+            self.banco,
+            self.avisos.append,
+            perguntar,
+            foto,
+            olhar=lambda imagem, pergunta: f"vi {len(imagem)} bytes: {pergunta}",
+            celular=self.ordens.append,
         )
         return {funcao.__name__: funcao for funcao in lista}
 
@@ -252,8 +259,12 @@ class TestePDF(Base):
             "abrir_rotina": ("estudo",),
             "controlar_som": ("mudo",),
             "guardar_memoria": ("x",),
+            "previsao_do_tempo": ("Recife",),
+            "ver_conexoes": ("clima",),
+            "usar_celular": ("lanterna", "ligar"),
         }
-        with mock.patch("webbrowser.open"):
+        conexoes.guardar(self.banco, "clima", "api", "https://api.exemplo.com")
+        with mock.patch("webbrowser.open"), mock.patch("clima.httpx2.get"):
             for nome, dados in acoes.items():
                 funcoes[nome](*dados)
         self.assertEqual(len(self.pedidos), len(acoes))
@@ -262,6 +273,9 @@ class TestePDF(Base):
         )
         # Toda ferramenta que muda algo precisa estar nesta conferência.
         ja_pedem = {"apagar_tarefa", "abrir_site", "criar_rotina", "criar_nota"}
+        ja_pedem |= {"criar_problema", "comentar_problema", "propor_mudanca"}
+        ja_pedem |= {"usar_conexao", "abrir_programa", "mover_arquivo"}
+        ja_pedem |= {"controlar_notebook", "ver_tela"}
         consultas = {"listar_tarefas", "ver_agenda", "procurar_arquivos", "ler_arquivo"}
         consultas |= {"listar_repositorios", "ver_repositorio", "ver_problemas"}
         self.assertEqual(set(funcoes) - set(acoes), ja_pedem | consultas)
@@ -357,7 +371,7 @@ class TesteFoto(Base):
                 tela.Atendente.do_POST(atendente)
                 atendente.responder.assert_called_once()
                 self.assertEqual(atendente.responder.call_args.args[0], 200)
-                self.assertEqual(assistente.gemini.enviar.call_args.args[-1], FOTO)
+                self.assertEqual(assistente.gemini.enviar.call_args.args[-2], FOTO)
                 self.assertIn("Foto enviada.", assistente.falas[0]["texto"])
 
 

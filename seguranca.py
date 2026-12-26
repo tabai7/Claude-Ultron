@@ -31,6 +31,12 @@ BLOQUEADO = (
 def tem_chave(texto):
     """Diz se o texto parece conter uma chave ou um segredo do seu .env."""
     segredos = [os.getenv(nome, "") for nome in SEGREDOS_DO_ENV]
+    # As chaves das conexões. "X-Api-Key: abc" guarda também o nome do campo.
+    segredos += [
+        valor.split(": ")[-1]
+        for nome, valor in os.environ.items()
+        if nome[:6] == "CHAVE_"
+    ]
     if any(len(segredo) >= 8 and segredo in texto for segredo in segredos):
         return True
     return FORMATOS.search(texto) is not None

@@ -499,6 +499,12 @@ public class Principal extends Activity {
             Fotos.apagar(Principal.this);
         }
 
+        /** Cumpre um pedido do Ultron, como criar um alarme. Devolve o erro, se houver. */
+        @JavascriptInterface
+        public String fazer(String pedido) {
+            return Acoes.fazer(Principal.this, pedido);
+        }
+
         @JavascriptInterface
         public boolean podeOuvir() {
             return voz.podeOuvir();

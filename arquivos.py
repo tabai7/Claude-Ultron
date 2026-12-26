@@ -1,6 +1,6 @@
-"""Procura, lê e cria arquivos de texto, sempre dentro de uma única pasta.
+"""Procura, lê, cria e organiza arquivos, sempre dentro de uma única pasta.
 
-Nada aqui muda ou apaga um arquivo que já existe.
+Nada aqui apaga um arquivo nem muda o que está escrito nele.
 """
 
 import logging
@@ -104,3 +104,36 @@ def criar(pasta, nome, texto):
     with open(caminho, "x", encoding="utf-8") as arquivo:
         arquivo.write(texto)
     return caminho
+
+
+def mover(pasta, origem, destino):
+    """Muda um arquivo de lugar ou de nome, dentro da pasta. Devolve o novo caminho.
+
+    Dá ValueError, com o motivo, se não puder. Nunca substitui outro arquivo.
+    """
+    pasta = pasta.resolve()
+    antigo = (pasta / origem).resolve()
+    if destino.endswith(("/", "\\")):
+        destino += antigo.name  # só a pasta foi dita: o nome continua o mesmo
+    partes = Path(destino.replace("\\", "/")).parts
+    nomes = [Path(parte).stem for parte in partes]
+    if not antigo.is_relative_to(pasta) or not antigo.is_file():
+        raise ValueError("Não encontrei esse arquivo na pasta.")
+    if not partes or not all(
+        re.fullmatch(r"\w[\w .,()+-]{0,99}", parte) and parte[-1] not in " ."
+        for parte in partes
+    ):
+        raise ValueError("Nome inválido. Use letras, números, espaços e hífens.")
+    if any(RESERVADOS.fullmatch(nome) for nome in nomes):
+        raise ValueError("O Windows não aceita esse nome.")
+    novo = pasta.joinpath(*partes).resolve()
+    if not novo.is_relative_to(pasta):
+        raise ValueError("O destino precisa ficar dentro da pasta.")
+    # Trocar "foto.jpg" por "foto.exe" poderia transformar um arquivo em programa.
+    if novo.suffix.lower() != antigo.suffix.lower() or antigo.name.startswith("."):
+        raise ValueError(f"O nome novo precisa terminar em {antigo.suffix or 'nada'}.")
+    if novo.exists():
+        raise ValueError("Já existe um arquivo com esse nome.")
+    novo.parent.mkdir(parents=True, exist_ok=True)
+    antigo.rename(novo)
+    return novo

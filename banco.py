@@ -3,6 +3,7 @@
 import sqlite3
 from pathlib import Path
 
+import conexoes
 import memorias
 import permissoes
 import resumo
@@ -16,6 +17,6 @@ ARQUIVO = Path(__file__).with_name("dados.db")
 def abrir(arquivo=None):
     """Abre o banco do Ultron, pronto para uso."""
     conexao = sqlite3.connect(arquivo or ARQUIVO)
-    for modulo in (tarefas, memorias, permissoes, resumo, rotinas):
+    for modulo in (tarefas, memorias, permissoes, resumo, rotinas, conexoes):
         modulo.criar_tabela(conexao)
     return conexao

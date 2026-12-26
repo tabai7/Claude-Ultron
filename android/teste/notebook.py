@@ -1,0 +1,35 @@
+"""Abre o Ultron com um Gemini de mentira, que obedece a pedidos ao celular.
+
+Só o teste do aplicativo usa este arquivo. "celular timer 5" vira a ordem que o Gemini
+de verdade daria; qualquer outra mensagem segue o caminho normal.
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+
+# Só funciona depois da linha acima, que mostra onde eles estão.
+import conversa
+import ferramentas
+import tela
+
+original = conversa.Conversa.enviar
+
+
+def enviar(self, banco, mensagem, avisar, perguntar, voz, foto, celular):
+    nome, _, resto = mensagem.partition(" ")
+    if nome != "celular" or celular is None:
+        yield from original(
+            self, banco, mensagem, avisar, perguntar, voz, foto, celular
+        )
+        return
+    acao, _, valor = resto.partition(" ")
+    lista = ferramentas.criar_ferramentas(banco, avisar, perguntar, celular=celular)
+    usar = next(uma for uma in lista if uma.__name__ == "usar_celular")
+    usar(acao, valor, "teste")
+    yield "Certo."
+
+
+conversa.Conversa.enviar = enviar
+tela.main()

@@ -642,7 +642,7 @@ class TesteAssistente(unittest.TestCase):
         resposta.json.return_value = {"encoding": "base64", "content": texto}
         with (
             mock.patch.dict(os.environ, {"GITHUB_TOKEN": "token-de-teste"}),
-            mock.patch("repositorios.httpx2.get", return_value=resposta) as get,
+            mock.patch("repositorios.httpx2.request", return_value=resposta) as get,
         ):
             for nome in ("sem-barra", "a/b/c", "a/..", "../user", "a/b?x=1"):
                 self.usar("ver_repositorio", nome, resposta="sim")
@@ -653,7 +653,7 @@ class TesteAssistente(unittest.TestCase):
 
             lido = self.usar("ver_repositorio", "eu/projeto", "a b.txt", resposta="sim")
             self.assertEqual(lido, "olá")
-            endereco = get.call_args.args[0]
+            endereco = get.call_args.args[1]
             self.assertEqual(
                 endereco, "https://api.github.com/repos/eu/projeto/contents/a%20b.txt"
             )
@@ -985,7 +985,7 @@ class TesteTela(unittest.TestCase):
         for dados, voz in (({}, False), ({"voz": True}, True), ({"voz": "x"}, False)):
             _, resposta = self.chamar("/api/mensagem", {"texto": "oi", **dados})
             self.assertIn("Olá!", resposta)
-            self.assertIs(enviar.call_args.args[-2], voz)
+            self.assertIs(enviar.call_args.args[4], voz)
 
     def test_celular_recebe_o_aplicativo_assinado(self):
         with tempfile.TemporaryDirectory() as pasta:

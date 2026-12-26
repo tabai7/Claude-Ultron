@@ -225,7 +225,93 @@ enviados ao Gemini em cada conversa, então não guarde senhas nem dados sensív
 
 Use `/abrir youtube` ou peça na conversa: "abre a calculadora". O que está nas
 listas de `atalhos.py`, que você pode editar, abre direto. Outros sites pedem a sua
-permissão. Outros programas não abrem.
+permissão.
+
+Qualquer outro programa do menu Iniciar também abre, com a sua permissão: "abre o Word".
+Se o nome servir para vários, o Ultron pergunta qual.
+
+## Controlar o notebook
+
+Só no Windows. Na conversa, cada um destes pedidos mostra antes o que vai acontecer:
+
+- **Energia:** "bloqueia o notebook", "suspende", "desliga" ou "reinicia". Você tem 60
+  segundos para desistir de desligar. Os programas abertos são fechados: salve antes.
+- **Tela:** "tem um erro na minha tela, o que é?". A foto sai 5 segundos depois de você
+  autorizar, vai para o Gemini e não fica guardada. Feche antes o que for particular.
+- **Arquivos:** "coloca o contrato na pasta casa". Veja "Arquivos".
+
+Pelo comando, `/notebook bloquear` (ou `suspender`, `desligar`, `reiniciar`, `cancelar`)
+faz na hora, sem perguntar. Suspenso ou desligado, o notebook não responde ao celular.
+
+O Ultron não digita, não mexe no mouse e não executa códigos escritos pelo Gemini: um
+engano ali poderia apagar os seus arquivos.
+
+## Controlar o celular
+
+Pelo aplicativo, a partir da versão 8, peça por texto ou voz:
+
+| Peça | O que acontece |
+|---|---|
+| "me acorda às 6:40" | Cria um alarme no relógio do celular |
+| "timer de 10 minutos" | Começa a contar |
+| "acende a lanterna" | Liga a luz da câmera |
+| "liga para 11 3333-4444" | Abre o discador. **Você** toca em ligar |
+| "manda no WhatsApp: chego às 8" | Deixa a mensagem pronta. **Você** escolhe e envia |
+| "como chego no parque?" | Abre o mapa |
+| "abre o Instagram" | Abre um aplicativo instalado |
+
+O Ultron não vê os seus contatos nem as suas mensagens, e nunca liga ou envia sozinho. Os
+pedidos valem para o celular de onde você está falando.
+
+## Previsão do tempo
+
+"Vai chover amanhã em Recife?" ou `/tempo Recife`. Os dados são do Open-Meteo, gratuito e
+sem chave, que recebe só o nome da cidade.
+
+## Conexões: MCP e APIs
+
+Uma conexão deixa o Ultron usar outro serviço da internet. Há dois tipos:
+
+- **mcp:** um servidor MCP, que explica sozinho o que sabe fazer.
+- **api:** uma API comum. Você precisa dizer ao Ultron o caminho, que está na
+  documentação dela.
+
+```
+/conectar cambio api https://api.exemplo.com
+/conectar notas mcp https://exemplo.com/mcp
+```
+
+Se o serviço der uma chave, coloque-a no `.env`, em uma linha nova com `CHAVE_` e o nome da
+conexão, e abra o Ultron de novo:
+
+```
+CHAVE_NOTAS=a_chave_do_servico
+```
+
+Ela vai como `Authorization: Bearer`. Se o serviço pedir outro campo, escreva o nome dele
+antes: `CHAVE_CAMBIO=X-Api-Key: a_chave`. Serviços que só entram com uma página de login
+(OAuth) não funcionam.
+
+Depois, peça "o que a conexão notas sabe fazer?". Cada uso mostra o que será enviado e
+espera a sua permissão. `/conexoes` mostra a lista e `/desconectar notas` tira uma.
+
+Só ligue serviços em que você confia: eles recebem o que você autorizar.
+
+## Ultron dentro do Claude
+
+No notebook, o aplicativo do Claude também pode dar ordens ao Ultron:
+
+1. Instale o Claude em https://claude.ai/download, entre na sua conta e feche-o.
+2. No Ultron, digite `/claude`.
+3. Abra o Claude e peça: "veja minhas tarefas no Ultron".
+
+As tarefas são as mesmas da tela e do celular. As permissões aparecem em uma janela do
+Windows com "Sim" e "Não"; sem resposta em 2 minutos, vale "Não". O que você autorizar ler
+vai para o Claude, e não para o Gemini. Funciona só no aplicativo do notebook, e não no
+site nem no celular. Depois de ler um arquivo ou site, o Claude passa a pedir permissão
+para tudo, até ser aberto de novo.
+
+Se você mudar a pasta do Ultron de lugar, use `/claude` outra vez.
 
 ## Rotinas
 
@@ -279,17 +365,24 @@ Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`. O Ultron só trabalha dentro d
 - Um PDF longo é lido em partes. Um PDF digitalizado, que é só foto das páginas, ou com
   senha não pode ser lido.
 
-O Ultron nunca muda nem apaga um arquivo que já existe.
+- "Coloca o contrato na pasta casa" muda um arquivo de lugar ou de nome, com a sua
+  permissão. Ele nunca fica por cima de outro.
+
+O Ultron nunca apaga um arquivo nem muda o que está escrito nele.
 
 ## GitHub
 
-O Ultron consulta repositórios, arquivos e problemas abertos, sempre com a sua
-permissão. Ele não consegue mudar nada.
+O Ultron consulta repositórios, arquivos e problemas abertos. Se você quiser, também abre
+problemas, comenta e propõe mudanças em arquivos. Tudo pede a sua permissão.
+
+Uma mudança nunca vai direto para o projeto: ela vira um *pull request*, em um ramo
+separado, e só entra quando você juntar no site do GitHub.
 
 1. Crie um token em https://github.com/settings/personal-access-tokens/new
 2. Escolha uma validade curta e só os repositórios que ele pode ver.
-3. Em "Repository permissions", dê apenas leitura (*Read-only*) a "Contents" e
-   "Issues".
+3. Em "Repository permissions", dê leitura (*Read-only*) a "Contents" e "Issues". Para o
+   Ultron também propor mudanças, dê *Read and write* a "Contents", "Issues" e "Pull
+   requests".
 4. Cole o token em `GITHUB_TOKEN`, no `.env`.
 
 O token não vai para o Gemini, mas o conteúdo que você autorizar, sim.
@@ -305,8 +398,9 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
 `/permissoes`. Pedem permissão, na conversa: apagar tarefas, guardar o que leu em uma foto,
-criar rotinas, abrir sites fora da lista, procurar, ler ou criar arquivos, ver a agenda e
-consultar o GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.
+criar rotinas, abrir sites e programas fora da lista, procurar, ler, criar ou mover
+arquivos, ver a agenda ou a tela, mexer na energia do notebook, usar as conexões e tudo do
+GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.
 
 Um arquivo, um convite ou uma foto podem trazer ordens escritas por outra pessoa. Por isso,
 depois que o Ultron lê algo assim, **qualquer** ação da mesma resposta pede permissão, até
@@ -340,3 +434,5 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 15. Conversa por voz no notebook e no celular
 - [x] 16. Aplicativo fora de casa, por uma rede particular
 - [x] 17. Resumo do dia, rotinas, som, agenda, PDF, foto que vira tarefa e desfazer
+- [x] 18. Conexões MCP e API, mudanças no GitHub, controle do notebook e do celular e
+  Ultron dentro do Claude

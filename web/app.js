@@ -461,10 +461,15 @@ async function enviar(texto, comFoto = null) {
   try {
     const { falas } = await chamar(comFoto ? "/api/foto" : "/api/mensagem", {
       texto, origem: EU, voz: porVoz, envio: envio.id, foto: comFoto?.dados,
+      app: Boolean(window.Aparelho?.fazer),
     });
     envio = null;
     await atualizar();
     espera.remove();
+    // O que o celular deve fazer. Ele explica se não conseguir.
+    falas.filter((fala) => fala.tipo === "ordem").forEach(({ ordem }) => {
+      falar("aviso", window.Aparelho.fazer(JSON.stringify(ordem)) || ordem.frase);
+    });
     dizer(falas.filter((fala) => fala.tipo === "resposta").map((fala) => fala.texto).join(" "));
   } catch (erro) {
     espera.remove();

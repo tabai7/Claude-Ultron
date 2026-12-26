@@ -10,9 +10,13 @@ from datetime import date, timedelta
 import agenda
 import arquivos
 import atalhos
+import clima
+import conexoes
 import copias
 import memorias
+import notebook
 import permissoes
+import ponte_claude
 import resumo
 import rotinas
 import som
@@ -37,11 +41,18 @@ AJUDA = """/tarefa comprar pão     adiciona uma tarefa
 /rotina                 mostra as suas rotinas
 /som 30                 põe o volume do notebook em 30%
 /som mais               ou menos, mudo, pausar, tocar, próxima, anterior
+/notebook bloquear      ou suspender, desligar, reiniciar, cancelar
+/tempo São Paulo        mostra a previsão do tempo
 /procurar contrato      procura arquivos pelo nome
 /lembrar gosto de café  guarda um fato sobre você
 /memorias               mostra os fatos guardados
 /esquecer 1             apaga o fato 1 de vez
 /permissoes             mostra o que você autorizou ou recusou
+/conexoes               mostra os serviços ligados ao Ultron
+/conectar clima api https://api.exemplo.com
+                        liga um serviço (api ou mcp)
+/desconectar clima      desliga esse serviço
+/claude                 deixa o aplicativo do Claude usar o Ultron
 /copia                  faz uma cópia de segurança agora
 /ajuda                  mostra esta ajuda"""
 
@@ -224,6 +235,36 @@ def copia(banco, texto):
         return f"Não consegui fazer a cópia: {erro}"
 
 
+def controlar_notebook(banco, texto):
+    return notebook.energia(atalhos.sem_acentos(texto))
+
+
+def tempo(banco, texto):
+    return clima.previsao(texto) if texto else "Diga a cidade. Exemplo: /tempo Recife"
+
+
+def listar_conexoes(banco, texto):
+    linhas = [f"{nome} ({tipo}): {onde}" for nome, tipo, onde in conexoes.listar(banco)]
+    return "\n".join(linhas) or "Nenhuma conexão. Veja como criar uma em /ajuda"
+
+
+def conectar(banco, texto):
+    partes = texto.split()
+    if len(partes) != 3:
+        return "Exemplo: /conectar clima api https://api.exemplo.com"
+    return conexoes.guardar(banco, partes[0], partes[1].lower(), partes[2])
+
+
+def desconectar(banco, texto):
+    if conexoes.apagar(banco, texto):
+        return f"Conexão {texto} apagada."
+    return "Não tenho essa conexão. Veja a lista em /conexoes"
+
+
+def ligar_claude(banco, texto):
+    return ponte_claude.configurar()
+
+
 COMANDOS = {
     "/ajuda": ajuda,
     "/tarefa": tarefa,
@@ -246,6 +287,12 @@ COMANDOS = {
     "/esquecer": esquecer,
     "/permissoes": listar_permissoes,
     "/copia": copia,
+    "/notebook": controlar_notebook,
+    "/tempo": tempo,
+    "/conexoes": listar_conexoes,
+    "/conectar": conectar,
+    "/desconectar": desconectar,
+    "/claude": ligar_claude,
 }
 
 

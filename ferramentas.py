@@ -1,11 +1,16 @@
 """Funções que o Gemini pode pedir para o Ultron executar durante a conversa."""
 
+import time
 from datetime import date, datetime, timedelta
 
 import agenda
+import aparelho
 import arquivos
 import atalhos
+import clima
+import conexoes
 import memorias
+import notebook
 import permissoes
 import repositorios
 import resumo
@@ -18,7 +23,9 @@ RECUSADO = "O usuário não autorizou. Nada foi feito. Não insista."
 SEM_PASTA = "Nenhuma pasta foi escolhida. Oriente a preencher PASTA_ARQUIVOS no .env."
 
 
-def criar_ferramentas(banco, avisar, perguntar, foto=False):
+def criar_ferramentas(
+    banco, avisar, perguntar, foto=False, olhar=None, celular=None, leitor="Gemini"
+):
     """Cria as funções que o Gemini pode pedir para o programa executar.
 
     O Gemini lê o nome, os parâmetros e a descrição de cada função para
@@ -27,6 +34,10 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
 
     "avisar" e "perguntar" mostram textos e pedidos no terminal ou na tela. Com uma
     foto, só existem as ferramentas que servem para ela.
+
+    "olhar" envia uma imagem ao Gemini e devolve a resposta. "celular" entrega uma ordem
+    ao aplicativo; só existe quando a mensagem veio dele. "leitor" é o nome de quem vai
+    receber os textos lidos, para o pedido de permissão dizer a verdade.
     """
     # Uma foto, um arquivo ou um convite podem ter ordens escritas por outra pessoa.
     # Depois que o Gemini lê algo assim, toda ação da mesma resposta pede permissão.
@@ -36,6 +47,10 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
         nonlocal leu_de_fora
         leu_de_fora = True
         return texto
+
+    def de_fora(texto):
+        """Recebe um texto da internet, se ele não tiver uma chave sua."""
+        return seguranca.BLOQUEADO if seguranca.tem_chave(texto) else recebido(texto)
 
     def permitido(acao, detalhes=""):
         return not leu_de_fora or autorizado(acao, detalhes)
@@ -263,7 +278,7 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
         primeira, ultima = tarefas.ler_data(inicio), tarefas.ler_data(fim)
         if primeira is None or ultima is None:
             return "Datas inválidas. Use DD/MM/AAAA."
-        if not autorizado(f"enviar ao Gemini seus compromissos de {inicio} a {fim}"):
+        if not autorizado(f"enviar ao {leitor} seus compromissos de {inicio} a {fim}"):
             return RECUSADO
         try:
             lista = agenda.compromissos(primeira, ultima)
@@ -281,7 +296,7 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
         if pasta is None:
             return SEM_PASTA
         if not autorizado(
-            f'enviar ao Gemini os nomes de arquivos com "{parte_do_nome}"'
+            f'enviar ao {leitor} os nomes de arquivos com "{parte_do_nome}"'
         ):
             return RECUSADO
         encontrados = arquivos.procurar(pasta, parte_do_nome)
@@ -300,7 +315,7 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
         caminho = arquivos.localizar(pasta, nome)
         if caminho is None:
             return "Não encontrei esse arquivo de texto na pasta."
-        if not autorizado(f"ler e enviar ao Gemini o arquivo {caminho}"):
+        if not autorizado(f"ler e enviar ao {leitor} o arquivo {caminho}"):
             return RECUSADO
         texto = arquivos.ler(caminho, pagina)
         if seguranca.tem_chave(texto):
@@ -325,7 +340,7 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
     def consultar_github(acao, funcao, *dados):
         if dados and not repositorios.nome_valido(dados[0]):
             return "Use o nome completo do repositório, no formato dono/nome."
-        if not autorizado(f"ler no GitHub e enviar ao Gemini: {acao}"):
+        if not autorizado(f"ler no GitHub e enviar ao {leitor}: {acao}"):
             return RECUSADO
         try:
             texto = funcao(*dados)
@@ -352,6 +367,167 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
         alvo = f"os problemas abertos de {repositorio}"
         return consultar_github(alvo, repositorios.problemas, repositorio)
 
+    def mudar_github(acao, detalhes, funcao, *dados):
+        if not repositorios.nome_valido(dados[0]):
+            return "Use o nome completo do repositório, no formato dono/nome."
+        if seguranca.tem_chave(detalhes):
+            return feito(seguranca.BLOQUEADO)
+        if not autorizado(f"mudar o GitHub: {acao}", detalhes):
+            return RECUSADO
+        try:
+            return feito(f"Feito no GitHub: {funcao(*dados)}")
+        except repositorios.ErroGitHub as erro:
+            return feito(str(erro))
+
+    def criar_problema(repositorio: str, titulo: str, texto: str) -> str:
+        """Abre um problema (issue) em um repositório dono/nome. Pede permissão."""
+        acao = f"abrir um problema em {repositorio}"
+        detalhes = f"{titulo}\n\n{texto}"
+        funcao = repositorios.criar_problema
+        return mudar_github(acao, detalhes, funcao, repositorio, titulo, texto)
+
+    def comentar_problema(repositorio: str, numero: int, texto: str) -> str:
+        """Comenta em um problema ou pull request do GitHub. Pede permissão."""
+        acao = f"comentar no número {numero} de {repositorio}"
+        return mudar_github(
+            acao, texto, repositorios.comentar, repositorio, numero, texto
+        )
+
+    def propor_mudanca(
+        repositorio: str, caminho: str, conteudo: str, explicacao: str
+    ) -> str:
+        """Cria ou troca um arquivo do GitHub por meio de um pull request.
+
+        Envie em conteudo o arquivo inteiro, já com a mudança. Para mudar um arquivo que
+        existe, leia-o antes. O usuário autoriza aqui e junta a mudança no GitHub.
+        """
+        acao = f"propor o arquivo {caminho} em {repositorio}: {explicacao}"
+        funcao = repositorios.propor_arquivo
+        dados = (repositorio, caminho, conteudo, explicacao)
+        return mudar_github(acao, conteudo, funcao, *dados)
+
+    def previsao_do_tempo(cidade: str) -> str:
+        """Consulta o tempo agora e nos próximos 7 dias em uma cidade."""
+        if not permitido(f"consultar o tempo em {cidade}"):
+            return RECUSADO
+        return clima.previsao(cidade)
+
+    def ver_conexoes(nome: str = "") -> str:
+        """Lista as conexões do usuário com outros serviços (MCP e APIs).
+
+        Com o nome de uma, mostra o que dá para pedir a ela. Use antes de usar_conexao.
+        """
+        if not nome:
+            lista = conexoes.listar(banco)
+            linhas = [f"{um[0]} ({um[1]}): {um[2]}" for um in lista]
+            return "\n".join(linhas) or "Nenhuma. O usuário cria uma com /conectar."
+        try:
+            conexao = conexoes.buscar(banco, nome)
+            if not permitido(f"perguntar a {nome} o que ela sabe fazer"):
+                return RECUSADO
+            return de_fora(conexoes.descrever(conexao))
+        except conexoes.ErroConexao as erro:
+            return feito(de_fora(str(erro)))
+
+    def usar_conexao(nome: str, ferramenta: str, dados: str = "") -> str:
+        """Faz um pedido a uma conexão do usuário. O programa pede permissão.
+
+        Em ferramenta, use um nome devolvido por ver_conexoes ou, em uma API, o método e
+        o caminho, como "GET /v1/clima". Os dados são um texto em JSON.
+        """
+        try:
+            conexao = conexoes.buscar(banco, nome)
+            valores = conexoes.ler_dados(dados)
+            detalhes = "\n".join(
+                f"{campo}: {valor}" for campo, valor in valores.items()
+            )
+            if seguranca.tem_chave(f"{ferramenta} {detalhes}"):
+                return feito(seguranca.BLOQUEADO)
+            if not autorizado(f"usar {ferramenta} em {conexao[0]}", detalhes):
+                return RECUSADO
+            texto = conexoes.usar(conexao, ferramenta, valores)
+        except conexoes.ErroConexao as erro:
+            return feito(de_fora(str(erro)))
+        return de_fora(texto)
+
+    def abrir_programa(nome: str) -> str:
+        """Abre qualquer programa instalado no notebook. O programa pede permissão."""
+        achado = notebook.procurar_programa(nome)
+        if isinstance(achado, str):
+            return feito(achado)
+        if not autorizado(f"abrir no notebook o programa {achado[0]}"):
+            return RECUSADO
+        return feito(notebook.abrir_programa(achado))
+
+    def mover_arquivo(nome: str, destino: str) -> str:
+        """Muda um arquivo de lugar ou de nome na pasta do usuário. Pede permissão.
+
+        Use em nome o que procurar_arquivos devolveu. O destino inclui o nome do arquivo,
+        como "contas/luz janeiro.pdf". Pastas novas são criadas.
+        """
+        pasta = arquivos.pasta_escolhida()
+        if pasta is None:
+            return SEM_PASTA
+        if not autorizado("mover um arquivo:", f"de: {nome}\npara: {destino}"):
+            return RECUSADO
+        try:
+            novo = arquivos.mover(pasta, nome, destino)
+        except (ValueError, OSError) as erro:
+            motivo = erro if isinstance(erro, ValueError) else "O Windows não deixou."
+            return feito(f"Nada mudou. {motivo}")
+        return feito(f"Arquivo movido para {novo.relative_to(pasta)}")
+
+    def controlar_notebook(acao: str) -> str:
+        """Controla a energia do notebook. O programa pede permissão.
+
+        Em acao, use bloquear, suspender, desligar, reiniciar ou cancelar (desiste de
+        desligar).
+        """
+        if acao not in notebook.ENERGIA:
+            return notebook.energia(acao)
+        pedido = (
+            "cancelar o desligamento" if acao == "cancelar" else f"{acao} o notebook"
+        )
+        if not autorizado(pedido, notebook.CUIDADO.get(acao, "")):
+            return RECUSADO
+        return feito(notebook.energia(acao))
+
+    def ver_tela(pergunta: str) -> str:
+        """Olha a tela do notebook e responde a uma pergunta sobre ela, com permissão.
+
+        Use quando o usuário pedir ajuda com algo que está vendo no notebook.
+        """
+        espera = notebook.ESPERA_FOTO
+        acao = f"fotografar a tela do notebook e enviar ao {leitor}"
+        dica = (
+            f"A foto sai {espera} segundos depois: deixe na frente o que quer mostrar."
+        )
+        if not autorizado(acao, dica):
+            return RECUSADO
+        time.sleep(espera)
+        imagem = notebook.fotografar_tela()
+        if imagem is None:
+            return feito("Não consegui ver a tela. O notebook pode estar bloqueado.")
+        return recebido(olhar(imagem, pergunta))
+
+    def usar_celular(acao: str, valor: str = "", texto: str = "") -> str:
+        """Faz algo no celular do usuário, que é de onde ele está falando.
+
+        Ações: alarme (valor: HH:MM), timer (valor: minutos), lanterna (valor: ligar ou
+        desligar), ligar (valor: telefone; abre o discador), whatsapp (valor: telefone ou
+        vazio; texto: a mensagem, que o usuário confere e envia), mapa (valor: lugar) e
+        aplicativo (valor: nome do aplicativo do celular). Em alarme e timer, texto é o
+        nome. O alarme toca na próxima vez que o relógio marcar a hora: para outro dia,
+        guarde uma tarefa.
+        """
+        ordem, frase = aparelho.montar(acao, valor, texto)
+        if ordem is None:
+            return frase
+        if not permitido(f"usar o celular: {frase}", texto):
+            return RECUSADO
+        celular({**ordem, "frase": frase})
+        return f"Pedido enviado ao celular, que vai mostrar o resultado. {frase}"
+
     if foto:
         return [guardar_tarefas_da_foto, listar_tarefas, criar_nota]
     return [
@@ -377,4 +553,15 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
         listar_repositorios,
         ver_repositorio,
         ver_problemas,
+        criar_problema,
+        comentar_problema,
+        propor_mudanca,
+        previsao_do_tempo,
+        ver_conexoes,
+        usar_conexao,
+        abrir_programa,
+        mover_arquivo,
+        controlar_notebook,
+        *([ver_tela] if olhar else []),
+        *([usar_celular] if celular else []),
     ]

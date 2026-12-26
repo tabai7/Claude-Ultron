@@ -146,7 +146,9 @@ def ligar_notebook():
         "CELULAR_SENHA": SENHA,
         "BROWSER": "true",
     }
-    processo = subprocess.Popen([sys.executable, "tela.py"], cwd=RAIZ, env=ambiente)
+    processo = subprocess.Popen(
+        [sys.executable, "android/teste/notebook.py"], cwd=RAIZ, env=ambiente
+    )
     time.sleep(4)
     return processo
 
@@ -284,6 +286,47 @@ def testar_fotos():
         adb("shell", "input", "keyevent", "BACK")
         esperar("Em espera")
     print("ok: desistir da foto não prende o botão")
+
+
+def tela_aberta():
+    """Devolve o aplicativo que está na frente."""
+    registro = adb("shell", "dumpsys activity activities").decode(errors="replace")
+    achado = re.search(r"(?:topR|mR|R)esumedActivity[:=].*? (\S+)/", registro)
+    return achado.group(1) if achado else ""
+
+
+def pedir_ao_celular(ordem, resultado, espera_abrir=""):
+    """Pede algo ao celular e volta ao Ultron para ler o que ele contou."""
+    tocar(esperar("", tipo="EditText"))
+    escrever(f"celular {ordem}")
+    tocar(esperar("Enviar", tipo="Button"))
+    time.sleep(4)
+    aberto = tela_aberta()
+    print(f"{ordem}: abriu {aberto}")
+    foto(f"5-celular-{ordem.split()[0]}")
+    adb("shell", "am", "start", "-W", "-n", "app.ultron/.Principal")
+    esperar(resultado)
+    esperar("Em espera")
+    assert espera_abrir in aberto, aberto
+
+
+def testar_acoes():
+    pedir_ao_celular("alarme 06:45", "Alarme às 06:45")
+    alarmes = adb("shell", "dumpsys alarm").decode(errors="replace")
+    assert "deskclock" in alarmes, "o alarme não foi criado"
+    print("ok: criou um alarme no relógio do celular")
+    pedir_ao_celular("timer 7", "Timer de 7 min")
+    print("ok: criou um timer")
+    pedir_ao_celular("ligar 11 3333-4444", "Discador aberto com 1133334444", "dialer")
+    print("ok: abriu o discador, sem ligar")
+    pedir_ao_celular("aplicativo settings", "Aplicativo: settings", "settings")
+    print("ok: abriu um aplicativo pelo nome")
+    pedir_ao_celular("aplicativo xyzw", "Não encontrei esse aplicativo", "app.ultron")
+    pedir_ao_celular("whatsapp", "Não encontrei o WhatsApp", "app.ultron")
+    print("ok: explica quando o aplicativo não está instalado")
+    pedir_ao_celular("mapa Avenida Paulista", "Mapa: Avenida Paulista")
+    pedir_ao_celular("lanterna ligar", "anterna", "app.ultron")
+    print("lanterna:", [texto for texto in textos() if "anterna" in texto][-1])
 
 
 def conferir_travamentos():
@@ -456,6 +499,7 @@ def main():
         print("ok: o reconhecimento de voz do Google aceita o Ultron")
 
         testar_fotos()
+        testar_acoes()
 
         # O Ultron fechou e abriu de novo no notebook, com o aplicativo aberto.
         notebook.terminate()
