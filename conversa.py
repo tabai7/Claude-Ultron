@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 import sys
 from datetime import datetime
 
@@ -122,7 +123,7 @@ def explicar(erro):
         return "O Gemini demorou demais para responder. Tente daqui a pouco."
     if isinstance(erro, httpx2.HTTPError):
         return "Falha de conexão. Verifique sua internet e tente de novo."
-    if erro.code == 429 and "PerDay" in str(erro):
+    if erro.code == 429 and re.search("per ?day", str(erro), re.IGNORECASE):
         return (
             "O limite gratuito de hoje acabou. Tente amanhã. As tarefas e os comandos "
             "com / continuam funcionando."

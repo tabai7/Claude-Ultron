@@ -472,7 +472,11 @@ class TesteAssistente(unittest.TestCase):
             self.assertEqual(usados, ["principal"])
 
     def test_explica_se_o_limite_e_do_minuto_ou_do_dia(self):
-        for periodo, conselho in (("PerMinute", "1 minuto"), ("PerDay", "amanhã")):
+        for periodo, conselho in (
+            ("PerMinute", "1 minuto"),
+            ("PerDay", "amanhã"),
+            ("limit: requests per day", "amanhã"),
+        ):
             detalhes = [{"violations": [{"quotaId": f"GenerateRequests{periodo}"}]}]
             erro = errors.ClientError(
                 429, {"error": {"code": 429, "details": detalhes}}
