@@ -7,7 +7,10 @@ import atalhos
 import memorias
 import permissoes
 import repositorios
+import resumo
+import rotinas
 import seguranca
+import som
 import tarefas
 
 RECUSADO = "O usuário não autorizou. Nada foi feito. Não insista."
@@ -88,6 +91,10 @@ def criar_ferramentas(banco, avisar, perguntar):
         """Marca como concluída a tarefa com este número."""
         return feito(tarefas.concluir(banco, numero))
 
+    def reabrir_tarefa(numero: int) -> str:
+        """Desfaz a conclusão de uma tarefa, para ela voltar às pendentes."""
+        return feito(tarefas.reabrir(banco, numero))
+
     def definir_prazo(numero: int, prazo: str) -> str:
         """Define o prazo de uma tarefa, no formato DD/MM/AAAA."""
         data = tarefas.ler_data(prazo)
@@ -106,9 +113,41 @@ def criar_ferramentas(banco, avisar, perguntar):
         """Faz uma tarefa com prazo se repetir: diaria, semanal, mensal ou nunca."""
         return feito(tarefas.repetir(banco, numero, frequencia))
 
+    def definir_resumo(hora: str) -> str:
+        """Muda a hora, em HH:MM, do aviso diário com o resumo do dia. Vazio desliga."""
+        horario = tarefas.ler_hora(hora) if hora else None
+        if hora and horario is None:
+            return "Nada mudou: hora inválida. Use HH:MM."
+        return feito(resumo.definir(banco, horario))
+
     def abrir_atalho(nome: str) -> str:
         """Abre um site ou programa da lista, somente quando o usuário pedir."""
         return feito(atalhos.abrir(nome))
+
+    def abrir_rotina(nome: str) -> str:
+        """Abre de uma vez os sites e programas de uma rotina do usuário."""
+        return feito(rotinas.abrir(banco, nome))
+
+    def criar_rotina(nome: str, itens: list[str]) -> str:
+        """Cria ou troca uma rotina, que abre vários sites e programas de uma vez.
+
+        Cada item é o nome de um atalho da lista ou um endereço completo, com https://.
+        O programa pede permissão.
+        """
+        if motivo := rotinas.problema(nome, itens):
+            return f"Nada foi salvo. {motivo}"
+        if not autorizado(f"guardar a rotina {nome}, que abre:", "\n".join(itens)):
+            return RECUSADO
+        return feito(rotinas.guardar(banco, nome, itens))
+
+    def controlar_som(acao: str, valor: int = 0) -> str:
+        """Controla o som do notebook, somente quando o usuário pedir.
+
+        Em acao, use volume (com o valor de 0 a 100), aumentar, diminuir (valor é quanto
+        mudar, 10 se ele não disser), mudo, pausar (também volta a tocar), proxima ou
+        anterior.
+        """
+        return feito(som.executar(acao, valor))
 
     def guardar_memoria(fato: str) -> str:
         """Guarda um fato sobre o usuário para as próximas conversas."""
@@ -212,10 +251,15 @@ def criar_ferramentas(banco, avisar, perguntar):
         adicionar_tarefa,
         listar_tarefas,
         concluir_tarefa,
+        reabrir_tarefa,
         definir_prazo,
         definir_hora,
         repetir_tarefa,
+        definir_resumo,
         abrir_atalho,
+        abrir_rotina,
+        criar_rotina,
+        controlar_som,
         guardar_memoria,
         apagar_tarefa,
         abrir_site,

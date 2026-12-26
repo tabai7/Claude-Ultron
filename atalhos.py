@@ -4,6 +4,7 @@ Os das listas abaixo abrem direto. Outros sites precisam da sua permissão.
 """
 
 import subprocess
+import unicodedata
 import webbrowser
 from urllib.parse import urlsplit
 
@@ -27,6 +28,12 @@ PROGRAMAS = {
 def nomes():
     """Devolve os nomes de todos os atalhos."""
     return [*SITES, *PROGRAMAS]
+
+
+def sem_acentos(texto):
+    """Transforma "/Memórias" em "/memorias". O teclado do celular corrige sozinho."""
+    separado = unicodedata.normalize("NFD", texto.strip().lower())
+    return "".join(letra for letra in separado if not unicodedata.combining(letra))
 
 
 def abrir(nome):

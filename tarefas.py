@@ -27,15 +27,17 @@ def criar_tabela(banco):
             concluida INTEGER NOT NULL DEFAULT 0,
             prazo TEXT,
             repete TEXT,
-            hora TEXT
+            hora TEXT,
+            proxima INTEGER
         )
         """
     )
     # Bancos criados em etapas anteriores ainda não têm estas colunas.
     existentes = [coluna[1] for coluna in banco.execute("PRAGMA table_info(tarefas)")]
-    for coluna in ("prazo", "repete", "hora"):
+    novas = {"prazo": "TEXT", "repete": "TEXT", "hora": "TEXT", "proxima": "INTEGER"}
+    for coluna, tipo in novas.items():
         if coluna not in existentes:
-            banco.execute(f"ALTER TABLE tarefas ADD COLUMN {coluna} TEXT")
+            banco.execute(f"ALTER TABLE tarefas ADD COLUMN {coluna} {tipo}")
 
 
 def adicionar(banco, descricao, prazo=None, hora=None):
@@ -122,10 +124,51 @@ def concluir(banco, numero):
             "INSERT INTO tarefas (descricao, prazo, repete, hora) VALUES (?, ?, ?, ?)",
             (descricao, proxima.isoformat(), repete, hora),
         )
+        # Guarda qual foi criada, para reabrir() poder desfazer tudo.
+        banco.execute(
+            "UPDATE tarefas SET proxima = ? WHERE id = ?", (cursor.lastrowid, numero)
+        )
     return (
         f"Tarefa {numero} concluída. "
         f"A próxima é a {cursor.lastrowid}, com prazo {proxima:%d/%m/%Y}."
     )
+
+
+def reabrir(banco, numero):
+    """Desfaz a conclusão de uma tarefa e devolve uma frase com o resultado."""
+    tarefa = buscar(banco, numero)
+    if tarefa is None:
+        return f"Não encontrei a tarefa {numero}."
+    if not tarefa[2]:
+        return f"A tarefa {numero} já está na lista."
+    texto = f"Tarefa {numero} de volta à lista: {tarefa[1]}"
+    with banco:
+        # A repetição criada ao concluir sai, para a tarefa não ficar em dobro.
+        saiu = banco.execute(
+            "DELETE FROM tarefas WHERE concluida = 0 AND id = "
+            "(SELECT proxima FROM tarefas WHERE id = ?)",
+            (numero,),
+        ).rowcount
+        # Se você já mudou ou concluiu a repetição, ela fica, e só ela se repete.
+        repete = tarefa[4] if saiu else None
+        banco.execute(
+            "UPDATE tarefas SET concluida = 0, proxima = NULL, repete = ? WHERE id = ?",
+            (repete, numero),
+        )
+    if tarefa[4] and not saiu:
+        texto += ". Esta não se repete mais, porque a próxima já é outra tarefa"
+    return texto
+
+
+def mudar(banco, numero, **campos):
+    """Salva campos de uma tarefa. Os nomes deles vêm só deste arquivo."""
+    nomes = ", ".join(f"{nome} = ?" for nome in campos)
+    with banco:
+        banco.execute(
+            f"UPDATE tarefas SET {nomes} WHERE id = ?", (*campos.values(), numero)
+        )
+        # Se era a repetição de outra, reabrir a outra não pode mais apagar esta.
+        banco.execute("UPDATE tarefas SET proxima = NULL WHERE proxima = ?", (numero,))
 
 
 def apagar(banco, numero):
@@ -160,11 +203,7 @@ def definir_prazo(banco, numero, prazo):
     repete = tarefa[4]
     if repete and repete.startswith("mensal"):
         repete = f"mensal:{prazo.day}"
-    with banco:
-        banco.execute(
-            "UPDATE tarefas SET prazo = ?, repete = ? WHERE id = ?",
-            (prazo.isoformat(), repete, numero),
-        )
+    mudar(banco, numero, prazo=prazo.isoformat(), repete=repete)
     tarefa = buscar(banco, numero)
     return f"Prazo da tarefa {numero}: {detalhes(tarefa)}{alerta(tarefa)}"
 
@@ -177,10 +216,7 @@ def definir_hora(banco, numero, hora):
     prazo = tarefa[3]
     if hora and not prazo:
         prazo = dia_para(hora).isoformat()
-    with banco:
-        banco.execute(
-            "UPDATE tarefas SET hora = ?, prazo = ? WHERE id = ?", (hora, prazo, numero)
-        )
+    mudar(banco, numero, hora=hora, prazo=prazo)
     if hora is None:
         return f"A tarefa {numero} não tem mais horário."
     tarefa = buscar(banco, numero)
@@ -203,8 +239,7 @@ def repetir(banco, numero, frequencia):
         repete = f"mensal:{date.fromisoformat(tarefa[3]).day}"
     else:
         repete = frequencia
-    with banco:
-        banco.execute("UPDATE tarefas SET repete = ? WHERE id = ?", (repete, numero))
+    mudar(banco, numero, repete=repete)
     if repete is None:
         return f"A tarefa {numero} não se repete mais."
     return f"A tarefa {numero} agora é {frequencia}."

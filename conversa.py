@@ -13,6 +13,7 @@ from google.genai import errors, types
 import atalhos
 import ferramentas
 import memorias
+import rotinas
 import seguranca
 import tarefas
 from personalidade import ESTILO, NOME
@@ -77,6 +78,8 @@ def criar_configuracao(banco, avisar, perguntar, voz=False):
         f"Hoje é {tarefas.DIAS[agora.weekday()]}, {agora:%d/%m/%Y}, e são {agora:%H:%M}.",
         f"Atalhos que você pode abrir: {', '.join(atalhos.nomes())}.",
     ]
+    if nomes := [nome for nome, _ in rotinas.listar(banco)]:
+        partes.append(f"Rotinas do usuário: {', '.join(nomes)}.")
     fatos = [texto for _, texto in memorias.listar(banco)]
     if fatos:
         partes.append("Fatos que o usuário pediu para lembrar: " + "; ".join(fatos))

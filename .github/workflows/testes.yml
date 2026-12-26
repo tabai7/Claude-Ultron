@@ -73,6 +73,21 @@ jobs:
           .venv\Scripts\python.exe -c "import atalhos; print(atalhos.abrir('bloco de notas'))"
           Start-Sleep 3
           Get-Process notepad
+      - name: Apertar as teclas de som de verdade
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe - <<'FIM'
+          import ctypes, som
+          apertada = ctypes.windll.user32.GetAsyncKeyState
+          teclas = (som.AUMENTAR, som.DIMINUIR, som.TOCAR_OU_PAUSAR, som.PROXIMA)
+          for tecla in teclas:
+              apertada(tecla)  # esquece o que aconteceu antes
+          assert not any(apertada(tecla) for tecla in teclas)
+          for pedido in ("30", "pausar", "próxima"):
+              print(som.executar(*som.ler(pedido)))
+          assert all(apertada(tecla) & 1 for tecla in teclas), "o Windows não recebeu"
+          assert not any(apertada(tecla) & 0x8000 for tecla in teclas), "ficou presa"
+          FIM
       - name: Abrir a tela no Edge
         run: |
           $env:PYTHONUNBUFFERED = "1"

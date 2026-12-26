@@ -109,9 +109,21 @@ function falar(tipo, texto) {
   const fala = document.createElement("div");
   fala.className = `fala ${tipo}`;
   fala.textContent = texto;
+  if (tipo === "aviso") oferecerDesfazer(fala, texto);
   $("falas").append(fala);
   fala.scrollIntoView({ block: "end" });
   return fala;
+}
+
+// Concluir é um toque só, fácil de errar. O texto vem de tarefas.py.
+function oferecerDesfazer(fala, texto) {
+  const numero = /^Tarefa (\d+) concluída\./.exec(texto)?.[1];
+  if (!numero) return;
+  const botao = document.createElement("button");
+  botao.className = "desfazer";
+  botao.textContent = "Desfazer";
+  botao.onclick = async () => { if (await enviar(`/reabrir ${numero}`)) botao.remove(); };
+  fala.append(botao);
 }
 
 // Mostra o que ainda não apareceu aqui, venha do notebook ou do celular.
@@ -329,13 +341,15 @@ function cuidarDosLembretes(lembretes, tarefas) {
   const podeAvisar = "Notification" in window && isSecureContext;
   $("avisos").hidden = !podeAvisar || Notification.permission !== "default";
   const mostrados = JSON.parse(localStorage.getItem("mostrados") || "[]");
-  lembretes.filter((lembrete) => lembrete.marcado).forEach(({ numero, texto, quando }) => {
+  lembretes.filter((lembrete) => lembrete.marcado).forEach(({ numero, titulo = "Lembrete", texto, quando }) => {
     const marca = `${numero} ${quando}`;
     if (new Date(quando) > new Date() || mostrados.includes(marca)) return;
     mostrados.push(marca);
-    falar("aviso", `Lembrete: ${texto} (${quando.slice(11)})`);
+    falar("aviso", numero ? `Lembrete: ${texto} (${quando.slice(11)})` : `${titulo}\n${texto}`);
+    // O resumo do dia já conta o que é para hoje.
+    if (!numero) localStorage.setItem("avisado", new Date().toDateString());
     if (podeAvisar && Notification.permission === "granted") {
-      new Notification("Lembrete", { body: texto, icon: "icone.svg", tag: marca, requireInteraction: true });
+      new Notification(titulo, { body: texto, icon: "icone.svg", tag: marca, requireInteraction: true });
     }
   });
   localStorage.setItem("mostrados", JSON.stringify(mostrados.slice(-50)));

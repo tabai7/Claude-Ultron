@@ -36,7 +36,10 @@ import copias
 import ferramentas
 import permissoes
 import repositorios
+import resumo
+import rotinas
 import seguranca
+import som
 import tarefas
 import tela
 import terminal
@@ -235,6 +238,119 @@ class TesteAssistente(unittest.TestCase):
         self.assertEqual(len(tarefas.listar(self.banco)), 2)
         self.comando("/repetir 2 nunca")
         self.assertEqual(self.comando("/concluir 2"), "Tarefa 2 concluída.")
+
+    def test_reabrir_desfaz_a_conclusao(self):
+        self.comando("/tarefa pagar luz")
+        self.assertIn("já está na lista", self.comando("/reabrir 1"))
+        self.comando("/concluir 1")
+        self.assertIn("de volta à lista: pagar luz", self.comando("/reabrir 1"))
+        self.assertIn("[ ] 1. pagar luz", self.comando("/tarefas"))
+        self.assertIn("Não encontrei", self.comando("/reabrir 9"))
+
+    def test_reabrir_nao_deixa_a_repetida_em_dobro(self):
+        self.comando("/tarefa lixo")
+        self.comando("/prazo 1 05/01/2090")
+        self.comando("/repetir 1 semanal")
+        self.comando("/concluir 1")
+        antes = self.comando("/tarefas")
+        self.comando("/reabrir 1")
+        self.assertEqual([um[0] for um in tarefas.listar(self.banco)], [1])
+        self.assertEqual(tarefas.buscar(self.banco, 1)[4], "semanal")
+        # Se a próxima já foi mudada por você, ela fica como está.
+        self.comando("/concluir 1")
+        self.comando("/hora 3 15:00")
+        self.assertIn("não se repete mais", self.comando("/reabrir 1"))
+        self.assertEqual([um[0] for um in tarefas.listar(self.banco)], [1, 3])
+        self.assertEqual(tarefas.buscar(self.banco, 3)[4:], ("semanal", "15:00"))
+        self.assertIn("2.", antes)
+
+    def test_resumo_do_dia(self):
+        hoje, amanha = date.today(), date.today() + timedelta(days=1)
+        tarefas.adicionar(self.banco, "sem prazo")
+        tarefas.adicionar(self.banco, "pagar luz", hoje)
+        tarefas.adicionar(self.banco, "consulta", hoje, "09:30")
+        tarefas.adicionar(self.banco, "remédio", hoje, "08:00")
+        tarefas.repetir(self.banco, 4, "diaria")
+        tarefas.adicionar(self.banco, "multa", hoje - timedelta(days=2))
+        self.assertEqual(
+            resumo.do_dia(self.banco, hoje).splitlines(),
+            ["08:00 remédio", "09:30 consulta", "pagar luz", "Atrasada: multa"],
+        )
+        tarefas.concluir(self.banco, 2)
+        self.assertEqual(
+            resumo.do_dia(self.banco, amanha).splitlines(),
+            ["08:00 remédio", "Atrasada: consulta", "Atrasada: multa"],
+        )
+        for numero in range(20):
+            tarefas.adicionar(self.banco, f"item {numero}", hoje)
+        self.assertIn("e mais 13", resumo.do_dia(self.banco, hoje))
+
+    def test_aviso_do_resumo(self):
+        self.assertEqual(resumo.avisos(self.banco), [])
+        tarefas.adicionar(self.banco, "pagar luz", date.today() + timedelta(days=2))
+        lista = resumo.avisos(self.banco)
+        self.assertEqual(len(lista), resumo.DIAS - 2)
+        self.assertTrue(lista[0]["quando"].endswith("T08:00"))
+        self.assertEqual(lista[0]["texto"], "pagar luz")
+        self.assertIn("às 07:30", self.comando("/resumo 7h30"))
+        self.assertTrue(resumo.avisos(self.banco)[0]["quando"].endswith("T07:30"))
+        self.assertIn("Exemplo", self.comando("/resumo cedo"))
+        self.assertIn("Nada para hoje", self.comando("/resumo"))
+        self.usar("definir_resumo", "")
+        self.assertEqual(resumo.avisos(self.banco), [])
+        self.assertIn("desligado", self.comando("/resumo"))
+
+    def test_rotinas(self):
+        with mock.patch("webbrowser.open", return_value=True) as abrir:
+            salvou = self.comando("/rotina Estudo: google, https://exemplo.com.br/a")
+            self.assertIn("guardada", salvou)
+            self.assertIn("estudo: google", self.comando("/rotina"))
+            abrir.assert_not_called()
+            resultado = self.comando("/rotina estudo")
+            self.assertEqual(abrir.call_count, 2)
+            self.assertIn("https://exemplo.com.br/a", resultado)
+        self.assertIn("Rotinas: estudo", self.comando("/rotina treino"))
+        self.assertIn("Rotinas do usuário: estudo.", self.instrucoes())
+        self.assertIn("apagada", self.comando("/rotina estudo: nunca"))
+        for ruim in (
+            "/rotina a: file:///etc/passwd",
+            "/rotina a: https://bom.com@mau.com",
+            "/rotina a: cmd.exe",
+            "/rotina a:",
+            "/rotina a: " + ", ".join(["google"] * 7),
+        ):
+            self.assertIn("Nada foi salvo", self.comando(ruim))
+        self.assertEqual(rotinas.listar(self.banco), [])
+
+    def test_rotina_criada_pelo_gemini_pede_permissao(self):
+        itens = ["google", "https://exemplo.com.br"]
+        self.usar("criar_rotina", "estudo", itens, resposta="")
+        self.assertEqual(rotinas.listar(self.banco), [])
+        self.assertIn("| https://exemplo.com.br", self.tela.getvalue())
+        self.usar("criar_rotina", "estudo", itens, resposta="sim")
+        self.assertEqual(rotinas.listar(self.banco), [("estudo", itens)])
+
+    def test_som(self):
+        self.assertEqual(som.ler("30%"), ("volume", 30))
+        self.assertEqual(som.ler("mais"), ("aumentar", 0))
+        self.assertEqual(som.ler("menos 20"), ("diminuir", 20))
+        self.assertEqual(som.ler("Próxima"), ("proxima", 0))
+        for ruim in ("", "volume", "alto", "mais x"):
+            self.assertIn("Exemplos", self.comando(f"/som {ruim}"))
+        with (
+            mock.patch("som.sys.platform", "win32"),
+            mock.patch("som.apertar") as apertar,
+        ):
+            self.assertIn("30%", self.comando("/som 30"))
+            self.assertEqual(
+                apertar.call_args_list,
+                [mock.call(som.DIMINUIR, 50), mock.call(som.AUMENTAR, 15)],
+            )
+            self.usar("controlar_som", "aumentar", 1)
+            apertar.assert_called_with(som.AUMENTAR, 1)
+            self.assertIn("Use uma destas", self.usar("controlar_som", "explodir"))
+        with mock.patch("som.sys.platform", "linux"):
+            self.assertIn("Windows", self.comando("/som mudo"))
 
     def test_calculo_da_proxima_data(self):
         def proxima(prazo, repete, hoje):

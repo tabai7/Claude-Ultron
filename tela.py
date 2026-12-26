@@ -30,6 +30,7 @@ import comandos
 import conversa
 import copias
 import memorias
+import resumo
 import seguranca
 import tarefas
 from personalidade import NOME
@@ -177,7 +178,7 @@ class Assistente:
                 for tarefa in tarefas.listar(dados, concluidas=0)
             ]
             quantidade = len(memorias.listar(dados))
-            lembretes = tarefas.lembretes(dados)
+            lembretes = tarefas.lembretes(dados) + resumo.avisos(dados)
         pedido = self.pedido
         if pedido:
             pedido = {

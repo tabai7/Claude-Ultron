@@ -4,24 +4,36 @@ Cada função recebe o banco e o texto depois do comando, e devolve a resposta.
 """
 
 import sqlite3
-import unicodedata
+from datetime import date
 
 import arquivos
 import atalhos
 import copias
 import memorias
 import permissoes
+import resumo
+import rotinas
+import som
 import tarefas
 
 AJUDA = """/tarefa comprar pão     adiciona uma tarefa
 /tarefas                mostra a lista
 /concluir 1             marca a tarefa 1 como feita
+/reabrir 1              desfaz a conclusão da tarefa 1
 /prazo 1 27/12/2026     define o prazo da tarefa 1
 /hora 1 15:30           avisa nesse horário (/hora 1 nunca tira o horário)
 /repetir 1 mensal       repete a tarefa (diaria, semanal, mensal ou nunca)
 /apagar 1               apaga a tarefa 1 de vez
+/resumo                 mostra o resumo de hoje
+/resumo 07:30           muda a hora do aviso com o resumo (/resumo nunca desliga)
 /abrir youtube          abre um site ou programa da lista
 /abrir                  mostra a lista do que pode ser aberto
+/rotina estudo: google, bloco de notas
+                        cria uma rotina, que abre tudo isso de uma vez
+/rotina estudo          abre a rotina (/rotina estudo: nunca apaga)
+/rotina                 mostra as suas rotinas
+/som 30                 põe o volume do notebook em 30%
+/som mais               ou menos, mudo, pausar, tocar, próxima, anterior
 /procurar contrato      procura arquivos pelo nome
 /lembrar gosto de café  guarda um fato sobre você
 /memorias               mostra os fatos guardados
@@ -63,6 +75,13 @@ def concluir(banco, texto):
     return tarefas.concluir(banco, numero)
 
 
+def reabrir(banco, texto):
+    numero = ler_numero(texto)
+    if numero is None:
+        return "Informe o número da tarefa. Exemplo: /reabrir 1"
+    return tarefas.reabrir(banco, numero)
+
+
 def prazo(banco, texto):
     parte_numero, _, parte_data = texto.partition(" ")
     numero, data = ler_numero(parte_numero), tarefas.ler_data(parte_data.strip())
@@ -97,10 +116,45 @@ def apagar(banco, texto):
     return f"Não encontrei a tarefa {numero}."
 
 
+def ver_resumo(banco, texto):
+    if texto:
+        hora = tarefas.ler_hora(texto)
+        if hora is None and texto.lower() != "nunca":
+            return "Informe o horário. Exemplo: /resumo 07:30"
+        return resumo.definir(banco, hora)
+    hora = resumo.horario(banco)
+    aviso = f"O aviso chega às {hora}." if hora else "O aviso está desligado."
+    return f"{resumo.do_dia(banco, date.today()) or 'Nada para hoje.'}\n\n{aviso}"
+
+
 def abrir(banco, texto):
     if not texto:
         return "Posso abrir: " + ", ".join(atalhos.nomes())
     return atalhos.abrir(texto)
+
+
+def rotina(banco, texto):
+    if not texto:
+        linhas = [
+            f"{nome}: {', '.join(itens)}" for nome, itens in rotinas.listar(banco)
+        ]
+        return "\n".join(linhas) or "Nenhuma rotina ainda. Veja como criar em /ajuda"
+    nome, criar, lista = texto.partition(":")
+    nome = nome.strip()
+    if not criar:
+        return rotinas.abrir(banco, nome)
+    if lista.strip().lower() == "nunca":
+        apagou = rotinas.apagar(banco, nome)
+        return f"Rotina {nome} apagada." if apagou else f"Não tenho a rotina {nome}."
+    itens = [item.strip() for item in lista.split(",") if item.strip()]
+    return rotinas.guardar(banco, nome, itens)
+
+
+def controlar_som(banco, texto):
+    pedido = som.ler(texto)
+    if pedido is None:
+        return "Exemplos: /som 30, /som mais, /som menos 20, /som mudo, /som pausar"
+    return som.executar(*pedido)
 
 
 def procurar(banco, texto):
@@ -155,11 +209,16 @@ COMANDOS = {
     "/tarefa": tarefa,
     "/tarefas": listar_tarefas,
     "/concluir": concluir,
+    "/reabrir": reabrir,
     "/prazo": prazo,
     "/hora": hora,
     "/repetir": repetir,
     "/apagar": apagar,
+    "/resumo": ver_resumo,
     "/abrir": abrir,
+    "/rotina": rotina,
+    "/rotinas": rotina,
+    "/som": controlar_som,
     "/procurar": procurar,
     "/lembrar": lembrar,
     "/memorias": listar_memorias,
@@ -169,17 +228,11 @@ COMANDOS = {
 }
 
 
-def sem_acentos(texto):
-    """Transforma "/Memórias" em "/memorias". O teclado do celular corrige sozinho."""
-    separado = unicodedata.normalize("NFD", texto.lower())
-    return "".join(letra for letra in separado if not unicodedata.combining(letra))
-
-
 def executar(banco, mensagem):
     """Executa um comando e devolve o texto da resposta."""
     nome, *resto = mensagem.split(maxsplit=1)
     texto = "".join(resto)
-    funcao = COMANDOS.get(sem_acentos(nome))
+    funcao = COMANDOS.get(atalhos.sem_acentos(nome))
     if funcao is None:
         return "Comando desconhecido. Digite /ajuda para ver os comandos."
     return funcao(banco, texto.strip())

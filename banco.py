@@ -5,6 +5,8 @@ from pathlib import Path
 
 import memorias
 import permissoes
+import resumo
+import rotinas
 import tarefas
 
 # O banco fica na mesma pasta do programa.
@@ -14,6 +16,6 @@ ARQUIVO = Path(__file__).with_name("dados.db")
 def abrir(arquivo=None):
     """Abre o banco do Ultron, pronto para uso."""
     conexao = sqlite3.connect(arquivo or ARQUIVO)
-    for modulo in (tarefas, memorias, permissoes):
+    for modulo in (tarefas, memorias, permissoes, resumo, rotinas):
         modulo.criar_tabela(conexao)
     return conexao
