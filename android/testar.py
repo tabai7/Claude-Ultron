@@ -274,7 +274,8 @@ def main():
         print("ok: recusa endereço de fora da rede de casa")
 
         # Para o emulador, 10.0.2.2 é o computador onde ele está rodando.
-        tocar(esperar("", tipo="EditText"))
+        tocar(esperar("8.8.8.8", tipo="EditText"))  # continua ali, para corrigir
+        adb("shell", "input", "keyevent", "MOVE_END", *["DEL"] * 7)
         escrever("10.0.2.2")
         tocar(esperar("Conectar", tipo="Button"))
         esperar(celular.codigo())
