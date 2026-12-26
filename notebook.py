@@ -18,9 +18,9 @@ ENERGIA = {
     "bloquear": "Notebook bloqueado.",
     "suspender": "O notebook vai suspender. O celular perde a conexão com ele.",
     "desligar": f"O notebook desliga em {ESPERA_DESLIGAR} segundos. "
-    "Para desistir: /notebook cancelar",
+    "Para desistir, escreva: notebook cancelar",
     "reiniciar": f"O notebook reinicia em {ESPERA_DESLIGAR} segundos. "
-    "Para desistir: /notebook cancelar",
+    "Para desistir, escreva: notebook cancelar",
     "cancelar": "Desligamento cancelado.",
 }
 PERDE = "Os programas abertos são fechados. Salve antes o que estiver fazendo."

@@ -1,9 +1,12 @@
-"""Comandos que começam com "/". Nenhum deles envia dados ao Gemini.
+"""Os comandos do Ultron. Nenhum deles envia dados ao Gemini.
+
+Eles podem ser escritos com "/", como aqui, ou sem ela: veja sem_barra.py.
 
 Cada função recebe o banco e o texto depois do comando, e devolve a resposta.
 """
 
 import contextlib
+import re
 import sqlite3
 from datetime import date, timedelta
 
@@ -22,39 +25,44 @@ import rotinas
 import som
 import tarefas
 
-AJUDA = """/tarefa comprar pão     adiciona uma tarefa
-/tarefas                mostra a lista
-/concluir 1             marca a tarefa 1 como feita
-/reabrir 1              desfaz a conclusão da tarefa 1
-/prazo 1 27/12/2026     define o prazo da tarefa 1
-/hora 1 15:30           avisa nesse horário (/hora 1 nunca tira o horário)
-/repetir 1 mensal       repete a tarefa (diaria, semanal, mensal ou nunca)
-/apagar 1               apaga a tarefa 1 de vez
-/resumo                 mostra o resumo de hoje
-/resumo 07:30           muda a hora do aviso com o resumo (/resumo nunca desliga)
-/agenda                 mostra os compromissos dos próximos 7 dias
-/abrir youtube          abre um site ou programa da lista
-/abrir                  mostra a lista do que pode ser aberto
-/rotina estudo: google, bloco de notas
+AJUDA = """Escreva do seu jeito, como em uma conversa. Estes comandos são feitos na hora,
+sem usar o Gemini, e não precisam de barra:
+
+tarefa comprar pão      adiciona uma tarefa
+tarefas                 mostra a lista
+concluir 1              marca a tarefa 1 como feita
+reabrir 1               desfaz a conclusão da tarefa 1
+prazo 1 27/12/2026      define o prazo da tarefa 1
+hora 1 15:30            avisa nesse horário (hora 1 nunca tira o horário)
+repetir 1 mensal        repete a tarefa (diaria, semanal, mensal ou nunca)
+apagar 1                apaga a tarefa 1 de vez
+resumo                  mostra o resumo de hoje
+resumo 07:30            muda a hora do aviso com o resumo (resumo nunca desliga)
+agenda                  mostra os compromissos dos próximos 7 dias
+abrir youtube           abre um site ou programa da lista
+atalhos                 mostra a lista do que pode ser aberto
+rotina estudo: google, bloco de notas
                         cria uma rotina, que abre tudo isso de uma vez
-/rotina estudo          abre a rotina (/rotina estudo: nunca apaga)
-/rotina                 mostra as suas rotinas
-/som 30                 põe o volume do notebook em 30%
-/som mais               ou menos, mudo, pausar, tocar, próxima, anterior
-/notebook bloquear      ou suspender, desligar, reiniciar, cancelar
-/tempo São Paulo        mostra a previsão do tempo
-/procurar contrato      procura arquivos pelo nome
-/lembrar gosto de café  guarda um fato sobre você
-/memorias               mostra os fatos guardados
-/esquecer 1             apaga o fato 1 de vez
-/permissoes             mostra o que você autorizou ou recusou
-/conexoes               mostra os serviços ligados ao Ultron
-/conectar clima api https://api.exemplo.com
+rotina estudo           abre a rotina (rotina estudo: nunca apaga)
+rotinas                 mostra as suas rotinas
+som 30                  põe o volume do notebook em 30%
+som mais                ou menos, mudo, pausar, tocar, próxima, anterior
+notebook bloquear       ou suspender, desligar, reiniciar, cancelar
+tempo em São Paulo      mostra a previsão do tempo
+procurar arquivo conta  procura arquivos pelo nome
+lembrar: gosto de café  guarda um fato sobre você
+memórias                mostra os fatos guardados
+esquecer 1              apaga o fato 1 de vez
+permissões              mostra o que você autorizou ou recusou
+conexões                mostra os serviços ligados ao Ultron
+conectar clima api https://api.exemplo.com
                         liga um serviço (api ou mcp)
-/desconectar clima      desliga esse serviço
-/claude                 deixa o aplicativo do Claude usar o Ultron
-/copia                  faz uma cópia de segurança agora
-/ajuda                  mostra esta ajuda"""
+desconectar clima       desliga esse serviço
+claude                  deixa o aplicativo do Claude usar o Ultron
+cópia                   faz uma cópia de segurança agora
+ajuda                   mostra esta ajuda
+
+Com a barra, como em /apagar 1, eles também funcionam e não pedem permissão."""
 
 
 def ler_numero(texto):
@@ -71,7 +79,7 @@ def ajuda(banco, texto):
 
 def tarefa(banco, texto):
     if not texto:
-        return "Escreva a tarefa. Exemplo: /tarefa comprar pão"
+        return "Escreva a tarefa. Exemplo: tarefa comprar pão"
     return f"Tarefa {tarefas.adicionar(banco, texto)} adicionada: {texto}"
 
 
@@ -85,14 +93,14 @@ def listar_tarefas(banco, texto):
 def concluir(banco, texto):
     numero = ler_numero(texto)
     if numero is None:
-        return "Informe o número da tarefa. Exemplo: /concluir 1"
+        return "Informe o número da tarefa. Exemplo: concluir 1"
     return tarefas.concluir(banco, numero)
 
 
 def reabrir(banco, texto):
     numero = ler_numero(texto)
     if numero is None:
-        return "Informe o número da tarefa. Exemplo: /reabrir 1"
+        return "Informe o número da tarefa. Exemplo: reabrir 1"
     return tarefas.reabrir(banco, numero)
 
 
@@ -100,7 +108,7 @@ def prazo(banco, texto):
     parte_numero, _, parte_data = texto.partition(" ")
     numero, data = ler_numero(parte_numero), tarefas.ler_data(parte_data.strip())
     if numero is None or data is None:
-        return "Informe o número e a data. Exemplo: /prazo 1 27/12/2026"
+        return "Informe o número e a data. Exemplo: prazo 1 27/12/2026"
     return tarefas.definir_prazo(banco, numero, data)
 
 
@@ -109,7 +117,7 @@ def hora(banco, texto):
     numero, horario = ler_numero(parte_numero), tarefas.ler_hora(parte_hora)
     tirar = parte_hora.strip().lower() == "nunca"
     if numero is None or (horario is None and not tirar):
-        return "Informe o número e o horário. Exemplo: /hora 1 15:30"
+        return "Informe o número e o horário. Exemplo: hora 1 15:30"
     return tarefas.definir_hora(banco, numero, horario)
 
 
@@ -117,14 +125,14 @@ def repetir(banco, texto):
     parte_numero, _, frequencia = texto.partition(" ")
     numero = ler_numero(parte_numero)
     if numero is None:
-        return "Informe o número e a frequência. Exemplo: /repetir 1 mensal"
+        return "Informe o número e a frequência. Exemplo: repetir 1 mensal"
     return tarefas.repetir(banco, numero, frequencia)
 
 
 def apagar(banco, texto):
     numero = ler_numero(texto)
     if numero is None:
-        return "Informe o número da tarefa. Exemplo: /apagar 1"
+        return "Informe o número da tarefa. Exemplo: apagar 1"
     if tarefas.apagar(banco, numero):
         return f"Tarefa {numero} apagada."
     return f"Não encontrei a tarefa {numero}."
@@ -134,7 +142,7 @@ def ver_resumo(banco, texto):
     if texto:
         hora = tarefas.ler_hora(texto)
         if hora is None and texto.lower() != "nunca":
-            return "Informe o horário. Exemplo: /resumo 07:30"
+            return "Informe o horário. Exemplo: resumo 07:30"
         return resumo.definir(banco, hora)
     if agenda.ligada():
         # Sem internet, mostra o que já tinha sido lido.
@@ -169,7 +177,7 @@ def rotina(banco, texto):
         linhas = [
             f"{nome}: {', '.join(itens)}" for nome, itens in rotinas.listar(banco)
         ]
-        return "\n".join(linhas) or "Nenhuma rotina ainda. Veja como criar em /ajuda"
+        return "\n".join(linhas) or "Nenhuma rotina ainda. Veja como criar em ajuda"
     nome, criar, lista = texto.partition(":")
     nome = nome.strip()
     if not criar:
@@ -184,7 +192,7 @@ def rotina(banco, texto):
 def controlar_som(banco, texto):
     pedido = som.ler(texto)
     if pedido is None:
-        return "Exemplos: /som 30, /som mais, /som menos 20, /som mudo, /som pausar"
+        return "Exemplos: som 30, som mais, som menos 20, som mudo, som pausar"
     return som.executar(*pedido)
 
 
@@ -192,8 +200,9 @@ def procurar(banco, texto):
     pasta = arquivos.pasta_escolhida()
     if pasta is None:
         return "Escolha uma pasta que exista em PASTA_ARQUIVOS, no arquivo .env."
+    texto = re.sub(r"^arquivos? ", "", texto, flags=re.IGNORECASE)
     if not texto:
-        return "Informe parte do nome. Exemplo: /procurar contrato"
+        return "Informe parte do nome. Exemplo: procurar arquivo contrato"
     encontrados = [str(caminho) for caminho in arquivos.procurar(pasta, texto)]
     if len(encontrados) == arquivos.LIMITE:
         encontrados.append(f"Mostrando só os primeiros {arquivos.LIMITE}.")
@@ -202,7 +211,7 @@ def procurar(banco, texto):
 
 def lembrar(banco, texto):
     if not texto:
-        return "Escreva o fato. Exemplo: /lembrar gosto de café"
+        return "Escreva o fato. Exemplo: lembrar: gosto de café"
     return f"Memória {memorias.guardar(banco, texto)} guardada: {texto}"
 
 
@@ -214,7 +223,7 @@ def listar_memorias(banco, texto):
 def esquecer(banco, texto):
     numero = ler_numero(texto)
     if numero is None:
-        return "Informe o número da memória. Exemplo: /esquecer 1"
+        return "Informe o número da memória. Exemplo: esquecer 1"
     if memorias.esquecer(banco, numero):
         return f"Memória {numero} apagada."
     return f"Não encontrei a memória {numero}."
@@ -240,25 +249,26 @@ def controlar_notebook(banco, texto):
 
 
 def tempo(banco, texto):
-    return clima.previsao(texto) if texto else "Diga a cidade. Exemplo: /tempo Recife"
+    texto = re.sub(r"^em ", "", texto, flags=re.IGNORECASE)
+    return clima.previsao(texto) if texto else "Diga a cidade. Exemplo: tempo em Recife"
 
 
 def listar_conexoes(banco, texto):
     linhas = [f"{nome} ({tipo}): {onde}" for nome, tipo, onde in conexoes.listar(banco)]
-    return "\n".join(linhas) or "Nenhuma conexão. Veja como criar uma em /ajuda"
+    return "\n".join(linhas) or "Nenhuma conexão. Veja como criar uma em ajuda"
 
 
 def conectar(banco, texto):
     partes = texto.split()
     if len(partes) != 3:
-        return "Exemplo: /conectar clima api https://api.exemplo.com"
+        return "Exemplo: conectar clima api https://api.exemplo.com"
     return conexoes.guardar(banco, partes[0], partes[1].lower(), partes[2])
 
 
 def desconectar(banco, texto):
     if conexoes.apagar(banco, texto):
         return f"Conexão {texto} apagada."
-    return "Não tenho essa conexão. Veja a lista em /conexoes"
+    return "Não tenho essa conexão. Veja a lista em conexoes"
 
 
 def ligar_claude(banco, texto):
@@ -278,6 +288,7 @@ COMANDOS = {
     "/resumo": ver_resumo,
     "/agenda": ver_agenda,
     "/abrir": abrir,
+    "/atalhos": abrir,
     "/rotina": rotina,
     "/rotinas": rotina,
     "/som": controlar_som,
@@ -302,5 +313,5 @@ def executar(banco, mensagem):
     texto = "".join(resto)
     funcao = COMANDOS.get(atalhos.sem_acentos(nome))
     if funcao is None:
-        return "Comando desconhecido. Digite /ajuda para ver os comandos."
+        return "Comando desconhecido. Escreva ajuda para ver os comandos."
     return funcao(banco, texto.strip())

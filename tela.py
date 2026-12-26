@@ -35,6 +35,7 @@ import copias
 import memorias
 import resumo
 import seguranca
+import sem_barra
 import tarefas
 from personalidade import NOME
 
@@ -163,6 +164,11 @@ class Assistente:
             if mensagem.startswith("/") and not foto:
                 texto = comandos.executar(dados, mensagem)
                 return [{"tipo": "aviso", "texto": texto}]
+            # Uma pergunta falada espera uma resposta falada, que só o Gemini monta.
+            if not foto and not voz:
+                texto = sem_barra.executar(dados, mensagem, self.perguntar, app)
+                if texto is not None:
+                    return [{"tipo": "aviso", "texto": texto}]
             avisos, ordens = [], []
             partes = self.gemini.enviar(
                 dados,

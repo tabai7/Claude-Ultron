@@ -227,14 +227,14 @@ def repetir(banco, numero, frequencia):
     """Faz a tarefa se repetir e devolve uma frase com o resultado."""
     frequencia = frequencia.strip().lower().replace("á", "a")
     if frequencia not in (*FREQUENCIAS, "nunca"):
-        return "Use diaria, semanal, mensal ou nunca. Exemplo: /repetir 1 mensal"
+        return "Use diaria, semanal, mensal ou nunca. Exemplo: repetir 1 mensal"
     tarefa = buscar(banco, numero)
     if motivo := impedimento(tarefa, numero):
         return motivo
     if frequencia == "nunca":
         repete = None
     elif not tarefa[3]:
-        return f"Defina antes um prazo. Exemplo: /prazo {numero} 05/01/2027"
+        return f"Defina antes um prazo. Exemplo: prazo {numero} 05/01/2027"
     elif frequencia == "mensal":
         repete = f"mensal:{date.fromisoformat(tarefa[3]).day}"
     else:

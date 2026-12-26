@@ -420,7 +420,10 @@ def criar_ferramentas(
         if not nome:
             lista = conexoes.listar(banco)
             linhas = [f"{um[0]} ({um[1]}): {um[2]}" for um in lista]
-            return "\n".join(linhas) or "Nenhuma. O usuário cria uma com /conectar."
+            return (
+                "\n".join(linhas)
+                or "Nenhuma. O usuário cria uma escrevendo: conectar nome mcp https://endereço"
+            )
         try:
             conexao = conexoes.buscar(banco, nome)
             if not permitido(f"perguntar a {nome} o que ela sabe fazer"):

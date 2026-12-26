@@ -6,6 +6,7 @@ import conversa
 import copias
 import permissoes
 import seguranca
+import sem_barra
 import tarefas
 from personalidade import NOME
 
@@ -16,6 +17,10 @@ def responder(gemini, dados, mensagem):
         print(f"[{seguranca.BLOQUEADO}]\n")
     elif mensagem.startswith("/"):
         print(comandos.executar(dados, mensagem) + "\n")
+    elif (
+        texto := sem_barra.executar(dados, mensagem, permissoes.perguntar_no_terminal)
+    ) is not None:
+        print(texto + "\n")
     else:
         print(f"{NOME}: ", end="", flush=True)
         for pedaco in gemini.enviar(
@@ -32,7 +37,7 @@ def main():
     gemini = conversa.Conversa()
     dados = banco.abrir()
     print(f"{NOME} online. Digite 'sair' para encerrar.")
-    print("Digite /ajuda para ver os comandos.\n")
+    print("Escreva do seu jeito, ou ajuda para ver os comandos.\n")
 
     aviso = copias.copiar_se_preciso(dados)
     if aviso:

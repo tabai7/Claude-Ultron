@@ -138,28 +138,32 @@ aumente o número em `android/versao.txt` e rode `android/montar.sh`.
 
 | Comando | O que faz |
 |---|---|
-| `/tarefa comprar pão` | Adiciona uma tarefa |
-| `/tarefas` | Mostra a lista |
-| `/concluir 1` | Marca a tarefa 1 como feita |
-| `/reabrir 1` | Desfaz a conclusão, se foi engano |
-| `/prazo 1 27/12/2026` | Define o prazo da tarefa 1 |
-| `/hora 1 15:30` | Avisa nesse horário (`/hora 1 nunca` tira o horário) |
-| `/repetir 1 mensal` | Repete a tarefa: diaria, semanal, mensal ou nunca |
-| `/apagar 1` | Apaga a tarefa 1 de vez |
-| `/ajuda` | Mostra os comandos |
+| `tarefa comprar pão` | Adiciona uma tarefa |
+| `tarefas` | Mostra a lista |
+| `concluir 1` | Marca a tarefa 1 como feita |
+| `reabrir 1` | Desfaz a conclusão, se foi engano |
+| `prazo 1 27/12/2026` | Define o prazo da tarefa 1 |
+| `hora 1 15:30` | Avisa nesse horário (`hora 1 nunca` tira o horário) |
+| `repetir 1 mensal` | Repete a tarefa: diaria, semanal, mensal ou nunca |
+| `apagar 1` | Apaga a tarefa 1 de vez |
+| `ajuda` | Mostra todos os comandos |
+
+Não precisa de barra. O que for claramente um comando é feito na hora, e o resto vira
+conversa com o Gemini. O que apaga ou desliga pede a sua permissão. A forma antiga, como
+`/apagar 1`, continua valendo e age direto, sem perguntar.
 
 Você também pode pedir conversando: "me lembra de comprar pão amanhã" ou
 "o que falta fazer?". As linhas entre colchetes, como
 `[Tarefa 1 adicionada: comprar pão]`, confirmam o que foi salvo de verdade.
 
 As tarefas ficam no arquivo `dados.db`, na pasta do projeto, e não vão para o
-GitHub. Os comandos com `/` não usam o Gemini. Ao pedir pela conversa, o texto
+GitHub. Estes comandos não usam o Gemini. Ao pedir pela conversa, o texto
 das tarefas é enviado ao Gemini.
 
 Ao concluir uma tarefa repetida, o Ultron cria a próxima sozinho. A lista mostra todas
 as pendentes e só as 10 últimas concluídas; as outras continuam guardadas.
 
-Concluiu por engano? Toque em "Desfazer", ao lado do aviso, ou use `/reabrir`. Se a
+Concluiu por engano? Toque em "Desfazer", ao lado do aviso, ou use `reabrir`. Se a
 tarefa era repetida, a próxima vez que tinha sido criada sai da lista.
 
 ## Foto vira tarefa
@@ -179,12 +183,12 @@ Todo dia às 8h, chega um aviso com as tarefas de hoje e as atrasadas. Em um dia
 não chega aviso. No celular, ele funciona como os lembretes, com o notebook desligado, e
 já leva os próximos 7 dias.
 
-- `/resumo` mostra o de hoje na hora.
-- `/resumo 07:30` muda o horário e `/resumo nunca` desliga.
+- `resumo` mostra o de hoje na hora.
+- `resumo 07:30` muda o horário e `resumo nunca` desliga.
 
 ## Lembretes
 
-Peça "me avisa às 15h para ligar para o banco" ou use `/hora`. Uma tarefa com prazo e
+Peça "me avisa às 15h para ligar para o banco" ou use `hora`. Uma tarefa com prazo e
 sem horário aparece no resumo do dia. Nos dias sem resumo, o celular avisa às 9 da manhã.
 
 **No celular**, o próprio Android dá o aviso na hora certa, com o aplicativo fechado e o
@@ -202,13 +206,13 @@ nas configurações do Android a bateria do Ultron e escolha "Sem restrições".
 
 A camada gratuita às vezes fica lotada ou atinge o limite. Nesse caso, o Ultron usa
 sozinho um segundo modelo gratuito, sem perder o assunto. Os dois modelos podem ser
-trocados no `.env`, em `GEMINI_MODEL` e `GEMINI_MODEL_RESERVA`. Os comandos com `/`
+trocados no `.env`, em `GEMINI_MODEL` e `GEMINI_MODEL_RESERVA`. Os comandos
 funcionam sempre, porque não usam o Gemini.
 
 ## Cópias de segurança
 
 Uma vez por dia, o Ultron copia o `dados.db` para a pasta `copias` e
-guarda as 7 mais novas. Use `/copia` para copiar na hora. Para se proteger também
+guarda as 7 mais novas. Use `cópia` para copiar na hora. Para se proteger também
 de perda ou defeito do notebook, coloque em `PASTA_COPIAS`, no `.env`, uma pasta do
 OneDrive ou do Google Drive.
 
@@ -217,13 +221,13 @@ troque o nome dele para `dados.db`.
 
 ## Memória
 
-Peça "lembre que eu sou vegetariano" ou use `/lembrar`. Veja a lista com
-`/memorias` e apague com `/esquecer 1`. Os fatos ficam no `dados.db` e são
+Peça "lembre que eu sou vegetariano" ou use `lembrar: gosto de café`. Veja a lista com
+`memórias` e apague com `esquecer 1`. Os fatos ficam no `dados.db` e são
 enviados ao Gemini em cada conversa, então não guarde senhas nem dados sensíveis.
 
 ## Abrir sites e programas
 
-Use `/abrir youtube` ou peça na conversa: "abre a calculadora". O que está nas
+Use `abrir youtube` ou peça na conversa: "abre a calculadora". O que está nas
 listas de `atalhos.py`, que você pode editar, abre direto. Outros sites pedem a sua
 permissão.
 
@@ -240,7 +244,7 @@ Só no Windows. Na conversa, cada um destes pedidos mostra antes o que vai acont
   autorizar, vai para o Gemini e não fica guardada. Feche antes o que for particular.
 - **Arquivos:** "coloca o contrato na pasta casa". Veja "Arquivos".
 
-Pelo comando, `/notebook bloquear` (ou `suspender`, `desligar`, `reiniciar`, `cancelar`)
+Pelo comando, `notebook bloquear` (ou `suspender`, `desligar`, `reiniciar`, `cancelar`)
 faz na hora, sem perguntar. Suspenso ou desligado, o notebook não responde ao celular.
 
 O Ultron não digita, não mexe no mouse e não executa códigos escritos pelo Gemini: um
@@ -265,7 +269,7 @@ pedidos valem para o celular de onde você está falando.
 
 ## Previsão do tempo
 
-"Vai chover amanhã em Recife?" ou `/tempo Recife`. Os dados são do Open-Meteo, gratuito e
+"Vai chover amanhã em Recife?" ou `tempo em Recife`. Os dados são do Open-Meteo, gratuito e
 sem chave, que recebe só o nome da cidade.
 
 ## Conexões: MCP e APIs
@@ -293,7 +297,7 @@ antes: `CHAVE_CAMBIO=X-Api-Key: a_chave`. Serviços que só entram com uma pági
 (OAuth) não funcionam.
 
 Depois, peça "o que a conexão notas sabe fazer?". Cada uso mostra o que será enviado e
-espera a sua permissão. `/conexoes` mostra a lista e `/desconectar notas` tira uma.
+espera a sua permissão. `conexões` mostra a lista e `desconectar notas` tira uma.
 
 Só ligue serviços em que você confia: eles recebem o que você autorizar.
 
@@ -302,7 +306,7 @@ Só ligue serviços em que você confia: eles recebem o que você autorizar.
 No notebook, o aplicativo do Claude também pode dar ordens ao Ultron:
 
 1. Instale o Claude em https://claude.ai/download, entre na sua conta e feche-o.
-2. No Ultron, digite `/claude`.
+2. No Ultron, digite `claude`.
 3. Abra o Claude e peça: "veja minhas tarefas no Ultron".
 
 As tarefas são as mesmas da tela e do celular. As permissões aparecem em uma janela do
@@ -311,7 +315,7 @@ vai para o Claude, e não para o Gemini. Funciona só no aplicativo do notebook,
 site nem no celular. Depois de ler um arquivo ou site, o Claude passa a pedir permissão
 para tudo, até ser aberto de novo.
 
-Se você mudar a pasta do Ultron de lugar, use `/claude` outra vez.
+Se você mudar a pasta do Ultron de lugar, use `claude` outra vez.
 
 ## Rotinas
 
@@ -322,14 +326,14 @@ abre o youtube e o bloco de notas" ou use o comando:
 /rotina estudo: youtube, bloco de notas, https://www.exemplo.com.br
 ```
 
-Depois, `/rotina estudo` ou "abre a rotina de estudo". Cada uma tem até 6 itens, que são
-nomes das listas de `atalhos.py` ou endereços com `https://`. `/rotina` mostra todas e
-`/rotina estudo: nunca` apaga. Tudo abre no notebook, mesmo com o pedido vindo do celular.
+Depois, `rotina estudo` ou "abre a rotina de estudo". Cada uma tem até 6 itens, que são
+nomes das listas de `atalhos.py` ou endereços com `https://`. `rotinas` mostra todas e
+`rotina estudo: nunca` apaga. Tudo abre no notebook, mesmo com o pedido vindo do celular.
 
 ## Volume e música
 
-Só no Windows. Peça "abaixa o som", "volume em 30" ou "pausa a música", ou use `/som 30`,
-`/som mais`, `/som menos 20`, `/som mudo`, `/som pausar`, `/som próxima` e `/som anterior`.
+Só no Windows. Peça "abaixa o som", "volume em 30" ou "pausa a música", ou use `som 30`,
+`som mais`, `som menos 20`, `som mudo`, `som pausar`, `som próxima` e `som anterior`.
 
 O Ultron aperta as teclas de som do teclado. Ele não vê o volume nem a música: "pausar"
 com nada tocando pode começar a tocar, e a porcentagem é aproximada.
@@ -348,7 +352,7 @@ O Ultron mostra os seus compromissos, mas não consegue criar, mudar nem apagar 
 Quem tiver esse endereço vê a sua agenda toda: não o envie a ninguém. Se ele vazar, use
 "Redefinir", na mesma página do Google.
 
-- `/agenda` mostra os próximos 7 dias, sem usar o Gemini.
+- `agenda` mostra os próximos 7 dias, sem usar o Gemini.
 - Os compromissos também entram no resumo do dia.
 - Se você perguntar na conversa, o Ultron pede permissão para enviar ao Gemini os
   compromissos daquele período.
@@ -359,7 +363,7 @@ Quem tiver esse endereço vê a sua agenda toda: não o envie a ninguém. Se ele
 
 Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`. O Ultron só trabalha dentro dela.
 
-- `/procurar contrato` busca pelo nome, sem enviar nada ao Gemini.
+- `procurar arquivo contrato` busca pelo nome, sem enviar nada ao Gemini.
 - Na conversa, você pode pedir para procurar, ler um arquivo (`.pdf`, `.txt`,
   `.md` ou `.csv`) ou criar uma nota nova. Isso pede a sua permissão.
 - Um PDF longo é lido em partes. Um PDF digitalizado, que é só foto das páginas, ou com
@@ -397,7 +401,7 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 ```
 
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
-`/permissoes`. Pedem permissão, na conversa: apagar tarefas, guardar o que leu em uma foto,
+`permissões`. Pedem permissão, na conversa: apagar tarefas, guardar o que leu em uma foto,
 criar rotinas, abrir sites e programas fora da lista, procurar, ler, criar ou mover
 arquivos, ver a agenda ou a tela, mexer na energia do notebook, usar as conexões e tudo do
 GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.

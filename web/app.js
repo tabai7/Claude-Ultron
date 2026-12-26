@@ -139,7 +139,8 @@ function mostrarEntrada() {
 function falar(tipo, texto) {
   const fala = document.createElement("div");
   fala.className = `fala ${tipo}`;
-  fala.textContent = texto;
+  // Os botões da tela enviam comandos com a barra. Ela não precisa aparecer.
+  fala.textContent = tipo === "minha" ? texto.replace(/^\//, "") : texto;
   if (tipo === "aviso") oferecerDesfazer(fala, texto);
   $("falas").append(fala);
   fala.scrollIntoView({ block: "end" });

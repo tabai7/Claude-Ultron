@@ -54,7 +54,7 @@ def guardar(banco, nome, tipo, endereco):
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,29}", nome):
         return "Nada foi salvo. No nome, use só letras e números, sem espaços."
     if tipo not in ("mcp", "api") or not endereco_valido(endereco):
-        return "Nada foi salvo. Exemplo: /conectar clima api https://api.exemplo.com"
+        return "Nada foi salvo. Exemplo: conectar clima api https://api.exemplo.com"
     with banco:
         banco.execute(
             "INSERT OR REPLACE INTO conexoes VALUES (?, ?, ?)", (nome, tipo, endereco)
@@ -79,7 +79,7 @@ def buscar(banco, nome):
     for conexao in listar(banco):
         if conexao[0] == atalhos.sem_acentos(nome):
             return conexao
-    raise ErroConexao(f"Não tenho a conexão {nome}. Veja a lista em /conexoes")
+    raise ErroConexao(f"Não tenho a conexão {nome}. Para ver a lista, escreva conexões")
 
 
 def nome_da_chave(nome):

@@ -1,7 +1,7 @@
 """Deixa o aplicativo do Claude, no notebook, dar ordens ao Ultron.
 
 O Claude abre este arquivo sozinho e conversa com ele por MCP, um padrão para ligar
-assistentes a programas. Para configurar, use o comando /claude no Ultron. As permissões
+assistentes a programas. Para configurar, escreva claude no Ultron. As permissões
 aparecem em uma janela do Windows, que o Claude não consegue responder.
 """
 
