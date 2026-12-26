@@ -538,7 +538,7 @@ class TesteAssistente(unittest.TestCase):
             resposta.status_code = 401
             erro = self.usar("listar_repositorios", resposta="sim")
             self.assertIn("recusou o token", erro)
-        self.assertTrue(repositorios.nome_valido("tabai7/Claude-Rafa"))
+        self.assertTrue(repositorios.nome_valido("tabai7/Claude-Ultron"))
 
     def test_defeito_nao_fecha_o_terminal(self):
         falas = ["oi", "/tarefa continuo aqui", "sair"]
@@ -628,10 +628,12 @@ class TesteAtualizacao(unittest.TestCase):
         self.assertIn("pip", comandos_usados[0])
 
     def test_sem_sim_nada_e_baixado(self):
-        def consultar(caminho, **_):
+        def consultar(caminho, **filtros):
             if "compare" in caminho:
                 return {"commits": [{"commit": {"message": "Novidade\n\nresto"}}]}
-            return [{"sha": self.NOVA}]
+            # Sem dizer o ramo, o GitHub responde com o principal, que pode ser outro.
+            certo = filtros.get("sha") == atualizar.RAMO
+            return [{"sha": self.NOVA if certo else self.ANTIGA}]
 
         saida = io.StringIO()
         with (

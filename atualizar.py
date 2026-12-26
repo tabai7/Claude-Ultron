@@ -22,7 +22,8 @@ import permissoes
 import repositorios
 from personalidade import NOME
 
-REPOSITORIO = "tabai7/Claude-Rafa"
+REPOSITORIO = "tabai7/Claude-Ultron"
+RAMO = "claude/sleepy-feynman-jdg7oo"  # onde ficam as versões novas
 PASTA = Path(__file__).parent
 ESPERA = 600  # segundos, para a internet lenta conseguir baixar as bibliotecas
 PESSOAIS = {".env", "dados.db", "copias", ".venv", "versao_anterior"}
@@ -36,7 +37,10 @@ def versao_instalada(pasta):
 
 def procurar(atual):
     """Devolve a versão nova e a lista do que mudou, ou None se não houver novidade."""
-    nova = repositorios.consultar(f"/repos/{REPOSITORIO}/commits", per_page=1)[0]["sha"]
+    ultima = repositorios.consultar(
+        f"/repos/{REPOSITORIO}/commits", sha=RAMO, per_page=1
+    )
+    nova = ultima[0]["sha"]
     if nova == atual:
         return None
     try:
