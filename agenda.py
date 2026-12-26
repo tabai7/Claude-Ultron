@@ -11,8 +11,6 @@ import time
 from datetime import date, datetime, timedelta
 
 import httpx2
-import icalendar
-import recurring_ical_events
 
 DIAS = 60  # até quantos dias à frente o Ultron enxerga
 VALIDADE = 600  # segundos até buscar de novo
@@ -79,6 +77,10 @@ def limpar(texto, tamanho=120):
 
 def interpretar(texto, hoje):
     """Transforma a agenda em uma lista de (dia, hora, título e lugar), em ordem."""
+    # Só são carregadas se a agenda estiver ligada, para não ocupar a memória à toa.
+    import icalendar
+    import recurring_ical_events
+
     fim_da_lista = hoje + timedelta(days=DIAS)
     calendario = icalendar.Calendar.from_ical(
         sem_antigos(texto, hoje - timedelta(days=1))

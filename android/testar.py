@@ -188,6 +188,71 @@ def dizer_no_notebook(texto, endereco="127.0.0.1"):
     assert conexao.getresponse().status == 200
 
 
+def falas_do_notebook():
+    """Lê a conversa como a janela do notebook, para saber o que chegou."""
+    contexto = ssl.create_default_context()
+    contexto.check_hostname = False
+    contexto.verify_mode = ssl.CERT_NONE  # É o próprio computador de teste.
+    conexao = http.client.HTTPSConnection(
+        "127.0.0.1", celular.PORTA, timeout=20, context=contexto
+    )
+    conexao.request("GET", "/api/estado?desde=0", headers={"X-Acesso": SENHA})
+    return json.loads(conexao.getresponse().read())["falas"]
+
+
+def fotos_recebidas():
+    falas = falas_do_notebook()
+    return sum(fala["texto"].startswith("Foto enviada.") for fala in falas)
+
+
+def enviar_foto(nome):
+    """Com a foto já escolhida, confere a prévia, envia e vê se o notebook recebeu."""
+    esperar("Esta foto será enviada")
+    foto(nome)
+    antes = fotos_recebidas()
+    tocar(esperar("Enviar", tipo="Button"))
+    esperar_que(lambda: fotos_recebidas() > antes, "a foto não chegou ao notebook")
+    esperar("Em espera")
+
+
+def testar_fotos():
+    # Uma foto que já está no celular.
+    FOTOS.mkdir(parents=True, exist_ok=True)
+    (FOTOS / "papel.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    adb("push", str(FOTOS / "papel.png"), "/sdcard/Download/papel.png")
+    adb(
+        "shell",
+        "content call --method scan_volume --uri content://media --arg external_primary",
+    )
+    tocar(esperar("Foto", tipo="Button"))
+    esperar("Foto para o Ultron")
+    foto("5-escolha")
+    print("opções:", textos())
+    tocar(esperar("Files"))
+    time.sleep(2)
+    print("arquivos:", textos())
+    tocar(esperar("papel.png"))
+    enviar_foto("5-previa")
+    print("ok: enviou uma foto que já estava no celular")
+
+    # Uma foto nova, com o aplicativo de câmera do Android.
+    tocar(esperar("Foto", tipo="Button"))
+    esperar("Foto para o Ultron")
+    tocar(esperar("Camera"))
+    time.sleep(5)
+    print("câmera:", [(no.get("text"), no.get("content-desc")) for no in elementos()])
+    foto("5-camera")
+    adb("shell", "input", "keyevent", "CAMERA")
+    time.sleep(4)
+    print("câmera:", [(no.get("text"), no.get("content-desc")) for no in elementos()])
+    foto("5-tirada")
+    tocar(esperar("Done"))
+    enviar_foto("5-previa-camera")
+    sobra = adb("shell", "su 0 ls /data/data/app.ultron/cache").decode()
+    assert "foto.jpg" not in sobra, sobra
+    print("ok: tirou uma foto, enviou e não deixou cópia no celular")
+
+
 def conferir_travamentos():
     """Os avisos de erro ficam escondidos no teste; por isso, lê o registro."""
     registro = adb("logcat", "-d", "-b", "main,system,crash").decode(errors="replace")
@@ -357,6 +422,8 @@ def main():
         assert recusas[0] == recusas[1], depois
         print("ok: o reconhecimento de voz do Google aceita o Ultron")
 
+        testar_fotos()
+
         # O Ultron fechou e abriu de novo no notebook, com o aplicativo aberto.
         notebook.terminate()
         notebook.wait()
@@ -398,7 +465,8 @@ def main():
             minutes=1
         ), relogio
         dizer_no_notebook(f"/hora 2 {horario:%H:%M}")
-        esperar(f"{horario:%H:%M}")
+        dizer_no_notebook(f"/resumo {horario:%H:%M}")
+        esperar(f"chegar às {horario:%H:%M}")
         time.sleep(4)
     finally:
         notebook.terminate()
@@ -415,7 +483,11 @@ def main():
     atraso = (datetime.now() - horario.replace(second=0)).total_seconds()
     assert atraso >= 0, atraso
     print(f"ok: avisou sozinho, {atraso:.0f} s depois do horário marcado")
+    esperar_que(lambda: aviso_na_tela("Seu dia"), "o resumo do dia não chegou")
+    print("ok: o resumo do dia também chegou sozinho")
     adb("shell", "cmd", "statusbar", "expand-notifications")
+    time.sleep(1)
+    foto("6-avisos")
     tocar(esperar("pedida no notebook"))
     esperar_que(lambda: processo(), "não abriu")
     print("ok: tocar no aviso abre o aplicativo")

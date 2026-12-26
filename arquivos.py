@@ -8,11 +8,6 @@ import os
 import re
 from pathlib import Path
 
-import pypdf
-
-# Muitos PDFs têm pequenos defeitos, e a biblioteca reclamaria de cada um na tela.
-logging.getLogger("pypdf").setLevel(logging.CRITICAL)
-
 LIMITE = 20
 TAMANHO_MAXIMO = 20_000
 PDF_MAXIMO = 50 * 1024 * 1024
@@ -69,6 +64,11 @@ def ler_pdf(caminho, pagina=1):
     """Devolve o texto de um PDF a partir de uma página, e diz onde parou."""
     if caminho.stat().st_size > PDF_MAXIMO:
         return "Este PDF é grande demais para ler."
+    # Só é carregada quando você lê um PDF, para não ocupar a memória o tempo todo.
+    import pypdf
+
+    # Muitos PDFs têm pequenos defeitos, e a biblioteca reclamaria de cada um na tela.
+    logging.getLogger("pypdf").setLevel(logging.CRITICAL)
     try:
         documento = pypdf.PdfReader(caminho)
         if documento.is_encrypted and not documento.decrypt(""):

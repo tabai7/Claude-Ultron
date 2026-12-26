@@ -3,7 +3,7 @@ name: Aplicativo Android
 on:
   workflow_dispatch:
   push:
-    paths: ["android/**", "web/**", "tela.py", "tarefas.py", "celular.py", "assinar.py", ".github/workflows/android.yml"]
+    paths: ["android/**", "web/**", "tela.py", "tarefas.py", "celular.py", "assinar.py", "resumo.py", ".github/workflows/android.yml"]
 permissions:
   contents: read
 jobs:

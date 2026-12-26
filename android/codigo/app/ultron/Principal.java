@@ -214,7 +214,12 @@ public class Principal extends Activity {
 
     @Override
     protected void onActivityResult(int pedido, int resultado, Intent resposta) {
-        if (pedido != PEDIU_FOTO || esperaFoto == null) return;
+        if (pedido != PEDIU_FOTO) return;
+        if (esperaFoto == null) {
+            // O Android fechou o aplicativo enquanto a câmera estava aberta.
+            Fotos.apagar(this);
+            return;
+        }
         Uri foto = resultado == RESULT_OK ? Fotos.recebida(this, resposta) : null;
         // Sem uma resposta, mesmo vazia, o botão "Foto" pararia de funcionar.
         esperaFoto.onReceiveValue(foto == null ? null : new Uri[] {foto});

@@ -88,6 +88,26 @@ jobs:
           assert all(apertada(tecla) & 1 for tecla in teclas), "o Windows não recebeu"
           assert not any(apertada(tecla) & 0x8000 for tecla in teclas), "ficou presa"
           FIM
+      - name: Ler uma agenda grande sem pesar
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe - <<'FIM'
+          import random, time
+          from datetime import date, datetime, timedelta
+          import agenda, test_novidades
+          eventos = []
+          for numero in range(5000):  # cerca de dez anos de uso
+              quando = datetime.now() - timedelta(hours=random.randrange(90_000))
+              eventos.append([f"DTSTART:{quando:%Y%m%dT%H%M%SZ}", f"SUMMARY:{numero}"])
+          semanal = ["DTSTART;TZID=America/Sao_Paulo:20200106T190000", "SUMMARY:Academia"]
+          eventos += [[*semanal, "RRULE:FREQ=WEEKLY"]] * 20
+          texto = test_novidades.criar_agenda(*eventos)
+          inicio = time.time()
+          lista = agenda.interpretar(texto, date.today())
+          demora = time.time() - inicio
+          print(f"{len(texto) // 1024} KB, {len(lista)} compromissos, {demora:.1f} s")
+          assert len(lista) >= 160 and demora < 5
+          FIM
       - name: Abrir a tela no Edge
         run: |
           $env:PYTHONUNBUFFERED = "1"
