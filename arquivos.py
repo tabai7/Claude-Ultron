@@ -10,6 +10,8 @@ from pathlib import Path
 LIMITE = 20
 TAMANHO_MAXIMO = 20_000
 TIPOS_DE_TEXTO = (".txt", ".md", ".csv")
+# O Windows usa estes nomes para aparelhos: o texto da nota se perderia.
+RESERVADOS = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)", re.IGNORECASE)
 
 
 def pasta_escolhida():
@@ -53,8 +55,9 @@ def ler(caminho):
 
 def nome_de_nota(nome):
     """Devolve um nome seguro terminado em .txt, ou None se for inválido."""
-    nome = nome.strip().removesuffix(".txt")
-    return f"{nome}.txt" if re.fullmatch(r"\w[\w \-]{0,79}", nome) else None
+    nome = nome.strip().removesuffix(".txt").rstrip()
+    valido = re.fullmatch(r"\w[\w \-]{0,79}", nome) and not RESERVADOS.fullmatch(nome)
+    return f"{nome}.txt" if valido else None
 
 
 def criar(pasta, nome, texto):

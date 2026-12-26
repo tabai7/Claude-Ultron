@@ -208,7 +208,15 @@ class TesteAssistente(unittest.TestCase):
                 self.assertEqual(
                     self.usar("ler_arquivo", "antigo.txt", resposta="sim"), "pão"
                 )
-                for nome in ("../fora", "a/b", "C:x", "virus.exe", ""):
+                for nome in (
+                    "../fora",
+                    "a/b",
+                    "C:x",
+                    "virus.exe",
+                    "CON",
+                    "nul.txt",
+                    "",
+                ):
                     self.usar("criar_nota", nome, "x", resposta="sim")
                     self.pergunta.assert_not_called()
                 self.usar("criar_nota", "nova", "oi", resposta="")
