@@ -272,7 +272,13 @@ class TestePDF(Base):
             "concluir a tarefa 1: comprar pão", [um[0] for um in self.pedidos]
         )
         # Toda ferramenta que muda algo precisa estar nesta conferência.
-        ja_pedem = {"apagar_tarefa", "abrir_site", "criar_rotina", "criar_nota"}
+        ja_pedem = {
+            "apagar_tarefa",
+            "esquecer_memoria",
+            "abrir_site",
+            "criar_rotina",
+            "criar_nota",
+        }
         ja_pedem |= {"criar_problema", "comentar_problema", "propor_mudanca"}
         ja_pedem |= {"usar_conexao", "abrir_programa", "mover_arquivo"}
         ja_pedem |= {"controlar_notebook", "ver_tela"}

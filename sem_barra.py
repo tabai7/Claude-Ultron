@@ -156,7 +156,11 @@ def cuidado(banco, nome, texto):
         return f"apagar a tarefa {texto}: {tarefa[1]}"
     if nome == "/esquecer":
         fatos = dict(memorias.listar(banco))
-        return f"apagar a memória: {fatos[int(texto)]}" if int(texto) in fatos else ""
+        return (
+            f"apagar a memória {texto}: {fatos[int(texto)]}"
+            if int(texto) in fatos
+            else ""
+        )
     if nome == "/notebook" and atalhos.sem_acentos(texto) != "cancelar":
         return f"{atalhos.sem_acentos(texto)} o notebook"
     if nome == "/desconectar":

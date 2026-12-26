@@ -250,6 +250,16 @@ def criar_ferramentas(
             return RECUSADO
         return feito(f"Memória {memorias.guardar(banco, fato)} guardada: {fato}")
 
+    def esquecer_memoria(numero: int) -> str:
+        """Apaga de vez o fato com este número. O programa pede permissão."""
+        fato = dict(memorias.listar(banco)).get(numero)
+        if fato is None:
+            return f"A memória {numero} não existe."
+        if not autorizado(f"apagar a memória {numero}: {fato}"):
+            return RECUSADO
+        memorias.esquecer(banco, numero)
+        return feito(f"Memória {numero} apagada")
+
     def apagar_tarefa(numero: int) -> str:
         """Apaga de vez a tarefa com este número. O programa pede permissão."""
         tarefa = tarefas.buscar(banco, numero)
@@ -548,6 +558,7 @@ def criar_ferramentas(
         criar_rotina,
         controlar_som,
         guardar_memoria,
+        esquecer_memoria,
         apagar_tarefa,
         abrir_site,
         ver_agenda,

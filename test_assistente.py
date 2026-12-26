@@ -34,6 +34,7 @@ import comandos
 import conversa
 import copias
 import ferramentas
+import memorias
 import permissoes
 import repositorios
 import resumo
@@ -131,6 +132,15 @@ class TesteAssistente(unittest.TestCase):
         self.comando("/esquecer 1")
         instrucoes = self.instrucoes()
         self.assertNotIn("gosto de café", instrucoes)
+
+    def test_esquecer_pela_conversa_pede_permissao(self):
+        self.comando("/lembrar gosto de café")
+        self.assertIn("1. gosto de café", self.instrucoes())
+        self.usar("esquecer_memoria", 1, resposta="não")
+        self.assertEqual(len(memorias.listar(self.banco)), 1)
+        self.assertIn("não existe", self.usar("esquecer_memoria", 2, resposta="sim"))
+        self.usar("esquecer_memoria", 1, resposta="sim")
+        self.assertEqual(memorias.listar(self.banco), [])
 
     def test_urgentes_so_inclui_pendentes_ate_hoje(self):
         hoje = date.today()
@@ -455,10 +465,12 @@ class TesteAssistente(unittest.TestCase):
         limite = errors.APIError(429, {"error": {"message": "limite"}})
         demora = httpx2.ReadTimeout("demorou")
         self.assertEqual(self.conversar(certa), ("Olá!", ["principal"]))
-        for erro in (lotado, limite, demora):
+        inventou = KeyError("ferramenta_que_nao_existe")
+        for erro in (lotado, limite, demora, inventou):
             self.assertEqual(
                 self.conversar(erro, certa), ("Olá!", ["principal", "reserva"])
             )
+        self.assertIn("se confundiu", self.conversar(inventou, inventou)[0])
         resposta, usados = self.conversar(lotado, limite)
         self.assertIn("Limite gratuito atingido", resposta)
         self.assertEqual(len(usados), 2)

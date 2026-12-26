@@ -401,7 +401,7 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 ```
 
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
-`permissões`. Pedem permissão, na conversa: apagar tarefas, guardar o que leu em uma foto,
+`permissões`. Pedem permissão, na conversa: apagar tarefas e fatos, guardar o que leu em uma foto,
 criar rotinas, abrir sites e programas fora da lista, procurar, ler, criar ou mover
 arquivos, ver a agenda ou a tela, mexer na energia do notebook, usar as conexões e tudo do
 GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.
