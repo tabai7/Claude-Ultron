@@ -215,42 +215,75 @@ def enviar_foto(nome):
     esperar("Em espera")
 
 
+def na_tela():
+    """Resume a tela: o texto ou a descrição de cada elemento."""
+    nomes = [no.get("text") or no.get("content-desc") for no in elementos()]
+    return [nome for nome in nomes if nome]
+
+
+def usar_camera():
+    """Passa pelas perguntas do aplicativo de câmera, tira a foto e confirma."""
+    perguntas = ("While using the app", "Allow", "Next", "No thanks", "OK", "Got it")
+    tirou = False
+    for _ in range(20):
+        nos = {
+            (n.get("text") or n.get("content-desc") or "").lower(): n
+            for n in elementos()
+        }
+        print("câmera:", [nome for nome in nos if nome])
+        if any(n.get("package") == "app.ultron" for n in nos.values()) and tirou:
+            return
+        pergunta = next((nos[p.lower()] for p in perguntas if p.lower() in nos), None)
+        pronto = next(
+            (no for nome, no in nos.items() if nome in ("done", "review done")), None
+        )
+        if pronto is not None and tirou:
+            tocar(pronto)
+        elif pergunta is not None:
+            tocar(pergunta)
+        else:
+            adb("shell", "input", "keyevent", "CAMERA")
+            tirou = True
+        time.sleep(2)
+    foto_no_registro()
+    raise SystemExit("FALHOU: a câmera não terminou")
+
+
 def testar_fotos():
     # Uma foto que já está no celular.
     FOTOS.mkdir(parents=True, exist_ok=True)
     (FOTOS / "papel.png").write_bytes(adb("exec-out", "screencap", "-p"))
-    adb("push", str(FOTOS / "papel.png"), "/sdcard/Download/papel.png")
-    adb(
-        "shell",
-        "content call --method scan_volume --uri content://media --arg external_primary",
-    )
+    adb("shell", "mkdir", "-p", "/sdcard/DCIM/Camera")
+    adb("push", str(FOTOS / "papel.png"), "/sdcard/DCIM/Camera/papel.png")
+    procurar = "content call --method scan_volume --uri content://media"
+    adb("shell", f"{procurar} --arg external_primary")
     tocar(esperar("Foto", tipo="Button"))
-    esperar("Foto para o Ultron")
+    esperar("Camera")
     foto("5-escolha")
-    print("opções:", textos())
-    tocar(esperar("Files"))
-    time.sleep(2)
-    print("arquivos:", textos())
-    tocar(esperar("papel.png"))
+    tocar(esperar("Media"))
+    time.sleep(3)
+    print("galeria:", na_tela())
+    tocar(esperar("taken on"))
     enviar_foto("5-previa")
     print("ok: enviou uma foto que já estava no celular")
 
     # Uma foto nova, com o aplicativo de câmera do Android.
     tocar(esperar("Foto", tipo="Button"))
-    esperar("Foto para o Ultron")
     tocar(esperar("Camera"))
-    time.sleep(5)
-    print("câmera:", [(no.get("text"), no.get("content-desc")) for no in elementos()])
-    foto("5-camera")
-    adb("shell", "input", "keyevent", "CAMERA")
     time.sleep(4)
-    print("câmera:", [(no.get("text"), no.get("content-desc")) for no in elementos()])
-    foto("5-tirada")
-    tocar(esperar("Done"))
+    usar_camera()
     enviar_foto("5-previa-camera")
     sobra = adb("shell", "su 0 ls /data/data/app.ultron/cache").decode()
     assert "foto.jpg" not in sobra, sobra
     print("ok: tirou uma foto, enviou e não deixou cópia no celular")
+
+    # Desistir da escolha não pode deixar o botão preso.
+    for _ in range(2):
+        tocar(esperar("Foto", tipo="Button"))
+        esperar("Media")
+        adb("shell", "input", "keyevent", "BACK")
+        esperar("Em espera")
+    print("ok: desistir da foto não prende o botão")
 
 
 def conferir_travamentos():
