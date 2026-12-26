@@ -54,7 +54,8 @@ public class Principal extends Activity {
     private int vezEsperando;
     private SharedPreferences dados;
     private String endereco = "";
-    private String[] recado = {"espera", "Abra o Ultron no notebook. Na primeira vez, use o mesmo Wi-Fi."};
+    private String[] recado;
+    private boolean naTelaDeConexao;
     private boolean conectado;
     private boolean jaProcurou;
     private int tentativa;
@@ -80,7 +81,7 @@ public class Principal extends Activity {
 
         endereco = dados.getString("endereco", "");
         if (dados.contains("identidade")) abrirPor(conhecidos());
-        else tela.loadUrl(TELA_CONECTAR);
+        else mostrarConexao("espera", "Abra o Ultron no notebook. Na primeira vez, use o mesmo Wi-Fi.");
     }
 
     @Override
@@ -124,7 +125,10 @@ public class Principal extends Activity {
         // abre depois que a identidade do notebook foi conferida.
         String pagina = "https://" + achado + ":" + PORTA + "/#" + Uri.encode(dados.getString("senha", ""));
         // Antes de sair, a página atual guarda o que você estava escrevendo.
-        tela.evaluateJavascript("window.guardarRascunho?.()", pronto -> tela.loadUrl(pagina));
+        tela.evaluateJavascript("window.guardarRascunho?.()", pronto -> {
+            naTelaDeConexao = false;
+            tela.loadUrl(pagina);
+        });
     }
 
     /** O último endereço que funcionou e os outros que o notebook informou. */
@@ -159,10 +163,23 @@ public class Principal extends Activity {
                 : "Use o mesmo Wi-Fi, que no Windows precisa estar como rede privada."));
     }
 
+    /** Se a tela de conexão já estiver aberta, troca só o recado, sem carregá-la de novo. */
     private void mostrarConexao(String estado, String texto) {
         recado = new String[] {estado, texto};
         conectado = false;
-        tela.loadUrl(TELA_CONECTAR);
+        if (naTelaDeConexao) {
+            enviarRecado();
+        } else {
+            naTelaDeConexao = true;
+            tela.loadUrl(TELA_CONECTAR);
+        }
+    }
+
+    /** Enquanto a tela ainda carrega, nada acontece: ela pede o recado ao ficar pronta. */
+    private void enviarRecado() {
+        tela.evaluateJavascript(String.format("window.mostrar?.(%s, %s, %s, %s)",
+                JSONObject.quote(recado[0]), JSONObject.quote(recado[1]),
+                JSONObject.quote(endereco), dados.contains("identidade")), null);
     }
 
     /** Desde o Android 13, cada aplicativo precisa pedir para mostrar avisos. */
@@ -315,9 +332,7 @@ public class Principal extends Activity {
     private class Ponte {
         @JavascriptInterface
         public void telaPronta() {
-            runOnUiThread(() -> tela.evaluateJavascript(String.format("mostrar(%s, %s, %s, %s)",
-                    JSONObject.quote(recado[0]), JSONObject.quote(recado[1]),
-                    JSONObject.quote(endereco), dados.contains("identidade")), null));
+            runOnUiThread(Principal.this::enviarRecado);
         }
 
         @JavascriptInterface

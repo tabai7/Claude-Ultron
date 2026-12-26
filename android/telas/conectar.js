@@ -12,7 +12,8 @@ function mudar(estado) {
 function mostrar(estado, texto, endereco, temSalvo) {
   mudar(estado);
   $("aviso").textContent = texto;
-  if (endereco) $("endereco").value = endereco;
+  // Não troca o endereço enquanto você digita.
+  if (endereco && document.activeElement !== $("endereco")) $("endereco").value = endereco;
   $("esquecer").hidden = !temSalvo;
 }
 
@@ -23,9 +24,13 @@ $("procurar").onclick = () => {
 };
 $("manual").onsubmit = (evento) => {
   evento.preventDefault();
+  $("endereco").blur(); // fecha o teclado, que esconderia o recado
   mudar("pensando");
   $("aviso").textContent = "Conectando…";
   Aparelho.conectar($("endereco").value.trim());
 };
-$("esquecer").onclick = () => Aparelho.esquecer();
+$("esquecer").onclick = () => {
+  $("endereco").value = "";
+  Aparelho.esquecer();
+};
 Aparelho.telaPronta();
