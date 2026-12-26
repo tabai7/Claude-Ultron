@@ -6,6 +6,7 @@ notebook desligado.
 
 from datetime import date, datetime, timedelta
 
+import agenda
 import tarefas
 
 HORA_PADRAO = "08:00"
@@ -37,7 +38,12 @@ def definir(banco, hora):
 
 def do_dia(banco, dia):
     """Monta o resumo de um dia. O texto fica vazio se não houver nada."""
-    hoje, atrasadas = [], []
+    atrasadas = []
+    # Os compromissos da agenda, se ela estiver ligada, entram junto com as tarefas.
+    hoje = [
+        (hora, f"{hora or 'Dia todo:'} {titulo}")
+        for _, hora, titulo in agenda.guardados(dia, dia)
+    ]
     for _, descricao, _, prazo, repete, hora in tarefas.listar(banco, concluidas=0):
         if not prazo:
             continue

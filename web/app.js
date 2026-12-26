@@ -17,7 +17,8 @@ let ocupadoEmOutro = false;
 let sessao = null;
 let ultimaFala = 0;
 let ultimoEstado = {};
-let envio = null; // a mensagem que ainda não sabemos se chegou: { texto, id }
+let envio = null; // a mensagem que ainda não sabemos se chegou: { texto, id, foto }
+let foto = null; // a foto escolhida, já reduzida: { id, dados, imagem }
 
 // Identifica este aparelho, para não repetir na tela o que você digitou aqui.
 const novoNumero = () => Math.random().toString(36).slice(2);
@@ -60,7 +61,7 @@ function mudarEstado() {
 // O mesmo lugar serve para falar, parar ou enviar o que está escrito.
 function mudarBotao() {
   const parar = porVoz || falandoAgora;
-  const escrito = !ouvindo && Boolean($("mensagem").value.trim());
+  const escrito = !ouvindo && Boolean(foto || $("mensagem").value.trim());
   $("falar").hidden = escrito || !(parar || voz.podeOuvir());
   $("falar").textContent = parar ? "Parar" : "Falar";
   $("falar").classList.toggle("parar", parar);
@@ -73,6 +74,36 @@ function mostrarHora() {
   if ($("hora").textContent === hora) return;
   $("hora").textContent = hora;
   $("data").textContent = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+}
+
+// Reduz a foto antes de enviar: gasta menos dados e tira dela o local onde foi feita.
+async function lerFoto(arquivo) {
+  const original = await createImageBitmap(arquivo);
+  const escala = Math.min(1, 1600 / Math.max(original.width, original.height));
+  const imagem = document.createElement("canvas");
+  imagem.width = Math.round(original.width * escala);
+  imagem.height = Math.round(original.height * escala);
+  const desenho = imagem.getContext("2d");
+  // Um fundo claro, para uma imagem transparente não ficar preta.
+  desenho.fillStyle = "#fff";
+  desenho.fillRect(0, 0, imagem.width, imagem.height);
+  desenho.drawImage(original, 0, 0, imagem.width, imagem.height);
+  original.close();
+  return { id: novoNumero(), dados: imagem.toDataURL("image/jpeg", 0.85).split(",")[1], imagem };
+}
+
+function copiarImagem(imagem, destino, altura) {
+  destino.height = altura;
+  destino.width = Math.round((imagem.width * altura) / imagem.height);
+  destino.getContext("2d").drawImage(imagem, 0, 0, destino.width, destino.height);
+  return destino;
+}
+
+function mostrarFoto(nova) {
+  foto = nova;
+  $("anexo").hidden = !foto;
+  if (foto) copiarImagem(foto.imagem, $("miniatura"), 128);
+  mudarBotao();
 }
 
 async function chamar(caminho, dados) {
@@ -413,21 +444,24 @@ async function atualizar() {
 }
 
 // Devolve false se a mensagem não chegou, para quem chamou poder guardar o texto.
-async function enviar(texto) {
+async function enviar(texto, comFoto = null) {
   if (ocupado) return false;
   let chegou = true;
   ocupado = true;
   // Ao tentar de novo a mesma mensagem, usa o mesmo número: o notebook não a repete.
-  if (envio?.texto !== texto) envio = { texto, id: novoNumero() };
+  if (envio?.texto !== texto || envio.foto !== comFoto?.id) envio = { texto, id: novoNumero(), foto: comFoto?.id };
   document.body.classList.add("ocupado");
   mudarEstado();
   if (falandoAgora) pararVoz();
-  falar("minha", texto);
+  const minha = falar("minha", texto);
+  if (comFoto) minha.prepend(copiarImagem(comFoto.imagem, document.createElement("canvas"), 288));
   const espera = falar("pensando", "Processando…");
   // Durante a resposta, pergunta sempre se há um pedido de permissão.
   const relogio = setInterval(atualizar, 700);
   try {
-    const { falas } = await chamar("/api/mensagem", { texto, origem: EU, voz: porVoz, envio: envio.id });
+    const { falas } = await chamar(comFoto ? "/api/foto" : "/api/mensagem", {
+      texto, origem: EU, voz: porVoz, envio: envio.id, foto: comFoto?.dados,
+    });
     envio = null;
     await atualizar();
     espera.remove();
@@ -455,20 +489,39 @@ async function enviar(texto) {
 
 // Se não der certo, a mensagem volta para o campo, para você não escrever de novo.
 async function enviarMensagem(texto) {
-  if (await enviar(texto) || $("mensagem").value) return;
-  $("mensagem").value = texto;
+  const comFoto = foto;
+  mostrarFoto(null);
+  if (await enviar(texto || "Veja esta foto.", comFoto)) return;
+  if (comFoto && !foto) mostrarFoto(comFoto);
+  if (!$("mensagem").value) $("mensagem").value = texto;
   mudarBotao();
 }
 
 $("formulario").onsubmit = (evento) => {
   evento.preventDefault();
   const texto = $("mensagem").value.trim();
-  if (!texto || ocupado) return;
+  if (!(texto || foto) || ocupado) return;
   if (porVoz) pararVoz();
   $("mensagem").value = "";
   enviarMensagem(texto);
 };
 $("mensagem").oninput = mudarBotao;
+
+// Uma versão antiga do aplicativo do celular ainda não sabe abrir a câmera.
+$("foto").hidden = Boolean(window.Aparelho) && !window.Aparelho.temFotos;
+$("foto").onclick = () => { if (!ocupado) $("arquivo").click(); };
+$("arquivo").onchange = async () => {
+  const [arquivo] = $("arquivo").files;
+  if (!arquivo) return;
+  try {
+    mostrarFoto(await lerFoto(arquivo));
+  } catch {
+    falar("aviso", "Não consegui abrir esta foto. Tente outra, em JPG ou PNG.");
+  }
+  $("arquivo").value = "";
+  window.Aparelho?.apagarFoto?.();
+};
+$("tirar").onclick = () => mostrarFoto(null);
 $("falar").onclick = () => {
   if (porVoz || falandoAgora) pararVoz();
   else if (!ocupado) ouvir();

@@ -4,8 +4,9 @@ Cada função recebe o banco e o texto depois do comando, e devolve a resposta.
 """
 
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 
+import agenda
 import arquivos
 import atalhos
 import copias
@@ -26,6 +27,7 @@ AJUDA = """/tarefa comprar pão     adiciona uma tarefa
 /apagar 1               apaga a tarefa 1 de vez
 /resumo                 mostra o resumo de hoje
 /resumo 07:30           muda a hora do aviso com o resumo (/resumo nunca desliga)
+/agenda                 mostra os compromissos dos próximos 7 dias
 /abrir youtube          abre um site ou programa da lista
 /abrir                  mostra a lista do que pode ser aberto
 /rotina estudo: google, bloco de notas
@@ -127,6 +129,19 @@ def ver_resumo(banco, texto):
     return f"{resumo.do_dia(banco, date.today()) or 'Nada para hoje.'}\n\n{aviso}"
 
 
+def ver_agenda(banco, texto):
+    if not agenda.ligada():
+        return (
+            "A agenda está desligada. Veja no README.md como preencher AGENDA_GOOGLE."
+        )
+    hoje = date.today()
+    try:
+        lista = agenda.compromissos(hoje, hoje + timedelta(days=6))
+    except agenda.ErroAgenda as erro:
+        return str(erro)
+    return agenda.formatar(lista) or "Nenhum compromisso nos próximos 7 dias."
+
+
 def abrir(banco, texto):
     if not texto:
         return "Posso abrir: " + ", ".join(atalhos.nomes())
@@ -215,6 +230,7 @@ COMANDOS = {
     "/repetir": repetir,
     "/apagar": apagar,
     "/resumo": ver_resumo,
+    "/agenda": ver_agenda,
     "/abrir": abrir,
     "/rotina": rotina,
     "/rotinas": rotina,

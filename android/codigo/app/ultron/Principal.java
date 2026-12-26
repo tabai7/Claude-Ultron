@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -17,6 +18,8 @@ import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -48,10 +51,12 @@ public class Principal extends Activity {
 
     private static final int PEDIU_AVISOS = 0;
     private static final int PEDIU_MICROFONE = 1;
+    private static final int PEDIU_FOTO = 2;
 
     private WebView tela;
     private Voz voz;
     private int vezEsperando;
+    private ValueCallback<Uri[]> esperaFoto;
     private SharedPreferences dados;
     private String endereco = "";
     private String[] recado;
@@ -75,6 +80,7 @@ public class Principal extends Activity {
         opcoes.setTextZoom(100);
         tela.addJavascriptInterface(new Ponte(), "Aparelho");
         tela.setWebViewClient(new Navegacao());
+        tela.setWebChromeClient(new Arquivos());
         setContentView(tela);
         voz = new Voz(this, this::avisarPagina);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
@@ -206,6 +212,15 @@ public class Principal extends Activity {
         else avisarPagina("erro", vezEsperando, "not-allowed");
     }
 
+    @Override
+    protected void onActivityResult(int pedido, int resultado, Intent resposta) {
+        if (pedido != PEDIU_FOTO || esperaFoto == null) return;
+        Uri foto = resultado == RESULT_OK ? Fotos.recebida(this, resposta) : null;
+        // Sem uma resposta, mesmo vazia, o botão "Foto" pararia de funcionar.
+        esperaFoto.onReceiveValue(foto == null ? null : new Uri[] {foto});
+        esperaFoto = null;
+    }
+
     /** Conta à página o que a voz está fazendo. */
     private void avisarPagina(String tipo, int vez, String texto) {
         runOnUiThread(() -> {
@@ -262,6 +277,22 @@ public class Principal extends Activity {
             return texto.toString();
         } catch (java.security.NoSuchAlgorithmException impossivel) {
             throw new IllegalStateException(impossivel);
+        }
+    }
+
+    /** O botão "Foto" da página abre a escolha entre a câmera e as fotos do celular. */
+    private class Arquivos extends WebChromeClient {
+        @Override
+        public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> resposta, FileChooserParams opcoes) {
+            if (esperaFoto != null) esperaFoto.onReceiveValue(null);
+            esperaFoto = resposta;
+            try {
+                startActivityForResult(Fotos.escolher(Principal.this), PEDIU_FOTO);
+            } catch (ActivityNotFoundException semAplicativo) {
+                esperaFoto = null;
+                return false;
+            }
+            return true;
         }
     }
 
@@ -449,6 +480,18 @@ public class Principal extends Activity {
         public void ligarAvisos() {
             runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
+        }
+
+        /** Diz à página que este aplicativo sabe escolher fotos. */
+        @JavascriptInterface
+        public boolean temFotos() {
+            return true;
+        }
+
+        /** A página já leu a foto: apaga o arquivo temporário. */
+        @JavascriptInterface
+        public void apagarFoto() {
+            Fotos.apagar(Principal.this);
         }
 
         @JavascriptInterface

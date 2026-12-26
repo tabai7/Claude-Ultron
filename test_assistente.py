@@ -975,7 +975,7 @@ class TesteTela(unittest.TestCase):
         for dados, voz in (({}, False), ({"voz": True}, True), ({"voz": "x"}, False)):
             _, resposta = self.chamar("/api/mensagem", {"texto": "oi", **dados})
             self.assertIn("Olá!", resposta)
-            self.assertIs(enviar.call_args.args[-1], voz)
+            self.assertIs(enviar.call_args.args[-2], voz)
 
     def test_celular_recebe_o_aplicativo_assinado(self):
         with tempfile.TemporaryDirectory() as pasta:

@@ -4,6 +4,7 @@ Este arquivo é um pequeno servidor: ele entrega a página da pasta "web" e resp
 aos pedidos dela. Todo pedido precisa de uma chave de acesso.
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -18,11 +19,13 @@ import traceback
 import webbrowser
 from collections import deque
 from contextlib import closing
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import agenda
 import assinar
 import banco
 import celular
@@ -37,6 +40,7 @@ from personalidade import NOME
 
 PORTA = 8765
 TAMANHO_MAXIMO = 20_000
+FOTO_MAXIMA = 3_000_000  # a página já envia a foto reduzida
 ESPERA_PERMISSAO = 120  # segundos
 TENTATIVAS = 5  # senhas erradas por minuto
 
@@ -120,20 +124,22 @@ class Assistente:
         self.total_de_falas += 1
         self.falas.append({**fala, "id": self.total_de_falas})
 
-    def enviar(self, mensagem, origem="", voz=False, envio=""):
+    def enviar(self, mensagem, origem="", voz=False, envio="", foto=None):
         """Responde à mensagem e registra a conversa. Devolve só as falas novas.
 
         "voz" indica que a mensagem foi falada e que a resposta será ouvida. "envio" é o
-        número que o aparelho deu a ela, para não ser feita duas vezes.
+        número que o aparelho deu a ela, para não ser feita duas vezes. A foto não fica
+        guardada em lugar nenhum do notebook.
         """
         if envio and envio in dict(self.feitas):
             return dict(self.feitas)[envio]
         # Uma mensagem com chave não é registrada nem mostrada nos outros aparelhos.
         if not seguranca.tem_chave(mensagem):
-            fala = {"tipo": "minha", "texto": mensagem, "origem": origem}
+            texto = f"Foto enviada. {mensagem}" if foto else mensagem
+            fala = {"tipo": "minha", "texto": texto, "origem": origem}
             self.registrar({**fala, "envio": envio})
         try:
-            falas = self.responder(mensagem, voz)
+            falas = self.responder(mensagem, voz, foto)
         except Exception:  # noqa: BLE001 - aqui, qualquer erro deve virar uma explicação
             # O erro completo aparece na janela preta.
             traceback.print_exc()
@@ -143,7 +149,7 @@ class Assistente:
         self.feitas.append((envio, falas))
         return falas
 
-    def responder(self, mensagem, voz=False):
+    def responder(self, mensagem, voz=False, foto=None):
         """Executa um comando ou conversa com o Gemini. Devolve as falas."""
         if seguranca.tem_chave(mensagem):
             return [{"tipo": "aviso", "texto": seguranca.BLOQUEADO}]
@@ -151,12 +157,12 @@ class Assistente:
             # O Ultron pode ficar aberto por vários dias, e a cópia é diária.
             if aviso := copias.copiar_se_preciso(dados):
                 print(aviso)
-            if mensagem.startswith("/"):
+            if mensagem.startswith("/") and not foto:
                 texto = comandos.executar(dados, mensagem)
                 return [{"tipo": "aviso", "texto": texto}]
             avisos = []
             partes = self.gemini.enviar(
-                dados, mensagem, avisos.append, self.perguntar, voz
+                dados, mensagem, avisos.append, self.perguntar, voz, foto
             )
             resposta = "".join(partes).strip()
         falas = [{"tipo": "aviso", "texto": aviso} for aviso in avisos]
@@ -201,6 +207,14 @@ class Assistente:
             "aplicativo": assinar.mais_novo()[0],
             "enderecos": self.enderecos,
         }
+
+
+def ler_foto(texto):
+    """Devolve a foto que veio escrita em base64. Só aceita JPEG."""
+    foto = base64.b64decode(texto, validate=True)
+    if not foto.startswith(b"\xff\xd8\xff"):
+        raise ValueError
+    return foto
 
 
 class Atendente(BaseHTTPRequestHandler):
@@ -276,15 +290,19 @@ class Atendente(BaseHTTPRequestHandler):
             return
         try:
             tamanho = int(self.headers.get("Content-Length", 0))
-            if not 0 < tamanho <= TAMANHO_MAXIMO:
+            com_foto = self.path == "/api/foto"
+            if not 0 < tamanho <= (FOTO_MAXIMA if com_foto else TAMANHO_MAXIMO):
                 raise ValueError
             dados = json.loads(self.rfile.read(tamanho))
-            if self.path == "/api/mensagem":
+            if self.path in ("/api/mensagem", "/api/foto"):
+                if len(dados["texto"]) > TAMANHO_MAXIMO:
+                    raise ValueError
                 self.receber_mensagem(
                     dados["texto"].strip(),
                     str(dados.get("origem", ""))[:40],
                     dados.get("voz") is True,
                     str(dados.get("envio", ""))[:40],
+                    ler_foto(dados["foto"]) if com_foto else None,
                 )
             elif self.path == "/api/permissao":
                 valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])
@@ -362,6 +380,21 @@ def acompanhar_enderecos(assistente):
             mostrar_enderecos(novos)
 
 
+def acompanhar_agenda():
+    """Mantém a agenda em dia, para o resumo. Um problema aparece uma vez só."""
+    ultimo = None
+    while True:
+        problema = None
+        try:
+            agenda.compromissos(date.today(), date.today())
+        except agenda.ErroAgenda as erro:
+            problema = str(erro)
+        if problema and problema != ultimo:
+            print(problema)
+        ultimo = problema
+        time.sleep(agenda.VALIDADE)
+
+
 def mostrar_enderecos(enderecos):
     casa = [um for um in enderecos if not celular.particular(um)]
     fora = [um for um in enderecos if celular.particular(um)]
@@ -414,6 +447,8 @@ def main():
     print(f"{NOME} online. Deixe esta janela aberta; feche-a para encerrar.")
     if assistente.senha_celular:
         ligar_celular(assistente)
+    if agenda.ligada():
+        threading.Thread(target=acompanhar_agenda, daemon=True).start()
     # A chave vai depois do "#", parte que o navegador não envia pela rede.
     abrir_janela(f"http://127.0.0.1:{PORTA}/#{assistente.chave_local}")
     servidor.serve_forever()

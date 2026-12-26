@@ -56,8 +56,15 @@
     <main>
       <div id="falas" class="falas" aria-live="polite"></div>
       <form id="formulario">
+        <div id="anexo" hidden>
+          <canvas id="miniatura" role="img" aria-label="Foto escolhida"></canvas>
+          <p>Esta foto será enviada ao Gemini, do Google.</p>
+          <button id="tirar" type="button">Remover</button>
+        </div>
         <label class="oculto" for="mensagem">Mensagem</label>
         <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva um pedido ou /ajuda"></textarea>
+        <button id="foto" type="button">Foto</button>
+        <input id="arquivo" type="file" accept="image/*" hidden>
         <!-- Só um dos dois aparece: "Falar" com o campo vazio, "Enviar" com texto. -->
         <button id="falar" class="principal" type="button" hidden>Falar</button>
         <button id="enviar" class="principal">Enviar</button>

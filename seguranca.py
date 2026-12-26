@@ -13,8 +13,14 @@ FORMATOS = re.compile(
     r"|\bxox[a-z]-[\w-]{10,}"  # Slack
     r"|\beyJ[\w-]{10,}\.[\w-]{10,}\."  # tokens de login (JWT)
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    r"|/private-[0-9a-f]{20,}"  # endereço secreto do Google Agenda
 )
-SEGREDOS_DO_ENV = ("GEMINI_API_KEY", "GITHUB_TOKEN", "CELULAR_SENHA")
+SEGREDOS_DO_ENV = (
+    "GEMINI_API_KEY",
+    "GITHUB_TOKEN",
+    "CELULAR_SENHA",
+    "AGENDA_GOOGLE",
+)
 
 BLOQUEADO = (
     "Bloqueado: o texto parece ter uma chave ou senha. Nada foi enviado nem salvo. "

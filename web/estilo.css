@@ -89,8 +89,12 @@ main { grid-column: 3; display: flex; flex-direction: column; min-height: 0; pad
 .aviso { font-size: .95rem; color: var(--tom); }
 .pensando { color: var(--tom); }
 .desfazer { min-height: 44px; margin-left: 1rem; text-decoration: underline; text-underline-offset: .25em; }
-#formulario { display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: end; }
-.ocupado #formulario .principal:not(.parar) { opacity: .35; }
+#formulario { display: grid; grid-template-columns: 1fr auto auto; gap: 1rem; align-items: end; }
+#anexo { grid-column: 1 / -1; display: flex; align-items: center; gap: 1rem; color: var(--fraco); font-size: .95rem; line-height: 1.3; }
+#anexo p { flex: 1; }
+#anexo canvas { height: 64px; border-left: 2px solid var(--tom); }
+.minha canvas { display: block; max-height: 9rem; max-width: 60%; margin-bottom: .5rem; }
+.ocupado #formulario :is(.principal:not(.parar), #foto) { opacity: .35; }
 
 /* O pedido de permissão: o holograma vira um alvo com a contagem em volta. */
 dialog { position: fixed; inset: 0 var(--margem) 0 auto; margin: auto 0; width: min(27rem, 34vw); height: fit-content; max-height: none; padding: 1.4rem 0 0; overflow: visible; border: 0; background: none; color: var(--texto); --tom: var(--alerta); }

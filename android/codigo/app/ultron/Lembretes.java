@@ -39,6 +39,7 @@ public class Lembretes extends BroadcastReceiver {
                 JSONObject lembrete = lembretes.optJSONObject(i);
                 Intent aviso = new Intent(contexto, Lembretes.class).setAction(AVISAR);
                 if (lembrete != null) {
+                    aviso.putExtra("titulo", lembrete.optString("titulo"));
                     aviso.putExtra("texto", lembrete.getString("texto"));
                     aviso.putExtra("numero", lembrete.getInt("numero"));
                 }
@@ -63,7 +64,8 @@ public class Lembretes extends BroadcastReceiver {
     @Override
     public void onReceive(Context contexto, Intent aviso) {
         if (AVISAR.equals(aviso.getAction())) {
-            mostrar(contexto, aviso.getStringExtra("texto"), aviso.getIntExtra("numero", 0));
+            mostrar(contexto, aviso.getStringExtra("titulo"), aviso.getStringExtra("texto"),
+                    aviso.getIntExtra("numero", 0));
         } else {
             // O celular reiniciou, mudou de horário ou o aplicativo foi atualizado: nesses
             // casos o Android esquece os avisos, e é preciso marcar de novo.
@@ -72,7 +74,9 @@ public class Lembretes extends BroadcastReceiver {
         }
     }
 
-    private static void mostrar(Context contexto, String texto, int numero) {
+    /** Só o resumo do dia tem título. O texto dele ocupa várias linhas. */
+    private static void mostrar(Context contexto, String titulo, String texto, int numero) {
+        boolean resumo = titulo != null && !titulo.isEmpty();
         NotificationManager avisos = contexto.getSystemService(NotificationManager.class);
         avisos.createNotificationChannel(new NotificationChannel(
                 CANAL, "Lembretes", NotificationManager.IMPORTANCE_HIGH));
@@ -81,8 +85,9 @@ public class Lembretes extends BroadcastReceiver {
         avisos.notify(numero, new Notification.Builder(contexto, CANAL)
                 .setSmallIcon(R.drawable.aviso)
                 .setColor(contexto.getColor(R.color.destaque))
-                .setContentTitle(texto)
-                .setContentText("Lembrete do Ultron")
+                .setContentTitle(resumo ? titulo : texto)
+                .setContentText(resumo ? texto : "Lembrete do Ultron")
+                .setStyle(resumo ? new Notification.BigTextStyle().bigText(texto) : null)
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(abrir)
                 .setAutoCancel(true)

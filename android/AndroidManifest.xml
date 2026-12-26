@@ -35,6 +35,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Só a câmera, e só enquanto você tira a foto, recebe acesso ao arquivo dela. -->
+        <provider
+            android:name=".Fotos"
+            android:authorities="app.ultron.fotos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <receiver android:name=".Instalacao" android:exported="false" />
         <receiver android:name=".Lembretes" android:exported="false">
             <intent-filter>

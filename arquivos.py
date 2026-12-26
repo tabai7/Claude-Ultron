@@ -3,13 +3,20 @@
 Nada aqui muda ou apaga um arquivo que já existe.
 """
 
+import logging
 import os
 import re
 from pathlib import Path
 
+import pypdf
+
+# Muitos PDFs têm pequenos defeitos, e a biblioteca reclamaria de cada um na tela.
+logging.getLogger("pypdf").setLevel(logging.CRITICAL)
+
 LIMITE = 20
 TAMANHO_MAXIMO = 20_000
-TIPOS_DE_TEXTO = (".txt", ".md", ".csv")
+PDF_MAXIMO = 50 * 1024 * 1024
+TIPOS_DE_TEXTO = (".txt", ".md", ".csv", ".pdf")
 # O Windows usa estes nomes para aparelhos: o texto da nota se perderia.
 RESERVADOS = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)", re.IGNORECASE)
 
@@ -42,8 +49,13 @@ def localizar(pasta, nome):
     return caminho if permitido and caminho.suffix.lower() in TIPOS_DE_TEXTO else None
 
 
-def ler(caminho):
-    """Devolve o começo do texto, até TAMANHO_MAXIMO letras."""
+def ler(caminho, pagina=1):
+    """Devolve o começo do texto, até TAMANHO_MAXIMO letras.
+
+    "pagina" só vale para PDF: é a primeira página a ler.
+    """
+    if caminho.suffix.lower() == ".pdf":
+        return ler_pdf(caminho, pagina)
     try:
         with open(caminho, encoding="utf-8-sig") as arquivo:
             return arquivo.read(TAMANHO_MAXIMO)
@@ -51,6 +63,31 @@ def ler(caminho):
         # Alguns programas antigos do Windows salvam os acentos de outro jeito.
         with open(caminho, encoding="cp1252", errors="replace") as arquivo:
             return arquivo.read(TAMANHO_MAXIMO)
+
+
+def ler_pdf(caminho, pagina=1):
+    """Devolve o texto de um PDF a partir de uma página, e diz onde parou."""
+    if caminho.stat().st_size > PDF_MAXIMO:
+        return "Este PDF é grande demais para ler."
+    try:
+        documento = pypdf.PdfReader(caminho)
+        if documento.is_encrypted and not documento.decrypt(""):
+            return "Este PDF tem senha. Não consigo ler."
+        total = len(documento.pages)
+        primeira = min(max(1, pagina), total)
+        texto, ultima = "", primeira
+        for numero in range(primeira, total + 1):
+            nova = (documento.pages[numero - 1].extract_text() or "").strip() + "\n"
+            # Para antes de cortar uma página ao meio, para poder continuar por ela.
+            if texto.strip() and len(texto) + len(nova) > TAMANHO_MAXIMO:
+                break
+            texto, ultima = texto + nova, numero
+    except Exception:  # noqa: BLE001 - um PDF com defeito pode causar qualquer erro
+        return "Não consegui ler este PDF. O arquivo pode estar com defeito."
+    if not texto.strip():
+        return "Este PDF não tem texto: as páginas devem ser fotos ou digitalizações."
+    aviso = f"[Páginas {primeira} a {ultima} de {total}.]\n"
+    return aviso + texto[:TAMANHO_MAXIMO]
 
 
 def nome_de_nota(nome):

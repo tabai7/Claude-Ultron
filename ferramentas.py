@@ -1,7 +1,8 @@
 """Funções que o Gemini pode pedir para o Ultron executar durante a conversa."""
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
+import agenda
 import arquivos
 import atalhos
 import memorias
@@ -17,15 +18,27 @@ RECUSADO = "O usuário não autorizou. Nada foi feito. Não insista."
 SEM_PASTA = "Nenhuma pasta foi escolhida. Oriente a preencher PASTA_ARQUIVOS no .env."
 
 
-def criar_ferramentas(banco, avisar, perguntar):
+def criar_ferramentas(banco, avisar, perguntar, foto=False):
     """Cria as funções que o Gemini pode pedir para o programa executar.
 
     O Gemini lê o nome, os parâmetros e a descrição de cada função para
     decidir quando usá-la. Quem executa é sempre este programa. As ações mais
     delicadas passam antes por autorizado().
 
-    "avisar" e "perguntar" mostram textos e pedidos no terminal ou na tela.
+    "avisar" e "perguntar" mostram textos e pedidos no terminal ou na tela. Com uma
+    foto, só existem as ferramentas que servem para ela.
     """
+    # Uma foto, um arquivo ou um convite podem ter ordens escritas por outra pessoa.
+    # Depois que o Gemini lê algo assim, toda ação da mesma resposta pede permissão.
+    leu_de_fora = foto
+
+    def recebido(texto):
+        nonlocal leu_de_fora
+        leu_de_fora = True
+        return texto
+
+    def permitido(acao, detalhes=""):
+        return not leu_de_fora or autorizado(acao, detalhes)
 
     def feito(texto):
         # Mostra o que foi feito de verdade, pois o Gemini pode se enganar.
@@ -34,6 +47,30 @@ def criar_ferramentas(banco, avisar, perguntar):
 
     def autorizado(acao, detalhes=""):
         return permissoes.pedir(banco, perguntar, acao, detalhes)
+
+    def conferir(prazo, hora, repete):
+        """Devolve a data, a hora e, se algo estiver errado, o problema."""
+        data = tarefas.ler_data(prazo) if prazo else None
+        horario = tarefas.ler_hora(hora) if hora else None
+        problema = ""
+        if prazo and data is None:
+            problema = "prazo inválido. Use DD/MM/AAAA."
+        elif hora and horario is None:
+            problema = "hora inválida. Use HH:MM."
+        elif repete and repete not in tarefas.FREQUENCIAS:
+            problema = "em repete, use diaria, semanal ou mensal."
+        # Só a hora não diz em que dia da semana ou do mês a tarefa se repete.
+        elif repete and not data and not (repete == "diaria" and horario):
+            problema = "diga no prazo a primeira data em que ela acontece."
+        passou = data and horario and tarefas.momento(data, horario) < datetime.now()
+        if passou and not repete and not problema:
+            problema = "esse horário já passou. Pergunte o dia e a hora."
+        return data, horario, problema
+
+    def descrever(descricao, data, horario, repete=""):
+        partes = [f"{data:%d/%m/%Y}" if data else "", horario or "", repete]
+        detalhes = " ".join(parte for parte in partes if parte)
+        return f"{descricao} ({detalhes})" if detalhes else descricao
 
     def adicionar_tarefa(
         descricao: str, prazo: str = "", hora: str = "", repete: str = ""
@@ -47,20 +84,12 @@ def criar_ferramentas(banco, avisar, perguntar):
         mensal só para todo mês. As duas últimas exigem no prazo a primeira data. Para
         dois dias da semana, adicione duas tarefas.
         """
-        data = tarefas.ler_data(prazo) if prazo else None
-        horario = tarefas.ler_hora(hora) if hora else None
-        if prazo and data is None:
-            return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
-        if hora and horario is None:
-            return "Nada foi salvo: hora inválida. Use HH:MM."
-        passou = data and horario and tarefas.momento(data, horario) < datetime.now()
-        if passou and not repete:
-            return "Nada foi salvo: esse horário já passou. Pergunte o dia e a hora."
-        if repete and repete not in tarefas.FREQUENCIAS:
-            return "Nada foi salvo: em repete, use diaria, semanal ou mensal."
-        # Só a hora não diz em que dia da semana ou do mês a tarefa se repete.
-        if repete and not data and not (repete == "diaria" and horario):
-            return "Nada foi salvo: diga no prazo a primeira data em que ela acontece."
+        data, horario, problema = conferir(prazo, hora, repete)
+        if problema:
+            return f"Nada foi salvo: {problema}"
+        pedido = descrever(descricao, data, horario, repete)
+        if not permitido(f"guardar a tarefa: {pedido}"):
+            return RECUSADO
         numero = tarefas.adicionar(banco, descricao, data, horario)
         if repete:
             tarefas.repetir(banco, numero, repete)
@@ -69,6 +98,34 @@ def criar_ferramentas(banco, avisar, perguntar):
             f"Tarefa {numero} adicionada: {descricao}"
             + (f" (prazo: {detalhes})" if detalhes else "")
         )
+
+    def guardar_tarefas_da_foto(tarefas_lidas: list[str]) -> str:
+        """Guarda as tarefas e os compromissos que estão na foto, todos de uma vez.
+
+        O programa mostra a lista ao usuário, que confere e autoriza. Escreva um texto
+        por tarefa, com três partes separadas por |: a descrição, a data em DD/MM/AAAA e
+        a hora em HH:MM. Deixe vazia a parte que não estiver na foto. Exemplos:
+        "Consulta com o dentista | 14/01/2027 | 15:30" e "Comprar pão | |".
+        """
+        prontas = []
+        for linha in tarefas_lidas:
+            partes = [parte.strip() for parte in linha.split("|")] + ["", ""]
+            descricao, prazo, hora = partes[:3]
+            data, horario, problema = conferir(prazo, hora, "")
+            if not descricao or problema:
+                return f"Nada foi salvo. Em {linha}: {problema or 'falta a descrição.'}"
+            prontas.append((descricao, data, horario))
+        if not prontas:
+            return "Nada foi salvo: a lista está vazia."
+        lista = "\n".join(descrever(*pronta) for pronta in prontas)
+        if not autorizado(
+            "guardar o que leu na foto. Confira as datas e horas:", lista
+        ):
+            return RECUSADO
+        for pronta in prontas:
+            numero = tarefas.adicionar(banco, *pronta)
+            feito(f"Tarefa {numero} adicionada: {descrever(*pronta)}")
+        return f"{len(prontas)} tarefa(s) guardada(s):\n{lista}"
 
     def listar_tarefas() -> str:
         """Lista as tarefas pendentes e as últimas concluídas, com seus números."""
@@ -89,10 +146,14 @@ def criar_ferramentas(banco, avisar, perguntar):
 
     def concluir_tarefa(numero: int) -> str:
         """Marca como concluída a tarefa com este número."""
+        if not permitido(f"concluir a tarefa {numero}"):
+            return RECUSADO
         return feito(tarefas.concluir(banco, numero))
 
     def reabrir_tarefa(numero: int) -> str:
         """Desfaz a conclusão de uma tarefa, para ela voltar às pendentes."""
+        if not permitido(f"reabrir a tarefa {numero}"):
+            return RECUSADO
         return feito(tarefas.reabrir(banco, numero))
 
     def definir_prazo(numero: int, prazo: str) -> str:
@@ -100,6 +161,8 @@ def criar_ferramentas(banco, avisar, perguntar):
         data = tarefas.ler_data(prazo)
         if data is None:
             return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
+        if not permitido(f"mudar o prazo da tarefa {numero} para {prazo}"):
+            return RECUSADO
         return feito(tarefas.definir_prazo(banco, numero, data))
 
     def definir_hora(numero: int, hora: str) -> str:
@@ -107,10 +170,14 @@ def criar_ferramentas(banco, avisar, perguntar):
         horario = tarefas.ler_hora(hora) if hora else None
         if hora and horario is None:
             return "Nada foi salvo: hora inválida. Use HH:MM."
+        if not permitido(f"mudar a hora da tarefa {numero} para {hora or 'nenhuma'}"):
+            return RECUSADO
         return feito(tarefas.definir_hora(banco, numero, horario))
 
     def repetir_tarefa(numero: int, frequencia: str) -> str:
         """Faz uma tarefa com prazo se repetir: diaria, semanal, mensal ou nunca."""
+        if not permitido(f"mudar a repetição da tarefa {numero} para {frequencia}"):
+            return RECUSADO
         return feito(tarefas.repetir(banco, numero, frequencia))
 
     def definir_resumo(hora: str) -> str:
@@ -118,14 +185,20 @@ def criar_ferramentas(banco, avisar, perguntar):
         horario = tarefas.ler_hora(hora) if hora else None
         if hora and horario is None:
             return "Nada mudou: hora inválida. Use HH:MM."
+        if not permitido(f"mudar o resumo do dia para {hora or 'desligado'}"):
+            return RECUSADO
         return feito(resumo.definir(banco, horario))
 
     def abrir_atalho(nome: str) -> str:
         """Abre um site ou programa da lista, somente quando o usuário pedir."""
+        if not permitido(f"abrir {nome}"):
+            return RECUSADO
         return feito(atalhos.abrir(nome))
 
     def abrir_rotina(nome: str) -> str:
         """Abre de uma vez os sites e programas de uma rotina do usuário."""
+        if not permitido(f"abrir a rotina {nome}"):
+            return RECUSADO
         return feito(rotinas.abrir(banco, nome))
 
     def criar_rotina(nome: str, itens: list[str]) -> str:
@@ -147,10 +220,14 @@ def criar_ferramentas(banco, avisar, perguntar):
         mudar, 10 se ele não disser), mudo, pausar (também volta a tocar), proxima ou
         anterior.
         """
+        if not permitido(f"mudar o som do notebook: {acao}"):
+            return RECUSADO
         return feito(som.executar(acao, valor))
 
     def guardar_memoria(fato: str) -> str:
         """Guarda um fato sobre o usuário para as próximas conversas."""
+        if not permitido(f"guardar na memória: {fato}"):
+            return RECUSADO
         return feito(f"Memória {memorias.guardar(banco, fato)} guardada: {fato}")
 
     def apagar_tarefa(numero: int) -> str:
@@ -171,6 +248,27 @@ def criar_ferramentas(banco, avisar, perguntar):
             return RECUSADO
         return feito(atalhos.abrir_site(endereco))
 
+    def ver_agenda(inicio: str, fim: str) -> str:
+        """Mostra os compromissos da agenda do usuário entre duas datas, DD/MM/AAAA.
+
+        O programa pede permissão. A agenda é só para leitura.
+        """
+        if not agenda.ligada():
+            return "A agenda está desligada. Oriente a preencher AGENDA_GOOGLE no .env."
+        primeira, ultima = tarefas.ler_data(inicio), tarefas.ler_data(fim)
+        if primeira is None or ultima is None:
+            return "Datas inválidas. Use DD/MM/AAAA."
+        if not autorizado(f"enviar ao Gemini seus compromissos de {inicio} a {fim}"):
+            return RECUSADO
+        try:
+            lista = agenda.compromissos(primeira, ultima)
+        except agenda.ErroAgenda as erro:
+            return feito(str(erro))
+        limite = date.today() + timedelta(days=agenda.DIAS - 1)
+        aviso = f"\nSó consigo ver até {limite:%d/%m/%Y}." if ultima > limite else ""
+        texto = agenda.formatar(lista) or "Nenhum compromisso nesse período."
+        return recebido(texto + aviso)
+
     def procurar_arquivos(parte_do_nome: str) -> str:
         """Procura arquivos pelo nome na pasta do usuário. O programa pede permissão."""
         pasta = arquivos.pasta_escolhida()
@@ -184,10 +282,11 @@ def criar_ferramentas(banco, avisar, perguntar):
         nomes = [str(caminho.relative_to(pasta)) for caminho in encontrados]
         return "\n".join(nomes) or "Nenhum arquivo encontrado."
 
-    def ler_arquivo(nome: str) -> str:
-        """Lê um arquivo .txt, .md ou .csv da pasta do usuário, com permissão.
+    def ler_arquivo(nome: str, pagina: int = 1) -> str:
+        """Lê um arquivo .txt, .md, .csv ou .pdf da pasta do usuário, com permissão.
 
-        Use o nome exato devolvido por procurar_arquivos.
+        Use o nome exato devolvido por procurar_arquivos. Um PDF longo vem em partes: em
+        pagina, diga por qual página começar.
         """
         pasta = arquivos.pasta_escolhida()
         if pasta is None:
@@ -197,10 +296,10 @@ def criar_ferramentas(banco, avisar, perguntar):
             return "Não encontrei esse arquivo de texto na pasta."
         if not autorizado(f"ler e enviar ao Gemini o arquivo {caminho}"):
             return RECUSADO
-        texto = arquivos.ler(caminho)
+        texto = arquivos.ler(caminho, pagina)
         if seguranca.tem_chave(texto):
             return feito(seguranca.BLOQUEADO)
-        return texto
+        return recebido(texto)
 
     def criar_nota(nome: str, texto: str) -> str:
         """Cria um arquivo .txt novo na pasta do usuário. O programa pede permissão."""
@@ -228,7 +327,7 @@ def criar_ferramentas(banco, avisar, perguntar):
             return feito(str(erro))
         if seguranca.tem_chave(texto):
             return feito(seguranca.BLOQUEADO)
-        return texto or "Nada encontrado."
+        return recebido(texto) or "Nada encontrado."
 
     def listar_repositorios() -> str:
         """Lista os repositórios do usuário no GitHub. O programa pede permissão."""
@@ -247,6 +346,8 @@ def criar_ferramentas(banco, avisar, perguntar):
         alvo = f"os problemas abertos de {repositorio}"
         return consultar_github(alvo, repositorios.problemas, repositorio)
 
+    if foto:
+        return [guardar_tarefas_da_foto, listar_tarefas, criar_nota]
     return [
         adicionar_tarefa,
         listar_tarefas,
@@ -263,6 +364,7 @@ def criar_ferramentas(banco, avisar, perguntar):
         guardar_memoria,
         apagar_tarefa,
         abrir_site,
+        ver_agenda,
         procurar_arquivos,
         ler_arquivo,
         criar_nota,
