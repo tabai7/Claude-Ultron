@@ -40,6 +40,11 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
     def permitido(acao, detalhes=""):
         return not leu_de_fora or autorizado(acao, detalhes)
 
+    def nome_da(numero):
+        """Mostra o nome da tarefa no pedido de permissão, e não só o número."""
+        tarefa = tarefas.buscar(banco, numero)
+        return f"a tarefa {numero}" + (f": {tarefa[1]}" if tarefa else "")
+
     def feito(texto):
         # Mostra o que foi feito de verdade, pois o Gemini pode se enganar.
         avisar(texto)
@@ -146,13 +151,13 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
 
     def concluir_tarefa(numero: int) -> str:
         """Marca como concluída a tarefa com este número."""
-        if not permitido(f"concluir a tarefa {numero}"):
+        if not permitido(f"concluir {nome_da(numero)}"):
             return RECUSADO
         return feito(tarefas.concluir(banco, numero))
 
     def reabrir_tarefa(numero: int) -> str:
         """Desfaz a conclusão de uma tarefa, para ela voltar às pendentes."""
-        if not permitido(f"reabrir a tarefa {numero}"):
+        if not permitido(f"reabrir {nome_da(numero)}"):
             return RECUSADO
         return feito(tarefas.reabrir(banco, numero))
 
@@ -161,7 +166,7 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
         data = tarefas.ler_data(prazo)
         if data is None:
             return "Nada foi salvo: prazo inválido. Use DD/MM/AAAA."
-        if not permitido(f"mudar o prazo da tarefa {numero} para {prazo}"):
+        if not permitido(f"mudar o prazo para {prazo}: {nome_da(numero)}"):
             return RECUSADO
         return feito(tarefas.definir_prazo(banco, numero, data))
 
@@ -170,13 +175,13 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
         horario = tarefas.ler_hora(hora) if hora else None
         if hora and horario is None:
             return "Nada foi salvo: hora inválida. Use HH:MM."
-        if not permitido(f"mudar a hora da tarefa {numero} para {hora or 'nenhuma'}"):
+        if not permitido(f"mudar a hora para {hora or 'nenhuma'}: {nome_da(numero)}"):
             return RECUSADO
         return feito(tarefas.definir_hora(banco, numero, horario))
 
     def repetir_tarefa(numero: int, frequencia: str) -> str:
         """Faz uma tarefa com prazo se repetir: diaria, semanal, mensal ou nunca."""
-        if not permitido(f"mudar a repetição da tarefa {numero} para {frequencia}"):
+        if not permitido(f"mudar a repetição para {frequencia}: {nome_da(numero)}"):
             return RECUSADO
         return feito(tarefas.repetir(banco, numero, frequencia))
 
@@ -264,10 +269,11 @@ def criar_ferramentas(banco, avisar, perguntar, foto=False):
             lista = agenda.compromissos(primeira, ultima)
         except agenda.ErroAgenda as erro:
             return feito(str(erro))
-        limite = date.today() + timedelta(days=agenda.DIAS - 1)
-        aviso = f"\nSó consigo ver até {limite:%d/%m/%Y}." if ultima > limite else ""
-        texto = agenda.formatar(lista) or "Nenhum compromisso nesse período."
-        return recebido(texto + aviso)
+        hoje, texto = date.today(), agenda.formatar(lista)
+        limite = hoje + timedelta(days=agenda.DIAS - 1)
+        if primeira < hoje or ultima > limite:
+            texto += f"\nSó consigo ver de {hoje:%d/%m/%Y} a {limite:%d/%m/%Y}."
+        return recebido(texto) or "Nenhum compromisso nesse período."
 
     def procurar_arquivos(parte_do_nome: str) -> str:
         """Procura arquivos pelo nome na pasta do usuário. O programa pede permissão."""

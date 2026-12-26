@@ -61,6 +61,18 @@ def do_dia(banco, dia):
     return "\n".join(linhas)
 
 
+def com_lembretes(banco):
+    """Junta os lembretes das tarefas com os resumos, para o celular marcar."""
+    resumos = avisos(banco)
+    dias = {um["quando"][:10] for um in resumos}
+    # O que não tem hora já está no resumo do dia: não precisa de outro aviso.
+    return resumos + [
+        um
+        for um in tarefas.lembretes(banco)
+        if um["marcado"] or um["quando"][:10] not in dias
+    ]
+
+
 def avisos(banco):
     """Devolve os resumos dos próximos dias, no formato dos lembretes."""
     hora = horario(banco)

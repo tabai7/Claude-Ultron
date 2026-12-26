@@ -3,6 +3,7 @@
 Cada função recebe o banco e o texto depois do comando, e devolve a resposta.
 """
 
+import contextlib
 import sqlite3
 from datetime import date, timedelta
 
@@ -124,6 +125,10 @@ def ver_resumo(banco, texto):
         if hora is None and texto.lower() != "nunca":
             return "Informe o horário. Exemplo: /resumo 07:30"
         return resumo.definir(banco, hora)
+    if agenda.ligada():
+        # Sem internet, mostra o que já tinha sido lido.
+        with contextlib.suppress(agenda.ErroAgenda):
+            agenda.compromissos(date.today(), date.today())
     hora = resumo.horario(banco)
     aviso = f"O aviso chega às {hora}." if hora else "O aviso está desligado."
     return f"{resumo.do_dia(banco, date.today()) or 'Nada para hoje.'}\n\n{aviso}"

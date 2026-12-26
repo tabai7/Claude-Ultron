@@ -151,6 +151,8 @@ class TesteAgenda(Base):
         self.assertIn("dia todo Aniversário da Ana", texto)
         comandos.executar(self.banco, "/agenda")
         self.assertEqual(pedido.call_count, 1)
+        agenda.Guardada.lista, agenda.Guardada.quando = (), None
+        self.assertIn("Aniversário da Ana", comandos.executar(self.banco, "/resumo"))
         tarefas.adicionar(self.banco, "comprar presente", date.today())
         self.assertEqual(
             resumo.do_dia(self.banco, date.today()).splitlines(),
@@ -186,7 +188,10 @@ class TesteAgenda(Base):
         self.assertNotIn("Prova", self.funcoes(autoriza=False)["ver_agenda"](*datas))
         self.assertIn("Prova", self.funcoes()["ver_agenda"](*datas))
         longe = f"{dia + timedelta(days=300):%d/%m/%Y}"
-        self.assertIn("Só consigo ver até", self.funcoes()["ver_agenda"](longe, longe))
+        for fora in (longe, "01/01/2020"):
+            resposta = self.funcoes()["ver_agenda"](fora, fora)
+            self.assertIn("Só consigo ver de", resposta)
+            self.assertNotIn("Nenhum compromisso", resposta)
 
 
 class TestePDF(Base):
@@ -252,6 +257,9 @@ class TestePDF(Base):
             for nome, dados in acoes.items():
                 funcoes[nome](*dados)
         self.assertEqual(len(self.pedidos), len(acoes))
+        self.assertIn(
+            "concluir a tarefa 1: comprar pão", [um[0] for um in self.pedidos]
+        )
         # Toda ferramenta que muda algo precisa estar nesta conferência.
         ja_pedem = {"apagar_tarefa", "abrir_site", "criar_rotina", "criar_nota"}
         consultas = {"listar_tarefas", "ver_agenda", "procurar_arquivos", "ler_arquivo"}

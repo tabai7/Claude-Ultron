@@ -184,7 +184,7 @@ class Assistente:
                 for tarefa in tarefas.listar(dados, concluidas=0)
             ]
             quantidade = len(memorias.listar(dados))
-            lembretes = tarefas.lembretes(dados) + resumo.avisos(dados)
+            lembretes = resumo.com_lembretes(dados)
         pedido = self.pedido
         if pedido:
             pedido = {

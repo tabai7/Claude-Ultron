@@ -296,7 +296,17 @@ class TesteAssistente(unittest.TestCase):
         self.assertTrue(resumo.avisos(self.banco)[0]["quando"].endswith("T07:30"))
         self.assertIn("Exemplo", self.comando("/resumo cedo"))
         self.assertIn("Nada para hoje", self.comando("/resumo"))
+        # O que não tem hora não avisa duas vezes no mesmo dia.
+        longe = date.today() + timedelta(days=resumo.DIAS + 5)
+        tarefas.adicionar(
+            self.banco, "com hora", date.today() + timedelta(days=2), "15:00"
+        )
+        tarefas.adicionar(self.banco, "longe", longe)
+        juntos = [um["texto"] for um in resumo.com_lembretes(self.banco)]
+        self.assertNotIn("pagar luz", juntos[resumo.DIAS - 2 :])
+        self.assertEqual(juntos[-2:], ["com hora", "longe"])
         self.usar("definir_resumo", "")
+        self.assertEqual(len(resumo.com_lembretes(self.banco)), 3)
         self.assertEqual(resumo.avisos(self.banco), [])
         self.assertIn("desligado", self.comando("/resumo"))
 

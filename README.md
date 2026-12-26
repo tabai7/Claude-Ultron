@@ -185,7 +185,7 @@ já leva os próximos 7 dias.
 ## Lembretes
 
 Peça "me avisa às 15h para ligar para o banco" ou use `/hora`. Uma tarefa com prazo e
-sem horário é lembrada às 9 da manhã, só no celular.
+sem horário aparece no resumo do dia. Nos dias sem resumo, o celular avisa às 9 da manhã.
 
 **No celular**, o próprio Android dá o aviso na hora certa, com o aplicativo fechado e o
 notebook desligado. Na primeira vez, permita os avisos. O celular recebe a lista quando
