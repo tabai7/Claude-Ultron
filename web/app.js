@@ -377,7 +377,7 @@ function cuidarDosLembretes(lembretes, tarefas) {
     const marca = `${numero} ${quando}`;
     if (new Date(quando) > new Date() || mostrados.includes(marca)) return;
     mostrados.push(marca);
-    falar("aviso", numero ? `Lembrete: ${texto} (${quando.slice(11)})` : `${titulo}\n${texto}`);
+    falar("aviso", numero > 0 ? `Lembrete: ${texto} (${quando.slice(11)})` : `${titulo}\n${texto}`);
     // O resumo do dia já conta o que é para hoje.
     if (!numero) localStorage.setItem("avisado", new Date().toDateString());
     if (podeAvisar && Notification.permission === "granted") {

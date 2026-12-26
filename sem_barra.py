@@ -23,7 +23,7 @@ FRASES = {
     "/resumo": ("resumo", "resumo do dia", "resumo de hoje", "meu dia"),
     "/agenda": ("agenda", "minha agenda", "ver agenda"),
     "/atalhos": ("atalhos", "meus atalhos"),
-    "/rotinas": ("rotinas", "minhas rotinas", "ver rotinas"),
+    "/rotinas": ("rotinas", "minhas rotinas", "ver rotinas", "modos", "meus modos"),
     "/memorias": ("memorias", "minhas memorias", "ver memorias"),
     "/permissoes": ("permissoes", "minhas permissoes", "ver permissoes"),
     "/conexoes": ("conexoes", "minhas conexoes", "ver conexoes"),
@@ -50,6 +50,8 @@ OUTRA_CONVERSA = re.compile(
     r"janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|"
     r"dezembro|natal|pascoa|carnaval|feriado|urgente|repete)\b"
 )
+# O horário no fim de "modo estudo às 8h dias úteis".
+HORARIO = r" (sem hor[aá]rio|[àa]s \d{1,2}(:\d\d|h\d{0,2})(,? [^:\d]+)?)$"
 MUDAR = [
     "concluir",
     "reabrir",
@@ -84,16 +86,27 @@ def achar(banco, mensagem):
         return f"/{partes[1]}", partes[2]
     if partes := COM_VALOR.fullmatch(simples):
         return com_valor(*partes.groups())
+    if partes := re.fullmatch(r"(?:a )?minha cidade e (.{2,40})", simples):
+        return "/cidade", texto[-len(partes[1]) :]
     # O resto do texto continua como foi escrito, com os acentos.
     nome, _, simples_resto = simples.partition(" ")
     resto = texto[len(nome) :].strip()
+    if nome == "cidade:" and resto:
+        return "/cidade", resto
     if nome in ("tarefa:", "lembrar:", "memoria:") and resto:
         return "/tarefa" if nome == "tarefa:" else "/lembrar", resto
     if nome == "tarefa" and e_uma_acao(simples_resto):
         return "/tarefa", resto
     if not resto:
         return None
+    if nome == "modo":
+        nome = "rotina"
     return com_nome(banco, nome, resto, simples_resto)
+
+
+def e_bom_dia(mensagem):
+    frase = atalhos.sem_acentos(re.sub(r"[,.!]", "", mensagem))
+    return frase.removesuffix(" ultron") in ("bom dia", "/bom dia")
 
 
 def com_valor(nome, numero, valor):
@@ -119,19 +132,22 @@ def com_nome(banco, nome, resto, simples):
     """Comandos seguidos de um nome que o Ultron conhece."""
     serve = False
     if nome == "resumo":
-        serve = tarefas.ler_hora(simples) or simples == "nunca"
+        serve = tarefas.ler_hora(simples) or simples in ("nunca", "falado", "mudo")
     elif nome == "abrir":
         serve = simples in [atalhos.sem_acentos(um) for um in atalhos.nomes()]
     elif nome == "rotina":
         minhas = [atalhos.sem_acentos(um) for um, _ in rotinas.listar(banco)]
-        novo, dois_pontos, lista = resto.partition(":")
+        antes = re.sub(HORARIO, "", resto, flags=re.IGNORECASE)
+        novo, dois_pontos, lista = antes.partition(":")
         itens = [item.strip() for item in lista.split(",") if item.strip()]
         apagar = (
             atalhos.sem_acentos(novo) in minhas and lista.strip().lower() == "nunca"
         )
         # Só cria com itens que podem ser abertos: "rotina de treino: me ajuda" é conversa.
         criar = dois_pontos and not rotinas.problema(novo.strip(), itens)
-        serve = simples in minhas or apagar or criar
+        serve = atalhos.sem_acentos(antes) in minhas or apagar or criar
+    elif nome == "timer":
+        serve = re.fullmatch(r"\d{1,4}( ?min(utos?)?)?", simples)
     elif nome == "som":
         serve = som.ler(resto)
     elif nome == "notebook":
@@ -175,8 +191,9 @@ def cuidado(banco, nome, texto):
 def executar(banco, mensagem, perguntar, celular=False):
     """Faz o comando e devolve a resposta, ou None se a mensagem é para o Gemini."""
     achado = achar(banco, mensagem)
-    # No celular, "abrir youtube" pode ser lá ou no notebook: o Gemini decide.
-    if achado is None or (celular and achado[0] == "/abrir"):
+    # No celular, "abrir youtube" pode ser lá ou no notebook: o Gemini decide. E o timer
+    # do relógio de lá toca mais alto.
+    if achado is None or (celular and achado[0] in ("/abrir", "/timer")):
         return None
     nome, texto = achado
     acao = cuidado(banco, nome, texto)

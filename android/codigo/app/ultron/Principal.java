@@ -85,6 +85,7 @@ public class Principal extends Activity {
         voz = new Voz(this, this::avisarPagina);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
+        Vigia.ligar(this);
         endereco = dados.getString("endereco", "");
         if (dados.contains("identidade")) abrirPor(conhecidos());
         else mostrarConexao("espera", "Abra o Ultron no notebook. Na primeira vez, use o mesmo Wi-Fi.");
@@ -449,6 +450,7 @@ public class Principal extends Activity {
         @JavascriptInterface
         public void guardarSenha(String senha) {
             dados.edit().putString("senha", senha).apply();
+            Vigia.ligar(Principal.this);
         }
 
         @JavascriptInterface
@@ -467,6 +469,8 @@ public class Principal extends Activity {
         public void agendar(String lista) {
             runOnUiThread(() -> {
                 Lembretes.agendar(Principal.this, lista);
+                // O vigia não pode mais supor que nada mudou desde a última vez dele.
+                dados.edit().remove("marca").apply();
                 // Pergunta uma única vez; depois disso, fica o botão "Ativar avisos".
                 if (!lista.equals("[]") && !avisosLigados() && !dados.getBoolean("perguntou", false)) {
                     dados.edit().putBoolean("perguntou", true).apply();
@@ -544,6 +548,7 @@ public class Principal extends Activity {
         public void esquecer() {
             runOnUiThread(() -> {
                 tentativa++;
+                Vigia.desligar(Principal.this);
                 Lembretes.agendar(Principal.this, "[]");
                 dados.edit().clear().apply();
                 endereco = "";

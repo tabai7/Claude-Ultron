@@ -151,6 +151,24 @@ jobs:
           }
           "Pontos iguais: $iguais de $total, com $($cores.Count) cores"
           if ($iguais -lt 0.9 * $total -or $cores.Count -lt 3) { throw "A foto saiu errada" }
+      - name: Falar em voz alta e ver a bateria
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe - <<'FIM'
+          import os, time
+          import notebook, som
+          print("bateria:", notebook.bateria(), "| livre:", round(notebook.espaco_livre()), "GB")
+          # Este Windows só tem vozes em inglês e não tem caixa de som: grava em um arquivo.
+          inicio = time.time()
+          curta = som.falar("ok", "en", os.path.abspath("curta.wav")).wait(60)
+          frase = "Bom dia. 15:00 dentista; $(exit 9) & 'aspas' \"duplas\""
+          longa = som.falar(frase, "en", os.path.abspath("longa.wav")).wait(60)
+          tamanhos = [os.path.getsize(um) for um in ("curta.wav", "longa.wav")]
+          print("voz:", curta, longa, tamanhos, f"{time.time() - inicio:.1f} s")
+          assert curta == longa == 0 and tamanhos[1] > 3 * tamanhos[0] > 1000
+          print("sem voz em português:", som.falar("oi").wait(60))
+          som.tocar_aviso()
+          FIM
       - name: Usar o Ultron pelo Claude
         shell: bash
         run: |

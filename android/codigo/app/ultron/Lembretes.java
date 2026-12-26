@@ -17,6 +17,8 @@ import org.json.JSONObject;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Avisa na hora marcada, mesmo com o aplicativo fechado e o notebook desligado. A lista é
@@ -26,9 +28,12 @@ public class Lembretes extends BroadcastReceiver {
     private static final String AVISAR = "app.ultron.AVISAR";
     private static final String CANAL = "lembretes";
     private static final int LIMITE = 100;
+    private static final int EM_CASA = Integer.MIN_VALUE;
+    /** Um aviso do notebook ainda interessa se chegar com este atraso. */
+    private static final long ATRASO_MAXIMO = 60 * 60_000;
 
     /** Troca todos os lembretes marcados por esta lista. */
-    static void agendar(Context contexto, String lista) {
+    static synchronized void agendar(Context contexto, String lista) {
         SharedPreferences dados = contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE);
         dados.edit().putString("lembretes", lista).apply();
         AlarmManager despertador = contexto.getSystemService(AlarmManager.class);
@@ -42,6 +47,7 @@ public class Lembretes extends BroadcastReceiver {
                     aviso.putExtra("titulo", lembrete.optString("titulo"));
                     aviso.putExtra("texto", lembrete.getString("texto"));
                     aviso.putExtra("numero", lembrete.getInt("numero"));
+                    aviso.putExtra("quando", lembrete.getString("quando"));
                 }
                 PendingIntent marcado = PendingIntent.getBroadcast(contexto, i, aviso,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -49,7 +55,12 @@ public class Lembretes extends BroadcastReceiver {
                 if (lembrete == null) continue;
                 long quando = LocalDateTime.parse(lembrete.getString("quando"))
                         .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-                if (quando <= System.currentTimeMillis()) continue;
+                long atraso = System.currentTimeMillis() - quando;
+                if (atraso >= 0) {
+                    // Um número negativo é um timer ou um problema do notebook.
+                    if (lembrete.getInt("numero") < 0 && atraso < ATRASO_MAXIMO) mostrar(contexto, aviso);
+                    continue;
+                }
                 if (exato) {
                     despertador.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, marcado);
                 } else {
@@ -64,33 +75,60 @@ public class Lembretes extends BroadcastReceiver {
     @Override
     public void onReceive(Context contexto, Intent aviso) {
         if (AVISAR.equals(aviso.getAction())) {
-            mostrar(contexto, aviso.getStringExtra("titulo"), aviso.getStringExtra("texto"),
-                    aviso.getIntExtra("numero", 0));
+            mostrar(contexto, aviso);
         } else {
             // O celular reiniciou, mudou de horário ou o aplicativo foi atualizado: nesses
             // casos o Android esquece os avisos, e é preciso marcar de novo.
             agendar(contexto, contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE)
                     .getString("lembretes", "[]"));
+            Vigia.ligar(contexto);
         }
     }
 
-    /** Só o resumo do dia tem título. O texto dele ocupa várias linhas. */
+    /** Mostra cada aviso uma vez só, mesmo que o notebook o envie de novo. */
+    private static synchronized void mostrar(Context contexto, Intent aviso) {
+        int numero = aviso.getIntExtra("numero", 0);
+        if (numero < 0) {
+            SharedPreferences dados = contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE);
+            String marca = aviso.getStringExtra("quando") + " " + numero;
+            Set<String> vistos = new HashSet<>(dados.getStringSet("vistos", new HashSet<>()));
+            if (!vistos.add(marca)) return;
+            // Os antigos não voltam mais: guarda só os de um dia para cá.
+            String ontem = LocalDateTime.now().minusDays(1).toString();
+            vistos.removeIf(um -> um.compareTo(ontem) < 0);
+            dados.edit().putStringSet("vistos", vistos).apply();
+        }
+        mostrar(contexto, aviso.getStringExtra("titulo"), aviso.getStringExtra("texto"), numero);
+    }
+
+    static void chegouEmCasa(Context contexto, String texto) {
+        mostrar(contexto, "Você chegou em casa", texto, EM_CASA);
+    }
+
+    /** Uma tarefa não tem título. Os outros têm, e o texto deles ocupa várias linhas. */
     private static void mostrar(Context contexto, String titulo, String texto, int numero) {
-        boolean resumo = titulo != null && !titulo.isEmpty();
+        boolean comTitulo = titulo != null && !titulo.isEmpty();
         NotificationManager avisos = contexto.getSystemService(NotificationManager.class);
         avisos.createNotificationChannel(new NotificationChannel(
                 CANAL, "Lembretes", NotificationManager.IMPORTANCE_HIGH));
         PendingIntent abrir = PendingIntent.getActivity(contexto, 0,
                 new Intent(contexto, Principal.class), PendingIntent.FLAG_IMMUTABLE);
-        avisos.notify(numero, new Notification.Builder(contexto, CANAL)
+        Notification.Builder aviso = new Notification.Builder(contexto, CANAL)
                 .setSmallIcon(R.drawable.aviso)
                 .setColor(contexto.getColor(R.color.destaque))
-                .setContentTitle(resumo ? titulo : texto)
-                .setContentText(resumo ? texto : "Lembrete do Ultron")
-                .setStyle(resumo ? new Notification.BigTextStyle().bigText(texto) : null)
+                .setContentTitle(comTitulo ? titulo : texto)
+                .setContentText(comTitulo ? texto : "Lembrete do Ultron")
+                .setStyle(comTitulo ? new Notification.BigTextStyle().bigText(texto) : null)
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(abrir)
-                .setAutoCancel(true)
-                .build());
+                .setAutoCancel(true);
+        if (comTitulo && numero == 0) {
+            // O número 0 é o resumo do dia, que também pode ser ouvido.
+            PendingIntent ouvir = PendingIntent.getService(contexto, 0,
+                    new Intent(contexto, Leitura.class).putExtra("texto", texto),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            aviso.addAction(new Notification.Action.Builder(null, "Ouvir", ouvir).build());
+        }
+        avisos.notify(numero, aviso.build());
     }
 }

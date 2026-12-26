@@ -32,6 +32,15 @@ COMANDOS = {
     "rotina estudo": ("/rotina", "estudo"),
     "rotina estudo: nunca": ("/rotina", "estudo: nunca"),
     "rotina trabalho: google, youtube": ("/rotina", "trabalho: google, youtube"),
+    "modo estudo às 8h dias úteis": ("/rotina", "estudo às 8h dias úteis"),
+    "modo estudo sem horário": ("/rotina", "estudo sem horário"),
+    "modo foco: som 0, timer 25 às 14:30": (
+        "/rotina",
+        "foco: som 0, timer 25 às 14:30",
+    ),
+    "timer 25 min": ("/timer", "25 min"),
+    "Minha cidade é São Paulo": ("/cidade", "São Paulo"),
+    "resumo falado": ("/resumo", "falado"),
     "som menos 20": ("/som", "menos 20"),
     "notebook bloquear": ("/notebook", "bloquear"),
     "tempo em São Paulo": ("/tempo", "em São Paulo"),
@@ -62,6 +71,10 @@ CONVERSAS = (
     "rotina de estudo: me ajuda a montar uma",
     "notebook lento",
     "desconectar o wifi",
+    "modo avião",
+    "modo estudo às vezes cansa",
+    "timer do micro-ondas quebrou",
+    "cidade grande é cansativa",
     "tarefas\napagar 1",
     "Ultron",
     "oi",
@@ -132,6 +145,8 @@ class TesteSemBarra(unittest.TestCase):
 
     def test_no_celular_o_gemini_escolhe_onde_abrir(self):
         self.assertIsNone(self.dizer("abrir youtube", celular=True))
+        self.assertIsNone(self.dizer("timer 5", celular=True))
+        self.assertIn("Timer de 5 min", self.dizer("timer 5"))
         self.assertIn("Nenhuma", self.dizer("tarefas", celular=True))
 
     def test_na_tela_nao_usa_o_gemini(self):
@@ -150,7 +165,7 @@ class TesteSemBarra(unittest.TestCase):
             enviar.assert_not_called()
             # Falando, a resposta precisa ser para ouvir. Só o Gemini monta.
             assistente.responder("tarefas", voz=True)
-            assistente.responder("bom dia")
+            assistente.responder("tudo bem?")
             self.assertEqual(enviar.call_count, 2)
 
 

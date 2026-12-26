@@ -11,6 +11,7 @@ import sqlite3
 from datetime import date, timedelta
 
 import agenda
+import alertas
 import arquivos
 import atalhos
 import clima
@@ -33,18 +34,27 @@ tarefas                 mostra a lista
 concluir 1              marca a tarefa 1 como feita
 reabrir 1               desfaz a conclusão da tarefa 1
 prazo 1 27/12/2026      define o prazo da tarefa 1
+tarefa regar as plantas ao chegar em casa
+                        o celular avisa quando voltar ao Wi-Fi de casa
 hora 1 15:30            avisa nesse horário (hora 1 nunca tira o horário)
 repetir 1 mensal        repete a tarefa (diaria, semanal, mensal ou nunca)
 apagar 1                apaga a tarefa 1 de vez
 resumo                  mostra o resumo de hoje
 resumo 07:30            muda a hora do aviso com o resumo (resumo nunca desliga)
+resumo falado           o notebook lê o resumo na hora dele (resumo mudo desliga)
+minha cidade é Recife   põe o clima no resumo (cidade: nunca tira)
+bom dia                 conta o seu dia; pelo botão Falar, em voz alta
 agenda                  mostra os compromissos dos próximos 7 dias
 abrir youtube           abre um site ou programa da lista
 atalhos                 mostra a lista do que pode ser aberto
-rotina estudo: google, bloco de notas
-                        cria uma rotina, que abre tudo isso de uma vez
-rotina estudo           abre a rotina (rotina estudo: nunca apaga)
-rotinas                 mostra as suas rotinas
+modo estudo: som 0, google, timer 25
+                        cria um modo, que faz tudo isso de uma vez. Cabem
+                        atalhos, sites, som, timer, bom dia e bloquear
+modo estudo             liga o modo (modo estudo: nunca apaga)
+modo estudo às 8h dias úteis
+                        ele começa sozinho (modo estudo sem horário desfaz)
+modos                   mostra os seus modos, também chamados de rotinas
+timer 25                avisa daqui a 25 minutos
 som 30                  põe o volume do notebook em 30%
 som mais                ou menos, mudo, pausar, tocar, próxima, anterior
 notebook bloquear       ou suspender, desligar, reiniciar, cancelar
@@ -139,6 +149,8 @@ def apagar(banco, texto):
 
 
 def ver_resumo(banco, texto):
+    if texto in ("falado", "mudo"):
+        return resumo.falar_sozinho(banco, texto == "falado")
     if texto:
         hora = tarefas.ler_hora(texto)
         if hora is None and texto.lower() != "nunca":
@@ -172,12 +184,29 @@ def abrir(banco, texto):
     return atalhos.abrir(texto)
 
 
+def cidade(banco, texto):
+    if not texto:
+        return "Diga a cidade. Exemplo: minha cidade é Recife"
+    return resumo.definir_cidade(banco, None if texto.lower() == "nunca" else texto)
+
+
+def timer(banco, texto):
+    minutos = ler_numero(re.sub(r" ?min(utos?)?$", "", texto))
+    if minutos is None:
+        return "Diga quantos minutos. Exemplo: timer 25"
+    return alertas.timer(banco, minutos)
+
+
 def rotina(banco, texto):
     if not texto:
-        linhas = [
-            f"{nome}: {', '.join(itens)}" for nome, itens in rotinas.listar(banco)
-        ]
-        return "\n".join(linhas) or "Nenhuma rotina ainda. Veja como criar em ajuda"
+        linhas = rotinas.descrever(banco)
+        return "\n".join(linhas) or "Nenhum modo ainda. Veja como criar em ajuda"
+    if sem_hora := re.fullmatch(r"(.+) sem hor[aá]rio", texto, re.IGNORECASE):
+        return rotinas.marcar(banco, sem_hora[1], None)
+    if com_hora := re.fullmatch(
+        r"(.+) [àa]s (\d{1,2}(?::\d\d|h\d{0,2}))(?:,? (.+))?", texto, re.IGNORECASE
+    ):
+        return marcar_rotina(banco, *com_hora.groups())
     nome, criar, lista = texto.partition(":")
     nome = nome.strip()
     if not criar:
@@ -187,6 +216,20 @@ def rotina(banco, texto):
         return f"Rotina {nome} apagada." if apagou else f"Não tenho a rotina {nome}."
     itens = [item.strip() for item in lista.split(",") if item.strip()]
     return rotinas.guardar(banco, nome, itens)
+
+
+def marcar_rotina(banco, texto, hora, dias):
+    """Marca o horário de uma rotina, que também pode ser criada na mesma frase."""
+    hora, dias = tarefas.ler_hora(hora), rotinas.ler_dias(dias or "")
+    if hora is None or dias is None:
+        return "Não entendi. Exemplo: modo estudo às 8h dias úteis"
+    nome, criar, lista = texto.partition(":")
+    if criar:
+        itens = [item.strip() for item in lista.split(",") if item.strip()]
+        if motivo := rotinas.problema(nome.strip(), itens):
+            return f"Nada foi salvo. {motivo}"
+        rotinas.guardar(banco, nome.strip(), itens)
+    return rotinas.marcar(banco, nome.strip(), hora, dias)
 
 
 def controlar_som(banco, texto):
@@ -291,6 +334,10 @@ COMANDOS = {
     "/atalhos": abrir,
     "/rotina": rotina,
     "/rotinas": rotina,
+    "/modo": rotina,
+    "/modos": rotina,
+    "/timer": timer,
+    "/cidade": cidade,
     "/som": controlar_som,
     "/procurar": procurar,
     "/lembrar": lembrar,

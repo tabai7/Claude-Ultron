@@ -257,6 +257,8 @@ class TestePDF(Base):
             "definir_resumo": ("07:00",),
             "abrir_atalho": ("google",),
             "abrir_rotina": ("estudo",),
+            "definir_cidade": ("Recife",),
+            "ler_resumo_em_voz_alta": (True,),
             "controlar_som": ("mudo",),
             "guardar_memoria": ("x",),
             "previsao_do_tempo": ("Recife",),
@@ -277,6 +279,7 @@ class TestePDF(Base):
             "esquecer_memoria",
             "abrir_site",
             "criar_rotina",
+            "marcar_rotina",
             "criar_nota",
         }
         ja_pedem |= {"criar_problema", "comentar_problema", "propor_mudanca"}

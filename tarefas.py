@@ -8,6 +8,10 @@ FREQUENCIAS = ("diaria", "semanal", "mensal")
 DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 COLUNAS = "id, descricao, concluida, prazo, repete, hora"
 
+# Uma tarefa que termina assim é lembrada quando o celular volta para o Wi-Fi de casa.
+EM_CASA = " (ao chegar em casa)"
+CHEGAR = r"(?:quando (?:eu )?|assim que (?:eu )?|ao )chegar em casa"
+
 # Uma tarefa com prazo e sem horário é lembrada de manhã.
 HORA_PADRAO = "09:00"
 LIMITE_LEMBRETES = 60
@@ -40,8 +44,26 @@ def criar_tabela(banco):
             banco.execute(f"ALTER TABLE tarefas ADD COLUMN {coluna} {tipo}")
 
 
+def marcar_em_casa(descricao):
+    """Transforma "ao chegar em casa, regar as plantas" em um lembrete de casa."""
+    partes = re.fullmatch(
+        rf"{CHEGAR},? (.+)|(.+?),? \(?{CHEGAR}\)?\.?", descricao, re.IGNORECASE
+    )
+    return (partes[1] or partes[2]) + EM_CASA if partes else descricao
+
+
+def em_casa(banco):
+    """Devolve o que você pediu para lembrar ao chegar em casa."""
+    return [
+        tarefa[1].removesuffix(EM_CASA)
+        for tarefa in listar(banco, concluidas=0)
+        if tarefa[1].endswith(EM_CASA)
+    ]
+
+
 def adicionar(banco, descricao, prazo=None, hora=None):
     """Guarda uma tarefa nova e devolve o número dela."""
+    descricao = marcar_em_casa(descricao)
     if hora and not prazo:
         prazo = dia_para(hora)
     # "with banco" salva a mudança no arquivo.

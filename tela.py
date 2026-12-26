@@ -37,6 +37,7 @@ import resumo
 import seguranca
 import sem_barra
 import tarefas
+import vigia
 from personalidade import NOME
 
 PORTA = 8765
@@ -70,6 +71,7 @@ class Assistente:
         self.chave_local = secrets.token_urlsafe(32)
         self.senha_celular = os.getenv("CELULAR_SENHA", "")
         self.ocupado = threading.Lock()
+        self.registrando = threading.Lock()
         self.pedido = None
         self.erros = []
         self.falas = deque(maxlen=200)
@@ -122,8 +124,9 @@ class Assistente:
 
     def registrar(self, fala):
         """Guarda a fala para os outros aparelhos também mostrarem."""
-        self.total_de_falas += 1
-        self.falas.append({**fala, "id": self.total_de_falas})
+        with self.registrando:
+            self.total_de_falas += 1
+            self.falas.append({**fala, "id": self.total_de_falas})
 
     def enviar(self, mensagem, origem="", voz=False, envio="", foto=None, app=False):
         """Responde à mensagem e registra a conversa. Devolve só as falas novas.
@@ -164,6 +167,9 @@ class Assistente:
             if mensagem.startswith("/") and not foto:
                 texto = comandos.executar(dados, mensagem)
                 return [{"tipo": "aviso", "texto": texto}]
+            # Fica só no notebook, mas é uma resposta: por voz, a página a lê.
+            if not foto and sem_barra.e_bom_dia(mensagem):
+                return [{"tipo": "resposta", "texto": resumo.bom_dia(dados)}]
             # Uma pergunta falada espera uma resposta falada, que só o Gemini monta.
             if not foto and not voz:
                 texto = sem_barra.executar(dados, mensagem, self.perguntar, app)
@@ -201,6 +207,7 @@ class Assistente:
             ]
             quantidade = len(memorias.listar(dados))
             lembretes = resumo.com_lembretes(dados)
+            em_casa = tarefas.em_casa(dados)
         pedido = self.pedido
         if pedido:
             pedido = {
@@ -214,6 +221,7 @@ class Assistente:
             "nome": NOME,
             "tarefas": lista,
             "lembretes": lembretes,
+            "em_casa": em_casa,
             "memorias": quantidade,
             "copia": copias.data_da_ultima(),
             "pedido": pedido,
@@ -466,6 +474,8 @@ def main():
         ligar_celular(assistente)
     if agenda.ligada():
         threading.Thread(target=acompanhar_agenda, daemon=True).start()
+    vigilante = vigia.Vigia(assistente.registrar)
+    threading.Thread(target=vigilante.vigiar, daemon=True).start()
     # A chave vai depois do "#", parte que o navegador não envia pela rede.
     abrir_janela(f"http://127.0.0.1:{PORTA}/#{assistente.chave_local}")
     servidor.serve_forever()

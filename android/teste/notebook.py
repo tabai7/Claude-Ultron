@@ -1,7 +1,8 @@
 """Abre o Ultron com um Gemini de mentira, que obedece a pedidos ao celular.
 
 Só o teste do aplicativo usa este arquivo. "celular timer 5" vira a ordem que o Gemini
-de verdade daria; qualquer outra mensagem segue o caminho normal.
+de verdade daria; qualquer outra mensagem segue o caminho normal. A bateria também é de
+mentira: está fraca enquanto existir o arquivo "bateria_fraca".
 """
 
 import sys
@@ -12,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 # Só funciona depois da linha acima, que mostra onde eles estão.
 import conversa
 import ferramentas
+import notebook
 import tela
 
 original = conversa.Conversa.enviar
@@ -32,4 +34,5 @@ def enviar(self, banco, mensagem, avisar, perguntar, voz, foto, celular):
 
 
 conversa.Conversa.enviar = enviar
+notebook.bateria = lambda: (15, not Path("bateria_fraca").exists())
 tela.main()

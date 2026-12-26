@@ -96,7 +96,7 @@ def criar_configuracao(
         f"Atalhos que você pode abrir: {', '.join(atalhos.nomes())}.",
     ]
     if nomes := [nome for nome, _ in rotinas.listar(banco)]:
-        partes.append(f"Rotinas do usuário: {', '.join(nomes)}.")
+        partes.append(f"Modos e rotinas do usuário: {', '.join(nomes)}.")
     partes.append(f"A agenda está {'ligada' if agenda.ligada() else 'desligada'}.")
     if ligadas := [nome for nome, *_ in conexoes.listar(banco)]:
         partes.append(f"Conexões do usuário: {', '.join(ligadas)}.")

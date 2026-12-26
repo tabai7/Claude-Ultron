@@ -29,13 +29,17 @@ def so_nome(texto):
     return "".join(letra for letra in texto if letra.isalpha() or letra in " -'")[:40]
 
 
-def previsao(cidade):
-    """Devolve o tempo agora e nos próximos dias, em texto."""
+class ErroClima(Exception):
+    """O tempo não pôde ser consultado. O texto do erro pode ser mostrado."""
+
+
+def consultar(cidade):
+    """Devolve o nome do lugar, o tempo agora e uma frase para cada dia da semana."""
     try:
         filtros = {"name": cidade, "count": 1, "language": "pt"}
         achadas = httpx2.get(CIDADES, params=filtros, timeout=20).json().get("results")
         if not achadas:
-            return f"Não encontrei a cidade {cidade}."
+            raise ErroClima(f"Não encontrei a cidade {cidade}.")
         lugar = achadas[0]
         dados = httpx2.get(
             PREVISAO,
@@ -54,19 +58,29 @@ def previsao(cidade):
         agora, dias = dados["current"], dados["daily"]
         onde = ", ".join(filter(None, [so_nome(lugar["name"]), so_nome(estado)]))
         graus, ceu = agora["temperature_2m"], descrever(agora["weather_code"])
-        linhas = [f"{onde}, agora: {graus:.0f} graus, {ceu}."]
-        for dia, codigo, maior, menor, chuva in zip(
-            dias["time"],
-            dias["weather_code"],
-            dias["temperature_2m_max"],
-            dias["temperature_2m_min"],
-            dias["precipitation_probability_max"],
-            strict=True,
-        ):
-            linhas.append(
-                f"{date.fromisoformat(dia):%d/%m}: {menor:.0f} a {maior:.0f} graus, "
-                f"{descrever(codigo)}, {chuva or 0}% de chance de chuva"
+        semana = {
+            date.fromisoformat(dia): f"{menor:.0f} a {maior:.0f} graus, "
+            f"{descrever(codigo)}, {chuva or 0:.0f}% de chance de chuva"
+            for dia, codigo, maior, menor, chuva in zip(
+                dias["time"],
+                dias["weather_code"],
+                dias["temperature_2m_max"],
+                dias["temperature_2m_min"],
+                dias["precipitation_probability_max"],
+                strict=True,
             )
-        return "\n".join(linhas)
-    except (httpx2.HTTPError, ValueError, KeyError, TypeError):
-        return "Não consegui consultar a previsão do tempo agora."
+        }
+        return onde, f"{graus:.0f} graus, {ceu}", semana
+    except (httpx2.HTTPError, ValueError, KeyError, TypeError, AttributeError) as erro:
+        aviso = "Não consegui consultar a previsão do tempo agora."
+        raise ErroClima(aviso) from erro
+
+
+def previsao(cidade):
+    """Devolve o tempo agora e nos próximos dias, em texto."""
+    try:
+        onde, agora, semana = consultar(cidade)
+    except ErroClima as erro:
+        return str(erro)
+    dias = [f"{dia:%d/%m}: {texto}" for dia, texto in semana.items()]
+    return "\n".join([f"{onde}, agora: {agora}.", *dias])

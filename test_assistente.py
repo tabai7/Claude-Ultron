@@ -330,7 +330,7 @@ class TesteAssistente(unittest.TestCase):
             self.assertEqual(abrir.call_count, 2)
             self.assertIn("https://exemplo.com.br/a", resultado)
         self.assertIn("Rotinas: estudo", self.comando("/rotina treino"))
-        self.assertIn("Rotinas do usuário: estudo.", self.instrucoes())
+        self.assertIn("Modos e rotinas do usuário: estudo.", self.instrucoes())
         self.assertIn("apagada", self.comando("/rotina estudo: nunca"))
         for ruim in (
             "/rotina a: file:///etc/passwd",

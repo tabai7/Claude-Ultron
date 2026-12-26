@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.ultron">
     <!-- Usar a rede, para falar com o notebook. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Perceber que entrou em um Wi-Fi, para saber se você chegou em casa. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Pedir para se atualizar. O Android sempre pergunta a você antes de instalar. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Lembretes: mostrar avisos, na hora certa, mesmo depois de reiniciar o celular. -->
@@ -49,6 +51,12 @@
             android:exported="false"
             android:grantUriPermissions="true" />
         <receiver android:name=".Instalacao" android:exported="false" />
+        <service
+            android:name=".Vigia"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".Vigia$Rede" android:exported="false" />
+        <service android:name=".Leitura" android:exported="false" />
         <receiver android:name=".Lembretes" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

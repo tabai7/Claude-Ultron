@@ -330,6 +330,90 @@ def testar_acoes():
     print("lanterna:", [texto for texto in textos() if "anterna" in texto][-1])
 
 
+def guardado(nome):
+    """Lê um dado que o aplicativo guardou no celular."""
+    arquivo = "/data/data/app.ultron/shared_prefs/ultron.xml"
+    texto = adb("shell", "su", "0", "cat", arquivo).decode()
+    achado = re.search(rf'name="{nome}"(?: value="(\d+)"|>([^<]*)<)', texto)
+    return (achado[1] or achado[2]) if achado else None
+
+
+def vigiar_agora():
+    """Adianta a olhada que o celular dá sozinho a cada 15 minutos."""
+    print(adb("shell", "cmd jobscheduler run -f app.ultron 1").decode().strip())
+
+
+def testar_automacoes():
+    """Tudo com o aplicativo fechado, e o notebook aberto."""
+    sudo("ip", "link", "set", "particular", "up")
+    aviso = RAIZ / "bateria_fraca"
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(2)
+    esperar_que(app_fechado, "o aplicativo não fechou")
+    dizer_no_notebook("/tarefa regar as plantas ao chegar em casa")
+    dizer_no_notebook("/timer 1")
+    aviso.touch()
+    time.sleep(75)  # o notebook confere a bateria uma vez por minuto
+    aviso.unlink()
+    assert not aviso_na_tela("Bateria do notebook fraca")
+    vigiar_agora()
+    esperar_que(
+        lambda: aviso_na_tela("Bateria do notebook fraca"), "sem o aviso da bateria"
+    )
+    esperar_que(lambda: aviso_na_tela("Timer terminou"), "o timer não avisou")
+    print("ok: a bateria fraca e o timer do notebook avisam com o aplicativo fechado")
+
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    time.sleep(1)
+    foto("5-avisos-do-notebook")
+    adb("shell", "cmd", "statusbar", "collapse")
+
+    # Um timer que ainda vai tocar, criado depois de o aplicativo fechar.
+    antes = marcados()
+    dizer_no_notebook("/timer 30")
+    vigiar_agora()
+    esperar_que(lambda: marcados() == antes + 1, "o timer novo não foi marcado")
+    print("ok: um timer criado no notebook chega ao celular fechado")
+
+    # Em casa o tempo todo: não pode dizer que você chegou.
+    assert guardado("saiu_em") is None
+    assert "regar as plantas" in guardado("em_casa"), guardado("em_casa")
+    caminho_de_casa(aberto=False)
+    vigiar_agora()
+    esperar_que(lambda: guardado("saiu_em"), "não percebeu que saiu de casa")
+    print("ok: percebeu que saiu de casa")
+    # Uma volta rápida não conta. Aqui o celular entra no Wi-Fi e olha sozinho.
+    caminho_de_casa(aberto=True)
+    entrar_no_wifi()
+    esperar_que(lambda: guardado("saiu_em") is None, "não percebeu a volta", 60)
+    assert not aviso_na_tela("chegou em casa")
+    print("ok: uma queda rápida do Wi-Fi não conta como chegar em casa")
+
+    caminho_de_casa(aberto=False)
+    vigiar_agora()
+    esperar_que(lambda: guardado("saiu_em"), "não percebeu a segunda saída")
+    esperar_que(app_fechado, "o aplicativo não fechou")
+    # Finge que você saiu faz tempo.
+    troca = 's/name=.saiu_em. value=.[0-9]*./name="saiu_em" value="1"/'
+    arquivo = "/data/data/app.ultron/shared_prefs/ultron.xml"
+    adb("shell", f"su 0 sed -i '{troca}' {arquivo}")
+    assert guardado("saiu_em") == "1", guardado("saiu_em")
+    caminho_de_casa(aberto=True)
+    entrar_no_wifi()
+    esperar_que(lambda: aviso_na_tela("chegou em casa"), "não avisou em casa", 60)
+    assert aviso_na_tela("regar as plantas")
+    print("ok: ao entrar no Wi-Fi de casa, mostrou o lembrete de casa")
+    sudo("ip", "link", "set", "particular", "down")
+    abrir_app()
+    esperar("Em espera")
+
+
+def entrar_no_wifi():
+    adb("shell", "svc wifi disable")
+    time.sleep(5)
+    adb("shell", "svc wifi enable")
+
+
 def conferir_travamentos():
     """Os avisos de erro ficam escondidos no teste; por isso, lê o registro."""
     registro = adb("logcat", "-d", "-b", "main,system,crash").decode(errors="replace")
@@ -537,6 +621,8 @@ def main():
         sudo("ip", "link", "set", "particular", "down")
         print("ok: voltou sozinho ao Wi-Fi em", receber("de volta em casa"))
 
+        testar_automacoes()
+
         horario = datetime.now() + timedelta(minutes=3)
         relogio = adb("shell", "date '+%d %H:%M'").decode().strip()
         assert abs(ler(relogio) - ler(f"{datetime.now():%d %H:%M}")) <= timedelta(
@@ -566,6 +652,12 @@ def main():
     adb("shell", "cmd", "statusbar", "expand-notifications")
     time.sleep(1)
     foto("6-avisos")
+    if "Ouvir" not in textos():
+        print("avisos:", na_tela())
+        tocar(esperar("Seu dia"))
+    tocar(esperar("Ouvir"))
+    esperar_que(lambda: leu("comprar cafe"), "não leu o resumo em voz alta")
+    print("ok: leu o resumo em voz alta, sem abrir o aplicativo")
     tocar(esperar("pedida no notebook"))
     esperar_que(lambda: processo(), "não abriu")
     print("ok: tocar no aviso abre o aplicativo")

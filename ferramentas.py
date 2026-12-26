@@ -4,6 +4,7 @@ import time
 from datetime import date, datetime, timedelta
 
 import agenda
+import alertas
 import aparelho
 import arquivos
 import atalhos
@@ -103,6 +104,8 @@ def criar_ferramentas(
         Em repete, use diaria para todo dia, semanal para toda semana ou toda segunda, e
         mensal só para todo mês. As duas últimas exigem no prazo a primeira data. Para
         dois dias da semana, adicione duas tarefas.
+        Para lembrar quando ele chegar em casa, termine a descrição com "ao chegar em
+        casa" e deixe o prazo e a hora vazios: o celular avisa ao voltar ao Wi-Fi de lá.
         """
         data, horario, problema = conferir(prazo, hora, repete)
         if problema:
@@ -216,22 +219,84 @@ def criar_ferramentas(
         return feito(atalhos.abrir(nome))
 
     def abrir_rotina(nome: str) -> str:
-        """Abre de uma vez os sites e programas de uma rotina do usuário."""
+        """Liga um modo ou uma rotina do usuário, que faz várias coisas de uma vez."""
         if not permitido(f"abrir a rotina {nome}"):
             return RECUSADO
         return feito(rotinas.abrir(banco, nome))
 
-    def criar_rotina(nome: str, itens: list[str]) -> str:
-        """Cria ou troca uma rotina, que abre vários sites e programas de uma vez.
+    def criar_rotina(
+        nome: str, itens: list[str], hora: str = "", dias: str = ""
+    ) -> str:
+        """Cria ou troca um modo ou uma rotina, que faz várias coisas de uma vez.
 
-        Cada item é o nome de um atalho da lista ou um endereço completo, com https://.
-        O programa pede permissão.
+        Cada item é: o nome de um atalho da lista; um endereço completo, com https://;
+        "som 0" para silenciar, ou outro volume; "timer 25", em minutos; "bom dia" para
+        contar o dia em voz alta; ou "bloquear". Com a hora, em HH:MM, ela começa
+        sozinha. Em dias, use "todo dia", "dias úteis", "fim de semana" ou os nomes, como
+        "segunda, quarta". O nome é uma palavra, como estudo. O programa pede permissão.
         """
         if motivo := rotinas.problema(nome, itens):
             return f"Nada foi salvo. {motivo}"
-        if not autorizado(f"guardar a rotina {nome}, que abre:", "\n".join(itens)):
+        horario, quais, problema = conferir_horario(hora, dias)
+        if problema:
+            return f"Nada foi salvo: {problema}"
+        quando = ""
+        if horario:
+            quando = (
+                f" para começar sozinha às {horario}, {rotinas.nome_dos_dias(quais)}"
+            )
+        if not autorizado(f"guardar a rotina {nome}{quando}:", "\n".join(itens)):
             return RECUSADO
-        return feito(rotinas.guardar(banco, nome, itens))
+        texto = feito(rotinas.guardar(banco, nome, itens))
+        if horario:
+            texto += "\n" + feito(rotinas.marcar(banco, nome, horario, quais))
+        return texto
+
+    def conferir_horario(hora, dias):
+        """Devolve a hora, os dias e, se algo estiver errado, o problema."""
+        horario, quais = (
+            tarefas.ler_hora(hora) if hora else None,
+            rotinas.ler_dias(dias),
+        )
+        if hora and horario is None:
+            return None, None, "hora inválida. Use HH:MM."
+        if quais is None:
+            return None, None, "em dias, use todo dia, dias úteis ou os nomes dos dias."
+        return horario, quais, ""
+
+    def marcar_rotina(nome: str, hora: str = "", dias: str = "") -> str:
+        """Faz uma rotina que já existe começar sozinha. Sem a hora, tira o horário.
+
+        A hora e os dias são como em criar_rotina. O programa pede permissão.
+        """
+        horario, quais, problema = conferir_horario(hora, dias)
+        if problema:
+            return f"Nada mudou: {problema}"
+        quando = "tirar o horário da rotina"
+        if horario:
+            texto = f"{horario}, {rotinas.nome_dos_dias(quais)}"
+            quando = f"começar sozinha às {texto}, a rotina"
+        if not autorizado(f"{quando} {nome}"):
+            return RECUSADO
+        return feito(rotinas.marcar(banco, nome, horario, quais))
+
+    def criar_timer(minutos: int, nome: str = "") -> str:
+        """Avisa daqui a alguns minutos, sem criar uma tarefa. O nome diz para quê é."""
+        if not permitido(f"ligar um timer de {minutos} min"):
+            return RECUSADO
+        return feito(alertas.timer(banco, minutos, nome))
+
+    def definir_cidade(cidade: str) -> str:
+        """Escolhe a cidade do clima que entra no resumo do dia. Vazio tira o clima."""
+        if not permitido(f"mudar a cidade do resumo para {cidade or 'nenhuma'}"):
+            return RECUSADO
+        return feito(resumo.definir_cidade(banco, cidade or None))
+
+    def ler_resumo_em_voz_alta(ligar: bool) -> str:
+        """Liga ou desliga a leitura do resumo do dia em voz alta, no notebook."""
+        if not permitido(f"{'ligar' if ligar else 'desligar'} a leitura do resumo"):
+            return RECUSADO
+        return feito(resumo.falar_sozinho(banco, ligar))
 
     def controlar_som(acao: str, valor: int = 0) -> str:
         """Controla o som do notebook, somente quando o usuário pedir.
@@ -556,6 +621,9 @@ def criar_ferramentas(
         abrir_atalho,
         abrir_rotina,
         criar_rotina,
+        marcar_rotina,
+        definir_cidade,
+        ler_resumo_em_voz_alta,
         controlar_som,
         guardar_memoria,
         esquecer_memoria,
@@ -578,5 +646,5 @@ def criar_ferramentas(
         mover_arquivo,
         controlar_notebook,
         *([ver_tela] if olhar else []),
-        *([usar_celular] if celular else []),
+        usar_celular if celular else criar_timer,
     ]

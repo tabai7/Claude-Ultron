@@ -2,10 +2,12 @@
 
 import ctypes
 import json
+import shutil
 import struct
 import subprocess
 import sys
 import zlib
+from pathlib import Path
 
 import atalhos
 
@@ -113,6 +115,23 @@ def energia(acao):
     return (
         "Não havia o que cancelar." if acao == "cancelar" else "O Windows não deixou."
     )
+
+
+def bateria():
+    """Devolve quanto resta de bateria, em %, e se está na tomada. None se não souber."""
+    if sys.platform != "win32":
+        return None
+    dados = (ctypes.c_ubyte * 12)()
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(dados)):
+        return None
+    tomada, resta = dados[0], dados[2]
+    # 255 é como o Windows diz "não sei". É o caso de um computador sem bateria.
+    return None if resta > 100 or tomada > 1 else (resta, tomada == 1)
+
+
+def espaco_livre():
+    """Devolve quantos GB ainda cabem no disco do Ultron."""
+    return shutil.disk_usage(Path(__file__).parent).free / 1024**3
 
 
 def montar_png(largura, altura, pontos):
