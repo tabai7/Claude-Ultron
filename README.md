@@ -123,6 +123,8 @@ valendo nos dois caminhos.
   aplicativo só volta a conectar depois que você entrar no notebook. Dá para desligar isso
   no site dele, em "Machines", "Disable key expiry".
 - Fora de casa, o aplicativo consulta o notebook com menos frequência, para poupar dados.
+- Se estiver lento, veja no aplicativo do Tailscale se o notebook aparece como "Relayed" em vez
+  de "Direct". Isso é uma volta por um servidor dele, e costuma ser mais demorado.
 
 ## Notebook e celular sempre iguais
 

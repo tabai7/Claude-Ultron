@@ -5,10 +5,12 @@ aos pedidos dela. Todo pedido precisa de uma chave de acesso.
 """
 
 import base64
+import gzip
 import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import ssl
 import subprocess
@@ -64,6 +66,7 @@ ERRO_INESPERADO = (
     "Algo deu errado aqui no programa. Confira as tarefas antes de repetir o pedido. "
     "O motivo está na janela preta do notebook; copie-o para pedir ajuda."
 )
+COMPRIME = ("application/json", "text/html", "text/javascript", "text/css")
 PAGINAS = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
@@ -304,6 +307,12 @@ class Atendente(BaseHTTPRequestHandler):
 
     assistente = None
     timeout = 30
+    # A conexão continua aberta entre um pedido e outro. Fora de casa, abrir uma nova a
+    # cada vez deixava tudo lento, por causa da troca de chaves da criptografia.
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+    wbufsize = 65536  # junta os cabeçalhos e o conteúdo em um envio só
+    leu_tudo = False
 
     def log_message(self, *_):
         """Não mostra cada pedido na janela preta."""
@@ -311,7 +320,17 @@ class Atendente(BaseHTTPRequestHandler):
     def responder(self, codigo, conteudo, tipo="application/json"):
         if tipo == "application/json":
             conteudo = json.dumps(conteudo, ensure_ascii=False).encode()
+        aceita = "gzip" in self.headers.get("Accept-Encoding", "")
+        comprimir = aceita and len(conteudo) > 500 and tipo in COMPRIME
+        if comprimir:
+            conteudo = gzip.compress(conteudo, 5, mtime=0)
         self.send_response(codigo)
+        if comprimir:
+            self.send_header("Content-Encoding", "gzip")
+        # O que não foi lido seria confundido com o próximo pedido: fecha a conexão.
+        if self.tem_corpo() and not self.leu_tudo:
+            self.send_header("Connection", "close")
+        self.leu_tudo = False
         self.send_header("Content-Type", f"{tipo}; charset=utf-8")
         self.send_header("Content-Length", str(len(conteudo)))
         # Só as fontes ficam guardadas no aparelho; o resto vem sempre novo.
@@ -325,6 +344,10 @@ class Atendente(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(conteudo)
 
+    def tem_corpo(self):
+        tamanho = self.headers.get("Content-Length", "0").strip()
+        return tamanho != "0" or "Transfer-Encoding" in self.headers
+
     def autorizado(self):
         # Outros sites não conseguem enviar este cabeçalho para cá.
         if self.assistente.acesso_permitido(unquote(self.headers.get("X-Acesso", ""))):
@@ -333,8 +356,10 @@ class Atendente(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if self.path in PAGINAS:
-            arquivo, tipo = PAGINAS[self.path]
+        if self.path == "/":
+            self.responder(200, pagina_inicial(), "text/html")
+        elif (caminho := self.path.partition("?")[0]) in PAGINAS:
+            arquivo, tipo = PAGINAS[caminho]
             self.responder(200, (PASTA_WEB / arquivo).read_bytes(), tipo)
         elif urlsplit(self.path).path == "/api/estado":
             if self.autorizado():
@@ -396,7 +421,9 @@ class Atendente(BaseHTTPRequestHandler):
             maximos = {"/api/foto": FOTO_MAXIMA, "/api/sincronizar": FILA_MAXIMA}
             if not 0 < tamanho <= maximos.get(self.path, TAMANHO_MAXIMO):
                 raise ValueError
-            dados = json.loads(self.rfile.read(tamanho))
+            corpo = self.rfile.read(tamanho)
+            self.leu_tudo = True
+            dados = json.loads(corpo)
             if self.path in ("/api/mensagem", "/api/foto"):
                 if len(dados["texto"]) > TAMANHO_MAXIMO:
                     raise ValueError
@@ -465,6 +492,23 @@ class Atendente(BaseHTTPRequestHandler):
         finally:
             self.assistente.ocupado.release()
         self.responder(200, {"falas": falas})
+
+
+def pagina_inicial():
+    """A página, com a marca do conteúdo de cada arquivo que ela pede.
+
+    O aplicativo do celular já tem os mesmos arquivos. Pela marca, ele sabe se são iguais
+    aos daqui e não precisa baixar de novo.
+    """
+
+    def marcar(achado):
+        conteudo = (PASTA_WEB / achado[2]).read_bytes()
+        return (
+            f'{achado[1]}="{achado[2]}?v={hashlib.sha256(conteudo).hexdigest()[:16]}"'
+        )
+
+    pagina = (PASTA_WEB / "index.html").read_text(encoding="utf-8")
+    return re.sub(r'(src|href)="([\w.]+)"', marcar, pagina).encode()
 
 
 class Servidor(ThreadingHTTPServer):

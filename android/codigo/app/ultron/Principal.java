@@ -24,6 +24,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -144,7 +145,7 @@ public class Principal extends Activity {
     private void abrirPor(Collection<String> caminhos) {
         mostrarConexao("pensando", "Conectando…");
         int esta = ++tentativa;
-        Caminhos.testar(caminhos, dados.getString("identidade", null), (achado, outro) -> runOnUiThread(() -> {
+        Caminhos.testar(caminhos, dados.getString("identidade", null), Notebook.noWifi(this), (achado, outro) -> runOnUiThread(() -> {
             if (isDestroyed() || esta != tentativa) return;
             if (achado != null) carregarNotebook(achado);
             else if (outro) bloquear();
@@ -166,12 +167,16 @@ public class Principal extends Activity {
         // Antes de sair, a página atual guarda o que você estava escrevendo.
         tela.evaluateJavascript("window.guardarRascunho?.()", pronto -> {
             naTelaDeConexao = false;
-            // Primeiro entrega o que mudou sem o notebook, para a página já abrir em dia.
             fila.execute(() -> {
-                if (Notebook.conhecido(this)) Notebook.sincronizar(this, achado, 0);
+                boolean conhecido = Notebook.conhecido(this);
+                // Primeiro entrega o que mudou sem o notebook, para a página já abrir em dia.
+                // Sem nada para entregar, abre logo: fora de casa, essa espera pesa.
+                boolean depois = conhecido && !Notebook.temEntrega(this);
+                if (conhecido && !depois) Notebook.sincronizar(this, achado, 0);
                 runOnUiThread(() -> {
                     if (!isDestroyed() && !sozinho && !naTelaDeConexao) tela.loadUrl(pagina);
                 });
+                if (depois) Notebook.sincronizar(this, achado, 0);
             });
         });
     }
@@ -433,6 +438,13 @@ public class Principal extends Activity {
     }
 
     private class Navegacao extends WebViewClient {
+        private final Guardados guardados = new Guardados(Principal.this);
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest pedido) {
+            return guardados.procurar(pedido);
+        }
+
         /** O certificado é do próprio notebook, então quem confere é o aplicativo. */
         @Override
         public void onReceivedSslError(WebView v, SslErrorHandler decisao, SslError erro) {
@@ -548,7 +560,7 @@ public class Principal extends Activity {
         public void trocarDeCaminho() {
             runOnUiThread(() -> {
                 int esta = ++tentativa;
-                Caminhos.testar(conhecidos(), dados.getString("identidade", ""), (achado, outro) -> runOnUiThread(() -> {
+                Caminhos.testar(conhecidos(), dados.getString("identidade", ""), Notebook.noWifi(Principal.this), (achado, outro) -> runOnUiThread(() -> {
                     if (isDestroyed() || esta != tentativa) return;
                     if (achado != null) {
                         semCaminho = 0;
@@ -571,7 +583,7 @@ public class Principal extends Activity {
             int esta = tentativa;
             Principal.this.procurar(achado -> {
                 if (achado == null) return;
-                Caminhos.testar(Collections.singleton(achado), dados.getString("identidade", ""),
+                Caminhos.testar(Collections.singleton(achado), dados.getString("identidade", ""), true,
                         (certo, outro) -> runOnUiThread(() -> {
                             if (certo != null && !isDestroyed() && esta == tentativa && sozinho) carregarNotebook(certo);
                         }));

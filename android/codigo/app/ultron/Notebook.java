@@ -73,6 +73,14 @@ class Notebook {
         }
     }
 
+    static boolean temEntrega(Context contexto) {
+        try {
+            return Banco.fila(contexto, 1).length() > 0;
+        } catch (JSONException erro) {
+            return true;
+        }
+    }
+
     static void soltar() {
         HttpsURLConnection atual = esperando;
         if (atual != null) atual.disconnect();

@@ -33,6 +33,18 @@ def enviar(self, banco, mensagem, avisar, perguntar, voz, foto, celular):
     yield "Certo."
 
 
+ler_pagina = tela.Atendente.do_GET
+
+
+def do_GET(self):
+    # Anota os arquivos baixados, para o teste conferir se o celular usa os que já tem.
+    if not self.path.startswith("/api/"):
+        with Path("baixados.txt").open("a", encoding="utf-8") as lista:
+            lista.write(f"{self.path}\n")
+    ler_pagina(self)
+
+
 conversa.Conversa.enviar = enviar
+tela.Atendente.do_GET = do_GET
 notebook.bateria = lambda: (15, not Path("bateria_fraca").exists())
 tela.main()

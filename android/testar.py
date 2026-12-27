@@ -762,8 +762,12 @@ def main():
         esperar_que(lambda: marcados() >= 29, "a atualização perdeu os lembretes")
         print("ok: os lembretes continuam marcados depois de atualizar")
 
+        baixados = RAIZ / "baixados.txt"
+        baixados.unlink(missing_ok=True)
         abrir_app()
         esperar("Em espera")
+        assert set(baixados.read_text().split()) == {"/"}, baixados.read_text()
+        print("ok: abre com os arquivos do aplicativo, sem baixar de novo")
         assert not [n for n in elementos() if n.get("text") == "Atualizar aplicativo"]
         print("ok: depois de atualizar, entra direto e continua conectado")
 

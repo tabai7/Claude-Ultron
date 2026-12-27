@@ -29,7 +29,7 @@ class Caminhos {
     private static final int VANTAGEM = 400;
 
     /** Testa todos ao mesmo tempo e avisa uma vez só: o primeiro que der certo, ou nenhum. */
-    static void testar(Collection<String> enderecos, String identidade, Retorno retorno) {
+    static void testar(Collection<String> enderecos, String identidade, boolean noWifi, Retorno retorno) {
         AtomicBoolean avisou = new AtomicBoolean();
         AtomicBoolean outro = new AtomicBoolean();
         AtomicInteger faltam = new AtomicInteger(enderecos.size());
@@ -39,7 +39,7 @@ class Caminhos {
                 boolean serve = false;
                 try {
                     // Em casa os dois funcionam: o Wi-Fi sai na frente, por ser mais direto.
-                    if (endereco.startsWith("100.")) Thread.sleep(VANTAGEM);
+                    if (noWifi && endereco.startsWith("100.")) Thread.sleep(VANTAGEM);
                     conferir(endereco, identidade);
                     serve = true;
                 } catch (IOException | GeneralSecurityException | InterruptedException falha) {

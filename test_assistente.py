@@ -2,6 +2,7 @@
 
 import base64
 import contextlib
+import gzip
 import hashlib
 import http.client
 import io
@@ -909,6 +910,58 @@ class TesteTela(unittest.TestCase):
         self.assertEqual(conexao.getresponse().status, 200)
         conexao.close()
         parada.close()
+
+    def test_a_conexao_continua_aberta_e_comprimida(self):
+        """Fora de casa, uma conexão nova para cada pedido deixava tudo lento."""
+        conexao = http.client.HTTPConnection("127.0.0.1", self.porta, timeout=30)
+        self.addCleanup(conexao.close)
+        cabecalhos = {
+            "X-Acesso": self.assistente.chave_local,
+            "Accept-Encoding": "gzip",
+        }
+
+        def pedir(caminho, corpo=None, **outros):
+            metodo = "GET" if corpo is None else "POST"
+            conexao.request(metodo, caminho, corpo, {**cabecalhos, **outros})
+            resposta = conexao.getresponse()
+            return resposta, resposta.read()
+
+        pagina, conteudo = pedir("/")
+        aberta = conexao.sock
+        self.assertEqual(pagina.getheader("Content-Encoding"), "gzip")
+        conteudo = gzip.decompress(conteudo).decode()
+        marca = hashlib.sha256((tela.PASTA_WEB / "app.js").read_bytes()).hexdigest()
+        self.assertIn(f'src="app.js?v={marca[:16]}"', conteudo)
+        _, codigo = pedir(f"/app.js?v={marca[:16]}")
+        self.assertEqual(
+            gzip.decompress(codigo), (tela.PASTA_WEB / "app.js").read_bytes()
+        )
+        corpo = json.dumps({"texto": "/tarefa comprar pão"})
+        self.assertIn(b"Tarefa 1", pedir("/api/mensagem", corpo)[1])
+        self.assertEqual(
+            pedir("/api/mensagem", "isto não é json".encode())[0].status, 400
+        )
+        self.assertEqual(pedir("/nada")[0].status, 404)
+        self.assertIs(conexao.sock, aberta)
+
+        # O corpo de um pedido recusado não é lido. Ele não pode virar outro pedido.
+        escondido = "GET / HTTP/1.1\r\n\r\n"
+        recusado, _ = pedir("/api/mensagem", escondido, **{"X-Acesso": "errada"})
+        self.assertEqual(recusado.status, 401)
+        self.assertEqual(recusado.getheader("Connection"), "close")
+
+    def test_o_aplicativo_tem_os_mesmos_arquivos_da_pagina(self):
+        """Se faltar montar o aplicativo depois de uma mudança, ele baixa tudo de novo."""
+        _, arquivo = assinar.mais_novo()
+        with zipfile.ZipFile(arquivo) as aplicativo:
+            for nome, _ in tela.PAGINAS.values():
+                if nome == "index.html":
+                    continue
+                daqui = (tela.PASTA_WEB / nome).read_bytes()
+                # O Git do Windows pode trocar o fim das linhas.
+                if not nome.endswith(".woff2"):
+                    daqui = daqui.replace(b"\r\n", b"\n")
+                self.assertEqual(aplicativo.read(f"assets/{nome}"), daqui, nome)
 
     def test_celular_encontra_o_notebook(self):
         servidor = celular.responder_buscas(0)
