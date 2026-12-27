@@ -121,6 +121,20 @@ def instalar(conteudo, versao, pasta):
     return None
 
 
+def novidade():
+    """Diz, sem instalar nada, se há uma versão nova. Usado quando ele abre sozinho."""
+    try:
+        atual = versao_instalada(PASTA)
+        if atual is None or not os.getenv("GITHUB_TOKEN") or not procurar(atual):
+            return ""
+    except (repositorios.ErroGitHub, OSError):
+        return ""
+    return (
+        f"Há uma versão nova do {NOME}. Para instalar, feche a janela preta e abra o "
+        "iniciar.bat."
+    )
+
+
 def main():
     load_dotenv()
     atual = versao_instalada(PASTA)

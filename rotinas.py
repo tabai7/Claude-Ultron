@@ -18,7 +18,11 @@ import tarefas
 LIMITE = 6  # abrir muita coisa junta pesa em um notebook com pouca memória
 LIMITE_ITENS = 10
 ATRASO = timedelta(minutes=15)  # depois disso, a rotina fica para o próximo dia
-ACOES = "som 0 a 100, timer e os minutos, bom dia, ou bloquear"
+ACOES = "som 0 a 100, timer e os minutos, bom dia, bloquear, suspender, desligar ou reiniciar"
+# Estas ações têm um minuto para você desistir. Se o notebook estava suspenso na hora
+# delas, não acontecem depois, quando você já voltou a usar.
+ENERGIA = ("suspender", "desligar", "reiniciar")
+ATRASO_ENERGIA = timedelta(minutes=2)
 
 # Os dias são guardados como números, em que segunda é 0, ou como uma data, se for só uma vez.
 UTEIS, FIM_DE_SEMANA, TODOS = "01234", "56", "0123456"
@@ -52,10 +56,9 @@ def listar(banco):
 
 def descrever(banco):
     """Monta a lista das rotinas, com os itens e o horário de cada uma."""
-    consulta = "SELECT nome, hora, dias FROM rotinas WHERE hora IS NOT NULL"
     horarios = {
         nome: f" (sozinha às {hora}, {nome_dos_dias(dias)})"
-        for nome, hora, dias in banco.execute(consulta)
+        for nome, hora, dias in marcadas(banco)
     }
     return [
         f"{nome}: {', '.join(itens)}{horarios.get(nome, '')}"
@@ -69,7 +72,7 @@ def descrever(banco):
 def ler_acao(item):
     """Entende um item que não abre nada. Devolve o tipo e o valor, ou None."""
     texto = atalhos.sem_acentos(item)
-    if texto in ("bom dia", "bloquear"):
+    if texto in ("bom dia", "bloquear", *ENERGIA):
         return texto, None
     nome, _, valor = texto.partition(" ")
     minutos = re.fullmatch(r"(\d{1,4})( min| minutos?)?", valor)
@@ -141,6 +144,10 @@ def fazer(banco, item):
         return som.executar(*valor)
     if tipo == "bloquear":
         return notebook.energia("bloquear")
+    if tipo in ENERGIA:
+        texto = notebook.energia(tipo, notebook.ESPERA_DESLIGAR)
+        alertas.criar(banco, datetime.now(), f"Rotina: {tipo} o notebook", texto)
+        return texto
     texto = resumo.bom_dia(banco)
     som.falar(texto)
     return texto
@@ -183,6 +190,25 @@ def nome_dos_dias(dias):
     return NOMES_DOS_DIAS.get(dias) or ", ".join(tarefas.DIAS[int(um)] for um in dias)
 
 
+def marcadas(banco):
+    """Devolve o nome, a hora e os dias das rotinas que começam sozinhas."""
+    return banco.execute(
+        "SELECT nome, hora, dias FROM rotinas WHERE hora IS NOT NULL"
+    ).fetchall()
+
+
+def desliga(banco, nome):
+    """Diz se a rotina suspende, desliga ou reinicia o notebook."""
+    itens = dict(listar(banco)).get(nome, [])
+    return any(atalhos.sem_acentos(item) in ENERGIA for item in itens)
+
+
+def so_energia(banco, nome):
+    """Diz se não vale a pena acordar o notebook para esta rotina."""
+    itens = dict(listar(banco)).get(nome, [])
+    return all(atalhos.sem_acentos(item) in (*ENERGIA, "bloquear") for item in itens)
+
+
 def ja_passou(hora, dias):
     """Diz se o pedido era só para hoje, em uma hora que já foi."""
     agora = datetime.now()
@@ -212,7 +238,8 @@ def marcar(banco, nome, hora, dias=TODOS):
         return f"A rotina {nome} não começa mais sozinha."
     return (
         f"A rotina {nome} vai começar sozinha às {hora}, {nome_dos_dias(dias)}. "
-        "O Ultron precisa estar aberto no notebook."
+        "O Ultron precisa estar aberto no notebook. Para ele cuidar disso, escreva: "
+        "sem limites"
     )
 
 
@@ -226,7 +253,9 @@ def na_hora(banco, agora):
     prontas = [
         nome
         for nome, hora in banco.execute(consulta, (hoje, str(agora.weekday()), hoje))
-        if timedelta(0) <= agora - tarefas.momento(hoje, hora) <= ATRASO
+        if timedelta(0)
+        <= agora - tarefas.momento(hoje, hora)
+        <= (ATRASO_ENERGIA if desliga(banco, nome) else ATRASO)
     ]
     with banco:
         for nome in prontas:

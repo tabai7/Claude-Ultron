@@ -116,7 +116,7 @@ jobs:
           print(notebook.energia("desligar"))
           resposta = notebook.energia("cancelar")
           print(resposta)
-          assert "cancelado" in resposta
+          assert "Cancelado" in resposta
           assert "Não havia" in notebook.energia("cancelar")
 
           usuario = ctypes.windll.user32
@@ -228,6 +228,64 @@ jobs:
             Select-Object -First 1 -ExpandProperty Name | Tee-Object -Variable edge
           Stop-Process $tela
           if (-not $edge) { throw "O Edge não abriu" }
+      - name: Abrir com o Windows, sem perguntas, e mostrar a janela depois
+        run: |
+          .venv\Scripts\python.exe -c "import inicio; print(inicio.abrir_com_o_windows(True)); assert inicio.abre_com_o_windows()"
+          $comando = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).Ultron
+          $comando
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+          # Roda exatamente o que o Windows rodaria quando você entra na conta.
+          Start-Process cmd.exe -ArgumentList $comando.Substring(8) -WorkingDirectory C:\
+          $ligado = $false
+          foreach ($vez in 1..30) {
+            Start-Sleep 1
+            try { $ligado = (Invoke-WebRequest http://127.0.0.1:8765/).StatusCode -eq 200; break } catch {}
+          }
+          if (-not $ligado) { throw "Não abriu com o Windows" }
+          function Janela { Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -match "--app=http://127.0.0.1:8765" }
+          if (Janela) { throw "Abriu a janela sem ninguém pedir" }
+          function Ultron { Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match "tela.py sozinho" }
+          "Travando o programa, para ver se ele volta sozinho"
+          Ultron | ForEach-Object { Invoke-CimMethod $_ -MethodName Terminate -Arguments @{Reason = [uint32]3221225477} | Out-Null }
+          Start-Sleep 18
+          if (-not (Ultron)) { throw "Não voltou depois de travar" }
+          (Invoke-WebRequest http://127.0.0.1:8765/).StatusCode
+          "Abrindo o iniciar.bat com o Ultron já aberto"
+          "" | cmd /c "iniciar.bat" | Select-String "já estava aberto|estava aberto"
+          Start-Sleep 3
+          if (-not (Janela)) { throw "Não mostrou a janela" }
+          Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object CommandLine -match "iniciar.bat sozinho" | ForEach-Object { taskkill /t /f /pid $_.ProcessId }
+          .venv\Scripts\python.exe -c "import inicio; print(inicio.abrir_com_o_windows(False)); assert not inicio.abre_com_o_windows()"
+          exit 0
+      - name: Marcar no Windows a hora de acordar
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe - <<'FIM'
+          import subprocess, time
+          from contextlib import closing
+          import banco, comandos, inicio, notebook
+          def tarefa():
+              ver = ("Get-ScheduledTask 'Ultron acorda o notebook' -ErrorAction SilentlyContinue"
+                     " | Export-ScheduledTask")
+              return subprocess.run(["powershell", "-NoProfile", "-Command", ver],
+                                    capture_output=True, text=True).stdout
+          with closing(banco.abrir()) as dados:
+              for texto in ("modo ci: google", "modo ci às 8h dias úteis",
+                            "modo outro: google", "modo outro às 0h segunda"):
+                  print(comandos.executar(dados, f"/{texto}"))
+              inicio_ = time.time()
+              print(inicio.acordar_nas_rotinas(dados, True), f"{time.time() - inicio_:.1f} s")
+              xml = tarefa()
+              print(xml)
+              for parte in ("<WakeToRun>true", "T07:59:00", "<Friday", "T23:59:00", "<Sunday"):
+                  assert parte in xml, parte
+              notebook.ficar_acordado()
+              print(inicio.acordar_nas_rotinas(dados, False))
+              assert not tarefa()
+          # A suspensão marcada por uma rotina pode ser cancelada.
+          print(notebook.energia("suspender", 60))
+          assert "Cancelado" in notebook.energia("cancelar")
+          FIM
       # Imita o Tailscale: um endereço da mesma faixa, em uma placa de rede interna.
       - name: Descobrir o endereço que funciona fora de casa
         run: |

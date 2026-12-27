@@ -22,6 +22,7 @@ if not exist ".venv\pronto.txt" (
 if not exist ".env" copy ".env.example" ".env" >nul
 findstr /c:"=cole_sua_chave_aqui" ".env" >nul
 if not errorlevel 1 (
+    if "%1"=="sozinho" exit /b 1
     start "" notepad.exe ".env"
     echo Cole sua chave no Bloco de Notas e salve. Depois volte aqui.
     pause
@@ -32,9 +33,19 @@ if "%1"=="terminal" set programa=terminal.py
 
 rem O Windows le este bloco inteiro antes de comecar. Por isso, a atualizacao pode
 rem trocar ate este arquivo enquanto ele roda.
+rem Aberto pelo Windows ("sozinho"), nao faz perguntas: ninguem esta olhando.
+rem O programa termina com 0 ou 1 quando e para fechar. Se ele cair, abre de novo.
 (
-    ".venv\Scripts\python.exe" atualizar.py
-    ".venv\Scripts\python.exe" %programa%
+    if not "%1"=="sozinho" ".venv\Scripts\python.exe" atualizar.py
+    for /l %%i in (1,1,20) do (
+        ".venv\Scripts\python.exe" %programa% %1
+        if errorlevel 0 if not errorlevel 2 (
+            if not "%1"=="sozinho" pause
+            exit /b
+        )
+        echo O Ultron caiu. Abrindo de novo em 10 segundos...
+        ping -n 11 127.0.0.1 >nul
+    )
     pause
     exit /b
 )

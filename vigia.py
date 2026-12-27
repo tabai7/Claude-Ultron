@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 import alertas
 import banco
+import inicio
 import notebook
 import resumo
 import rotinas
@@ -30,6 +31,7 @@ class Vigia:
         self.proxima_conferencia = self.anterior
         self.avisou_bateria = 101  # o menor nível que já virou aviso
         self.avisou_disco = None
+        self.proximo_despertar = self.anterior
 
     def vigiar(self):
         while True:
@@ -50,11 +52,20 @@ class Vigia:
             if alertas.entre(dados, self.anterior, agora):
                 som.tocar_aviso()
             self.ler_resumo(dados, agora)
+            if inicio.acorda(dados) and inicio.perto_de_uma_rotina(dados, agora):
+                # Depois de acordar sozinho, o Windows voltaria a suspender em 2 minutos.
+                notebook.ficar_acordado()
             self.anterior = agora
             if agora >= self.proxima_conferencia:
                 self.proxima_conferencia = agora + timedelta(minutes=1)
                 self.conferir_notebook(dados, agora)
                 resumo.clima_se_preciso(dados)
+                self.marcar_despertar(dados, agora)
+
+    def marcar_despertar(self, dados, agora):
+        """Mantém no Windows os horários de acordar. Se ele recusar, espera uma hora."""
+        if agora >= self.proximo_despertar and not inicio.sincronizar(dados):
+            self.proximo_despertar = agora + timedelta(hours=1)
 
     def ler_resumo(self, dados, agora):
         """Lê o resumo na hora dele, se você tiver ligado a leitura."""

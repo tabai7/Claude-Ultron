@@ -17,6 +17,7 @@ import atalhos
 import clima
 import conexoes
 import copias
+import inicio
 import memorias
 import notebook
 import permissoes
@@ -49,7 +50,8 @@ abrir youtube           abre um site ou programa da lista
 atalhos                 mostra a lista do que pode ser aberto
 modo estudo: som 0, google, timer 25
                         cria um modo, que faz tudo isso de uma vez. Cabem
-                        atalhos, sites, som, timer, bom dia e bloquear
+                        atalhos, sites, som, timer, bom dia, bloquear,
+                        suspender, desligar e reiniciar
 modo estudo             liga o modo (modo estudo: nunca apaga)
 modo estudo às 8h dias úteis
                         ele começa sozinho (modo estudo sem horário desfaz)
@@ -58,6 +60,10 @@ timer 25                avisa daqui a 25 minutos
 som 30                  põe o volume do notebook em 30%
 som mais                ou menos, mudo, pausar, tocar, próxima, anterior
 notebook bloquear       ou suspender, desligar, reiniciar, cancelar
+sem limites             abre o Ultron com o Windows e acorda o notebook
+                        suspenso na hora das rotinas
+abrir com o windows     só a primeira parte (não abrir com o windows desfaz)
+acordar nas rotinas     só a segunda (não acordar nas rotinas desfaz)
 tempo em São Paulo      mostra a previsão do tempo
 procurar arquivo conta  procura arquivos pelo nome
 lembrar: gosto de café  guarda um fato sobre você
@@ -314,6 +320,18 @@ def desconectar(banco, texto):
     return "Não tenho essa conexão. Veja a lista em conexoes"
 
 
+def abrir_sozinho(banco, texto):
+    return inicio.abrir_com_o_windows(texto != "nunca")
+
+
+def acordar(banco, texto):
+    return inicio.acordar_nas_rotinas(banco, texto != "nunca")
+
+
+def sem_limites(banco, texto):
+    return inicio.sem_limites(banco)
+
+
 def ligar_claude(banco, texto):
     return ponte_claude.configurar()
 
@@ -351,6 +369,9 @@ COMANDOS = {
     "/conectar": conectar,
     "/desconectar": desconectar,
     "/claude": ligar_claude,
+    "/abrir-com-o-windows": abrir_sozinho,
+    "/acordar-nas-rotinas": acordar,
+    "/sem-limites": sem_limites,
 }
 
 

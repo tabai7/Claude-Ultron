@@ -16,9 +16,11 @@ import banco
 import clima
 import comandos
 import ferramentas
+import inicio
 import notebook
 import resumo
 import rotinas
+import sem_barra
 import som
 import tarefas
 import tela
@@ -77,7 +79,7 @@ class TesteModos(Base):
 
     def test_so_aceita_acoes_conhecidas(self):
         for ruim in (
-            "desligar",
+            "formatar",
             "timer 0",
             "timer x",
             "som alto",
@@ -351,6 +353,110 @@ class TesteVigia(Base):
             self.vigia.anterior = oito - timedelta(hours=1)
             self.vigia.olhar(oito + timedelta(hours=3))
             self.assertEqual(fala.call_count, 1)
+
+
+class TesteSemLimites(Base):
+    def test_desligar_em_uma_rotina_da_tempo_de_desistir(self):
+        self.usar("criar_rotina", "dormir", ["som 0", "desligar"], "23:00", "todo dia")
+        self.assertIn("60 segundos para desistir", self.pedidos[0][1])
+        self.assertEqual(self.horario("dormir"), ("23:00", rotinas.TODOS))
+        with (
+            mock.patch.object(notebook, "energia", return_value="Em 60 s.") as energia,
+            mock.patch.object(som, "executar", return_value="Mudo"),
+        ):
+            self.assertIn("Em 60 s.", self.comando("/modo dormir"))
+        energia.assert_called_once_with("desligar", 60)
+        # O aviso também chega ao celular.
+        (aviso,) = alertas.proximos(self.banco)
+        self.assertIn("desligar", aviso["titulo"])
+
+    def test_nao_desliga_quando_voce_ja_voltou_a_usar(self):
+        self.comando("/modo dormir: desligar")
+        self.comando("/modo estudo: google")
+        for nome in ("dormir", "estudo"):
+            self.comando(f"/modo {nome} às 23h todo dia")
+        self.banco.execute("UPDATE rotinas SET ultima = NULL")
+        tarde = datetime.combine(date.today(), datetime.min.time()).replace(
+            hour=23, minute=10
+        )
+        self.assertEqual(rotinas.na_hora(self.banco, tarde), ["estudo"])
+        na_hora = tarde.replace(minute=1)
+        self.assertEqual(rotinas.na_hora(self.banco, na_hora), ["dormir"])
+
+    def test_cancela_a_suspensao(self):
+        processo = mock.Mock()
+        processo.poll.return_value = None
+        notebook.Suspensao.processo = processo
+        self.assertTrue(notebook.cancelar_suspensao())
+        processo.kill.assert_called_once()
+        self.assertFalse(notebook.cancelar_suspensao())
+
+    def test_horarios_de_acordar(self):
+        hoje = date(2026, 12, 27)
+        lista = [("08:00", "01234"), ("00:00", "0"), ("09:30", "2027-01-05")]
+        self.assertEqual(
+            inicio.gatilhos(lista, hoje),
+            [
+                {
+                    "quando": "2026-12-27 07:59",
+                    "dias": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+                },
+                # Meia-noite de segunda: acorda às 23:59 de domingo.
+                {"quando": "2026-12-26 23:59", "dias": ["Sunday"]},
+                {"quando": "2027-01-05 09:29", "dias": []},
+            ],
+        )
+
+    def test_so_acorda_para_o_que_precisa(self):
+        self.comando("/modo estudo: google")
+        self.comando("/modo estudo às 8h dias úteis")
+        self.comando("/modo dormir: desligar")
+        self.comando("/modo dormir às 23h")
+        self.assertEqual(inicio.horarios(self.banco), [("08:00", "01234")])
+        segunda = datetime(2026, 12, 28, 7, 58)
+        for agora, perto in (
+            (segunda, True),
+            (segunda + timedelta(minutes=5), True),
+            (segunda + timedelta(minutes=30), False),
+            (segunda - timedelta(days=1), False),
+        ):
+            self.assertIs(inicio.perto_de_uma_rotina(self.banco, agora), perto)
+
+    def test_o_windows_so_e_chamado_quando_algo_muda(self):
+        self.comando("/modo estudo: google")
+        self.comando("/modo estudo às 8h dias úteis")
+        with (
+            mock.patch.object(inicio.sys, "platform", "win32"),
+            mock.patch.object(inicio, "marcar_no_windows", return_value=True) as marcou,
+        ):
+            self.assertTrue(inicio.sincronizar(self.banco))
+            marcou.assert_not_called()  # começa desligado
+            self.assertIn("vai acordar", inicio.acordar_nas_rotinas(self.banco, True))
+            inicio.sincronizar(self.banco)
+            self.assertEqual(marcou.call_count, 1)
+            self.comando("/modo estudo sem horário")
+            inicio.sincronizar(self.banco)
+            marcou.assert_called_with([])
+            self.comando("/modo estudo às 9h")
+            marcou.return_value = False
+            self.assertIn("não deixou", inicio.acordar_nas_rotinas(self.banco, True))
+            self.assertFalse(inicio.acorda(self.banco))
+
+    def test_pede_permissao(self):
+        self.autoriza = False
+        with mock.patch.object(inicio, "abrir_com_o_windows") as abrir:
+            self.usar("abrir_com_o_windows", True)
+            self.usar("acordar_nas_rotinas", True)
+            abrir.assert_not_called()
+        self.assertEqual(len(self.pedidos), 2)
+        for frase, comando in (
+            ("sem limites", ("/sem-limites", "")),
+            ("abrir com o Windows", ("/abrir-com-o-windows", "")),
+            ("não acordar nas rotinas", ("/acordar-nas-rotinas", "nunca")),
+        ):
+            self.assertEqual(sem_barra.achar(self.banco, frase), comando)
+        resposta = sem_barra.executar(self.banco, "sem limites", lambda *_: False)
+        self.assertIn("Nada foi feito", resposta)
 
 
 class TesteEmCasa(Base):

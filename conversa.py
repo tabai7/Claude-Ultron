@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import sys
+import time
 from datetime import datetime
 
 import httpx2
@@ -82,6 +83,10 @@ POR_FOTO = (
 # Usados quando o .env não escolhe outros. Os dois são gratuitos e têm limites separados.
 MODELO = "gemini-flash-lite-latest"
 MODELO_RESERVA = "gemini-3.1-flash-lite"
+# Cada um destes tem o próprio limite diário gratuito. Só entram se os dois de cima
+# falharem, como quando o limite do dia acaba.
+MODELOS_EXTRAS = ("gemini-3.5-flash-lite", "gemini-3-flash-preview")
+DESCANSO = 3600  # segundos sem tentar de novo um modelo com o limite do dia esgotado
 ESPERA = 15_000  # milésimos de segundo sem nenhuma resposta, em cada tentativa
 MEMORIA_DA_CONVERSA = 15  # quantas das suas últimas mensagens o Gemini relê
 
@@ -131,7 +136,7 @@ def explicar(erro):
         return "O Gemini demorou demais para responder. Tente daqui a pouco."
     if isinstance(erro, httpx2.HTTPError):
         return "Falha de conexão. Verifique sua internet e tente de novo."
-    if erro.code == 429 and re.search("per ?day", str(erro), re.IGNORECASE):
+    if acabou_por_hoje(erro):
         return (
             "O limite gratuito de hoje acabou. Tente amanhã. Os comandos continuam "
             "funcionando: escreva ajuda para ver a lista."
@@ -143,6 +148,15 @@ def explicar(erro):
     if "API key" in str(erro.message):
         return "O Gemini recusou a chave. Confira a GEMINI_API_KEY no .env."
     return f"Erro {erro.code} do Gemini: {erro.message}"
+
+
+def acabou_por_hoje(erro):
+    """Diz se o limite gratuito do dia acabou, e não só o do minuto."""
+    return (
+        isinstance(erro, errors.APIError)
+        and erro.code == 429
+        and re.search("per ?day", str(erro), re.IGNORECASE) is not None
+    )
 
 
 def vale_a_reserva(erro):
@@ -213,8 +227,20 @@ class Conversa:
         self.cliente = genai.Client(api_key=chave, http_options=opcoes)
         principal = os.getenv("GEMINI_MODEL") or MODELO
         reserva = os.getenv("GEMINI_MODEL_RESERVA") or MODELO_RESERVA
-        self.modelos = list(dict.fromkeys((principal, reserva)))
+        self.modelos = list(dict.fromkeys((principal, reserva, *MODELOS_EXTRAS)))
+        self.esgotados = {}
         self.historico = []
+
+    def disponiveis(self):
+        """Devolve os modelos na ordem de uso, sem os que esgotaram o limite do dia."""
+        agora = time.monotonic()
+        livres = [um for um in self.modelos if self.esgotados.get(um, 0) <= agora]
+        return livres or self.modelos
+
+    def anotar_limite(self, modelo, erro):
+        """Guarda qual modelo descansar, para a próxima mensagem não perder tempo."""
+        if acabou_por_hoje(erro):
+            self.esgotados[modelo] = time.monotonic() + DESCANSO
 
     def olhar(self, imagem, pergunta):
         """Responde a uma pergunta sobre uma imagem PNG da tela."""
@@ -223,14 +249,15 @@ class Conversa:
             types.Part(text=f"{POR_TELA}{pergunta}"),
         ]
         falha = ""
-        for modelo in self.modelos:
+        for modelo in self.disponiveis():
             try:
                 resposta = self.cliente.models.generate_content(
                     model=modelo, contents=partes
                 )
                 return resposta.text or "Não entendi a imagem da tela."
             except (errors.APIError, httpx2.HTTPError) as erro:
-                falha = explicar(erro)
+                self.anotar_limite(modelo, erro)
+                falha = falha or explicar(erro)
                 if not vale_a_reserva(erro):
                     break
         return falha
@@ -268,7 +295,8 @@ class Conversa:
         partes = [types.Part(text=mensagem)]
         if foto:
             partes.insert(0, types.Part.from_bytes(data=foto, mime_type="image/jpeg"))
-        for modelo in self.modelos:
+        falha = None
+        for modelo in self.disponiveis():
             chat = self.cliente.chats.create(model=modelo, history=self.historico)
             try:
                 for pedaco in chat.send_message_stream(partes, configuracao):
@@ -279,7 +307,10 @@ class Conversa:
                 return
             # KeyError: o Gemini inventou o nome de uma ferramenta.
             except (errors.APIError, httpx2.HTTPError, KeyError) as erro:
-                falha = erro
+                self.anotar_limite(modelo, erro)
+                # Um limite explica melhor a falha que uma lotação de instantes.
+                if falha is None or getattr(erro, "code", 0) == 429:
+                    falha = erro
                 if comecou or not vale_a_reserva(erro):
                     break
         yield f"\n[{explicar(falha)}]"

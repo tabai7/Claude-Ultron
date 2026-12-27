@@ -23,7 +23,7 @@ ENERGIA = {
     "Para desistir, escreva: notebook cancelar",
     "reiniciar": f"O notebook reinicia em {ESPERA_DESLIGAR} segundos. "
     "Para desistir, escreva: notebook cancelar",
-    "cancelar": "Desligamento cancelado.",
+    "cancelar": "Cancelado. O notebook continua ligado.",
 }
 PERDE = "Os programas abertos são fechados. Salve antes o que estiver fazendo."
 CUIDADO = {"desligar": PERDE, "reiniciar": PERDE}
@@ -79,8 +79,38 @@ def abrir_programa(programa):
     return f"Abrindo: {nome}"
 
 
-def energia(acao):
-    """Bloqueia, suspende, desliga ou reinicia o notebook."""
+class Suspensao:
+    """A suspensão que ainda não aconteceu, para você poder cancelar."""
+
+    processo = None
+
+
+def suspender(espera):
+    # Em outro processo, para a resposta chegar ao celular antes.
+    comando = (
+        f"Start-Sleep {int(espera)}; Add-Type -AssemblyName System.Windows.Forms; "
+        "[Windows.Forms.Application]::SetSuspendState('Suspend',$false,$false)"
+    )
+    Suspensao.processo = subprocess.Popen(
+        ["powershell.exe", "-NoProfile", "-Command", comando],
+        creationflags=SEM_JANELA,
+    )
+
+
+def cancelar_suspensao():
+    """Desiste de suspender. Devolve False se não havia nada para cancelar."""
+    processo, Suspensao.processo = Suspensao.processo, None
+    if processo is None or processo.poll() is not None:
+        return False
+    processo.kill()
+    return True
+
+
+def energia(acao, espera=5):
+    """Bloqueia, suspende, desliga ou reinicia o notebook.
+
+    "espera" são os segundos até suspender. Uma rotina dá mais tempo para desistir.
+    """
     if acao not in ENERGIA:
         return f"Use uma destas ações: {', '.join(ENERGIA)}."
     if sys.platform != "win32":
@@ -88,15 +118,14 @@ def energia(acao):
     if acao == "bloquear":
         funcionou = bool(ctypes.windll.user32.LockWorkStation())
     elif acao == "suspender":
-        # Em outro processo, para a resposta chegar ao celular antes.
-        comando = "Start-Sleep 5; Add-Type -AssemblyName System.Windows.Forms; "
-        comando += (
-            "[Windows.Forms.Application]::SetSuspendState('Suspend',$false,$false)"
-        )
-        subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-Command", comando],
-            creationflags=SEM_JANELA,
-        )
+        suspender(espera)
+        if espera > 5:
+            return (
+                f"O notebook suspende em {espera} segundos. "
+                "Para desistir, escreva: notebook cancelar"
+            )
+        funcionou = True
+    elif acao == "cancelar" and cancelar_suspensao():
         funcionou = True
     else:
         opcoes = {
@@ -115,6 +144,12 @@ def energia(acao):
     return (
         "Não havia o que cancelar." if acao == "cancelar" else "O Windows não deixou."
     )
+
+
+def ficar_acordado():
+    """Pede ao Windows para não suspender agora. Vale só por alguns minutos."""
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.SetThreadExecutionState(1)
 
 
 def bateria():

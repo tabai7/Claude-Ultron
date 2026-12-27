@@ -34,7 +34,12 @@ FRASES = {
         "fazer copia de seguranca",
     ),
     "/claude": ("claude", "ligar claude", "ligar o claude", "conectar o claude"),
+    "/sem-limites": ("sem limites", "quebrar limites", "quebrar os limites"),
+    "/abrir-com-o-windows": ("abrir com o windows", "iniciar com o windows"),
+    "/acordar-nas-rotinas": ("acordar nas rotinas",),
 }
+# As mesmas frases com "não" na frente desligam.
+DESLIGAM = ("/abrir-com-o-windows", "/acordar-nas-rotinas")
 INTEIRAS = {frase: nome for nome, frases in FRASES.items() for frase in frases}
 
 NUMERO = r"(?:(?:a )?(?:tarefa|memoria) )?(\d{1,9})"
@@ -82,6 +87,9 @@ def achar(banco, mensagem):
         return None  # uma letra incomum: as contas abaixo não valeriam
     if simples in INTEIRAS:
         return INTEIRAS[simples], ""
+    nome = INTEIRAS.get(simples.removeprefix("nao "))
+    if nome in DESLIGAM:
+        return nome, "nunca"
     if partes := COM_NUMERO.fullmatch(simples):
         return f"/{partes[1]}", partes[2]
     if partes := COM_VALOR.fullmatch(simples):
@@ -183,6 +191,13 @@ def cuidado(banco, nome, texto):
         return f"apagar a conexão {texto}"
     if nome == "/rotina" and texto.partition(":")[2].strip().lower() == "nunca":
         return f"apagar a rotina {texto.partition(':')[0]}"
+    if nome == "/sem-limites":
+        return "abrir com o Windows e acordar o notebook na hora das rotinas"
+    if nome in DESLIGAM and texto != "nunca":
+        return {
+            "/abrir-com-o-windows": "abrir sozinho quando você entrar no Windows",
+            "/acordar-nas-rotinas": "acordar o notebook na hora das rotinas",
+        }[nome]
     if nome == "/claude":
         return "deixar o aplicativo do Claude usar o Ultron neste notebook"
     return ""

@@ -25,8 +25,11 @@ from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import httpx2
+
 import agenda
 import assinar
+import atualizar
 import banco
 import celular
 import comandos
@@ -45,6 +48,9 @@ TAMANHO_MAXIMO = 20_000
 FOTO_MAXIMA = 3_000_000  # a página já envia a foto reduzida
 ESPERA_PERMISSAO = 120  # segundos
 TENTATIVAS = 5  # senhas erradas por minuto
+
+SOZINHO = "sozinho" in sys.argv  # aberto pelo Windows, sem ninguém pedir
+CAIU = 70  # avisa o iniciar.bat que foi um problema, e não você que fechou
 
 PASTA_WEB = Path(__file__).with_name("web")
 ERRO_INESPERADO = (
@@ -309,7 +315,23 @@ class Atendente(BaseHTTPRequestHandler):
         aplicativo = assinar.assinar(arquivo.read_bytes(), assinar.CHAVE.read_bytes())
         self.responder(200, aplicativo, "application/vnd.android.package-archive")
 
+    def mostrar_janela(self):
+        """Mostra a janela quando você abre o Ultron de novo, com ele já aberto.
+
+        Um site não consegue enviar este cabeçalho para cá, e o celular não usa isto.
+        """
+        if self.headers.get("X-Ultron") != "janela" or isinstance(
+            self.server, ServidorCelular
+        ):
+            self.responder(404, {"erro": "Não encontrado."})
+            return
+        abrir_janela(self.assistente)
+        self.responder(200, {"ok": True})
+
     def do_POST(self):
+        if self.path == "/api/janela":
+            self.mostrar_janela()
+            return
         if not self.autorizado():
             return
         try:
@@ -385,8 +407,24 @@ class ServidorCelular(Servidor):
         return segura, origem
 
 
-def abrir_janela(endereco):
+def ja_aberto():
+    """Pede ao Ultron que já está rodando para mostrar a janela dele."""
+    try:
+        resposta = httpx2.post(
+            f"http://127.0.0.1:{PORTA}/api/janela",
+            headers={"X-Ultron": "janela"},
+            timeout=10,
+            trust_env=False,
+        )
+    except httpx2.HTTPError:
+        return False
+    return resposta.status_code == 200
+
+
+def abrir_janela(assistente):
     """Abre no Edge, sem abas nem barra de endereço, ou no navegador padrão."""
+    # A chave vai depois do "#", parte que o navegador não envia pela rede.
+    endereco = f"http://127.0.0.1:{PORTA}/#{assistente.chave_local}"
     for variavel in ("ProgramFiles(x86)", "ProgramFiles"):
         edge = Path(os.getenv(variavel, ""), "Microsoft/Edge/Application/msedge.exe")
         if os.getenv(variavel) and edge.exists():
@@ -418,6 +456,16 @@ def acompanhar_agenda():
             print(problema)
         ultimo = problema
         time.sleep(agenda.VALIDADE)
+
+
+def acompanhar_versoes(assistente):
+    """Ao abrir sozinho, o Ultron não pergunta pela versão nova: avisa na conversa."""
+    while True:
+        time.sleep(300)  # depois de ligar, a internet demora um pouco
+        if aviso := atualizar.novidade():
+            assistente.registrar({"tipo": "aviso", "texto": aviso})
+            return
+        time.sleep(24 * 3600)
 
 
 def mostrar_enderecos(enderecos):
@@ -465,19 +513,28 @@ def main():
         # 127.0.0.1 só aceita este computador.
         servidor = Servidor(("127.0.0.1", PORTA), Atendente)
     except OSError:
+        if SOZINHO or ja_aberto():
+            print(f"O {NOME} já estava aberto.")
+            return
         sys.exit(
             f"O {NOME} parece já estar aberto. Feche a outra janela preta e abra de novo."
         )
 
     print(f"{NOME} online. Deixe esta janela aberta; feche-a para encerrar.")
+    if SOZINHO:
+        print("Para ver a janela dele, abra o iniciar.bat.")
     if assistente.senha_celular:
         ligar_celular(assistente)
     if agenda.ligada():
         threading.Thread(target=acompanhar_agenda, daemon=True).start()
     vigilante = vigia.Vigia(assistente.registrar)
     threading.Thread(target=vigilante.vigiar, daemon=True).start()
-    # A chave vai depois do "#", parte que o navegador não envia pela rede.
-    abrir_janela(f"http://127.0.0.1:{PORTA}/#{assistente.chave_local}")
+    if SOZINHO:
+        threading.Thread(
+            target=acompanhar_versoes, args=(assistente,), daemon=True
+        ).start()
+    else:
+        abrir_janela(assistente)
     servidor.serve_forever()
 
 
@@ -486,3 +543,6 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print("\nAté logo!")
+    except Exception:  # noqa: BLE001 - o iniciar.bat abre de novo
+        traceback.print_exc()
+        sys.exit(CAIU)

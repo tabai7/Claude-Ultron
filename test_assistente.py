@@ -429,7 +429,7 @@ class TesteAssistente(unittest.TestCase):
             for normal in ("Oi, tudo bem?", "aizawa ligou", "tarefa sk-8 da AQ. X"):
                 self.assertFalse(seguranca.tem_chave(normal))
 
-    def criar_conversa(self):
+    def criar_conversa(self, extra=False):
         """Uma conversa de teste, com um Gemini falso no lugar do verdadeiro."""
         ambiente = {
             "GEMINI_API_KEY": "chave-falsa",
@@ -439,6 +439,7 @@ class TesteAssistente(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, ambiente),
             mock.patch("conversa.genai.Client"),
+            mock.patch("conversa.MODELOS_EXTRAS", ("extra",) if extra else ()),
         ):
             return conversa.Conversa()
 
@@ -494,6 +495,29 @@ class TesteAssistente(unittest.TestCase):
                 429, {"error": {"code": 429, "details": detalhes}}
             )
             self.assertIn(conselho, conversa.explicar(erro))
+
+    def test_limite_do_dia_passa_para_outro_modelo_gratuito(self):
+        gemini = self.criar_conversa(extra=True)
+        acabou = errors.APIError(429, {"error": {"message": "limit: per day"}})
+        usados = []
+
+        def criar(model, history):
+            usados.append(model)
+            chat = mock.Mock()
+            resposta = [mock.Mock(text="Olá!")] if model == "extra" else acabou
+            chat.send_message_stream.side_effect = [resposta]
+            chat.get_history.return_value = []
+            return chat
+
+        gemini.cliente.chats.create.side_effect = criar
+        for _ in range(2):
+            self.assertEqual(
+                "".join(gemini.enviar(self.banco, "oi", print, None)), "Olá!"
+            )
+        # Na segunda mensagem, vai direto para o que ainda tem limite.
+        self.assertEqual(usados, ["principal", "reserva", "extra", "extra"])
+        gemini.esgotados = dict.fromkeys(gemini.modelos, float("inf"))
+        self.assertEqual(gemini.disponiveis(), gemini.modelos)
 
     def test_nao_repete_o_pedido_se_algo_ja_foi_feito(self):
         gemini = self.criar_conversa()

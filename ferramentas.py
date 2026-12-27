@@ -10,6 +10,7 @@ import arquivos
 import atalhos
 import clima
 import conexoes
+import inicio
 import memorias
 import notebook
 import permissoes
@@ -231,7 +232,8 @@ def criar_ferramentas(
 
         Cada item é: o nome de um atalho da lista; um endereço completo, com https://;
         "som 0" para silenciar, ou outro volume; "timer 25", em minutos; "bom dia" para
-        contar o dia em voz alta; ou "bloquear". Com a hora, em HH:MM, ela começa
+        contar o dia em voz alta; ou "bloquear", "suspender", "desligar" e "reiniciar",
+        que são para o notebook. Com a hora, em HH:MM, ela começa
         sozinha. Em dias, use "todo dia", "dias úteis", "fim de semana", os nomes, como
         "segunda, quarta", ou "hoje", "amanhã" e "uma vez" se for para fazer só uma vez.
         O nome é uma palavra, como estudo. O programa pede permissão.
@@ -246,7 +248,13 @@ def criar_ferramentas(
             quando = (
                 f" para começar sozinha às {horario}, {rotinas.nome_dos_dias(quais)}"
             )
-        if not autorizado(f"guardar a rotina {nome}{quando}:", "\n".join(itens)):
+        detalhes = "\n".join(itens)
+        if horario and any(um.strip().lower() in rotinas.ENERGIA for um in itens):
+            detalhes += (
+                "\n\nNa hora, você tem 60 segundos para desistir. O que não estiver salvo "
+                "pode se perder."
+            )
+        if not autorizado(f"guardar a rotina {nome}{quando}:", detalhes):
             return RECUSADO
         texto = feito(rotinas.guardar(banco, nome, itens))
         if horario:
@@ -572,8 +580,7 @@ def criar_ferramentas(
         Em acao, use bloquear, suspender, desligar, reiniciar ou cancelar (desiste de
         desligar).
 
-        A ação acontece agora. Para bloquear em um horário, use criar_rotina. Desligar,
-        suspender e reiniciar não podem ser marcados: explique isso, sem fazer agora.
+        A ação acontece agora. Para fazer em um horário, use criar_rotina.
         """
         if acao not in notebook.ENERGIA:
             return notebook.energia(acao)
@@ -583,6 +590,20 @@ def criar_ferramentas(
         if not autorizado(pedido, notebook.CUIDADO.get(acao, "")):
             return RECUSADO
         return feito(notebook.energia(acao))
+
+    def abrir_com_o_windows(ligar: bool) -> str:
+        """Faz o Ultron abrir sozinho com o Windows, ou deixa de fazer. Pede permissão."""
+        acao = "abrir sozinho quando você entrar no Windows"
+        if not autorizado(acao if ligar else f"não {acao}"):
+            return RECUSADO
+        return feito(inicio.abrir_com_o_windows(ligar))
+
+    def acordar_nas_rotinas(ligar: bool) -> str:
+        """Faz o notebook suspenso acordar na hora das rotinas. Pede permissão."""
+        acao = "acordar o notebook na hora das rotinas"
+        if not autorizado(acao if ligar else f"não {acao}"):
+            return RECUSADO
+        return feito(inicio.acordar_nas_rotinas(banco, ligar))
 
     def ver_tela(pergunta: str) -> str:
         """Olha a tela do notebook e responde a uma pergunta sobre ela, com permissão.
@@ -658,6 +679,8 @@ def criar_ferramentas(
         abrir_programa,
         mover_arquivo,
         controlar_notebook,
+        abrir_com_o_windows,
+        acordar_nas_rotinas,
         *([ver_tela] if olhar else []),
         usar_celular if celular else criar_timer,
     ]
