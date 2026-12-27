@@ -433,6 +433,13 @@ def dizer(texto, resposta):
     esperar(resposta)
 
 
+def abrir_limites():
+    """Tira da frente um aviso que cubra o botão e abre o painel."""
+    adb("shell", "input", "swipe", "360", "160", "360", "5", "150")
+    time.sleep(1)
+    tocar(esperar("Sem limites", tipo="Button"))
+
+
 def testar_sem_nunca_ter_conectado():
     """O celular funciona antes mesmo de conhecer o notebook."""
     tocar(esperar("Usar sem o notebook", tipo="Button"))
@@ -460,7 +467,7 @@ def testar_sem_nunca_ter_conectado():
 
 def testar_ligacao():
     """Com a ligação aberta, uma novidade chega sozinha, com o aplicativo escondido."""
-    tocar(esperar("Sem limites", tipo="Button"))
+    abrir_limites()
     tocar(esperar("Ligar", tipo="Button"))
     esperar("Desligar", tipo="Button")
     foto("5-limites-ligado")
@@ -489,7 +496,7 @@ def testar_ligacao():
     print("ok: a ligação volta sozinha se o Android encerrar o aplicativo")
     abrir_app()
     esperar("Em espera")
-    tocar(esperar("Sem limites", tipo="Button"))
+    abrir_limites()
     tocar(esperar("Desligar", tipo="Button"))
     esperar("Avisos em segundos")
     tocar(esperar("Fechar", tipo="Button"))
@@ -528,7 +535,7 @@ def testar_chegada_sem_notebook():
             print(adb("shell", f"cmd location providers {ordem} 2>&1").decode().strip())
     dizer("/tarefa fechar a janela ao chegar em casa", "fechar a janela")
     ir_para(0)
-    tocar(esperar("Sem limites", tipo="Button"))
+    abrir_limites()
     tocar(esperar("Estou em casa", tipo="Button"))
     ir_para(0)
     esperar("aqui é a sua casa")
@@ -542,7 +549,7 @@ def testar_chegada_sem_notebook():
     olhar_onde_esta()
     esperar_que(lambda: aviso_na_tela("fechar a janela"), "não percebeu a chegada")
     print("ok: percebeu a chegada em casa com o notebook desligado")
-    tocar(esperar("Sem limites", tipo="Button"))
+    abrir_limites()
     tocar(esperar("Esquecer", tipo="Button"))
     esperar("Estou em casa")
     assert guardado("casa_lat") is None
