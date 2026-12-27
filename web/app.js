@@ -2,10 +2,14 @@
 
 const $ = (id) => document.getElementById(id);
 
+// Sem o notebook, o aplicativo abre esta página de dentro dele mesmo, e quem responde é
+// o cerebro.js.
+const SOZINHO = location.protocol === "file:";
+
 // A janela e o aplicativo entregam a chave ou a senha depois do "#", parte do
 // endereço que não é enviada pela rede. Depois de lida, ela é apagada dali.
-let acesso = decodeURIComponent(location.hash.slice(1)) || sessionStorage.getItem("acesso") || "";
-history.replaceState(null, "", location.pathname);
+let acesso = SOZINHO ? "sozinho" : decodeURIComponent(location.hash.slice(1)) || sessionStorage.getItem("acesso") || "";
+if (!SOZINHO) history.replaceState(null, "", location.pathname);
 
 let ocupado = false;
 let pedidoAtual = null;
@@ -30,7 +34,7 @@ const NO_NOTEBOOK = location.hostname === "127.0.0.1";
 const FORA_DE_CASA = location.hostname.startsWith("100.");
 
 const NOMES_DOS_ESTADOS = {
-  espera: "Em espera",
+  espera: SOZINHO ? "Sem o notebook" : "Em espera",
   ouvindo: "Ouvindo",
   pensando: "Processando",
   falando: "Falando",
@@ -49,7 +53,7 @@ function mudarEstado() {
   if (pedidoAtual) estado = "permissao";
   if (!conectado) estado = "desligado";
   // O endereço do notebook pode ter mudado enquanto o aplicativo estava aberto.
-  $("reconectar").hidden = conectado || !window.Aparelho?.reconectar;
+  $("reconectar").hidden = (conectado && !SOZINHO) || !window.Aparelho?.reconectar;
   mudarBotao();
   if (document.body.dataset.estado === estado) return;
   document.body.dataset.estado = estado;
@@ -107,6 +111,7 @@ function mostrarFoto(nova) {
 }
 
 async function chamar(caminho, dados) {
+  if (SOZINHO) return cerebro.chamar(caminho, dados);
   // Fora do alcance, uma consulta pode ficar presa por minutos. Uma resposta do Gemini
   // pode demorar, então só as consultas têm limite.
   const controle = new AbortController();
@@ -207,6 +212,20 @@ function guardarEnderecos(enderecos) {
   enderecosEnviados = lista;
   window.Aparelho?.guardarEnderecos?.(lista);
 }
+
+// O celular guarda uma cópia das tarefas, para funcionar também sem o notebook.
+let copiado = "";
+function copiarParaOCelular({ tarefas, lembretes, memorias, em_casa: emCasa }) {
+  const retrato = JSON.stringify([tarefas, lembretes, memorias, emCasa]);
+  if (!window.Aparelho?.espelhar || retrato === copiado) return;
+  copiado = retrato;
+  if (SOZINHO) window.Aparelho.guardarEmCasa(JSON.stringify(emCasa));
+  else window.Aparelho.espelhar();
+}
+
+// O aplicativo usa esta função para contar algo na conversa.
+const contar = (texto) => falar("aviso", texto);
+window.contar = contar;
 
 // O notebook oferece ao celular a versão nova do aplicativo.
 function mostrarAtualizacao(versao) {
@@ -424,7 +443,9 @@ async function atualizar() {
     $("entrada").hidden = true;
     $("app").hidden = false;
     const memorias = estado.memorias === 1 ? "1 memória" : `${estado.memorias} memórias`;
-    $("guardado").textContent = `${memorias}. ${estado.copia ? `Última cópia: ${estado.copia}` : "Nenhuma cópia ainda"}.`;
+    const copia = estado.copia ? `Última cópia: ${estado.copia}` : "Nenhuma cópia ainda";
+    const fila = estado.fila === 1 ? "1 mudança espera o notebook" : `${estado.fila} mudanças esperam o notebook`;
+    $("guardado").textContent = `${memorias}. ${SOZINHO ? (estado.fila ? fila : "Tudo entregue ao notebook") : copia}.`;
     conectado = true;
     ocupadoEmOutro = estado.ocupado && !ocupado;
     mostrarFalas(estado.falas);
@@ -434,6 +455,7 @@ async function atualizar() {
     mudarEstado();
     cuidarDosLembretes(estado.lembretes, estado.tarefas);
     guardarEnderecos(estado.enderecos);
+    copiarParaOCelular(estado);
     return true;
   } catch {
     if (consulta < ultimaMostrada) return true;
@@ -611,6 +633,19 @@ setInterval(async () => {
   await atualizar();
   consultando = false;
 }, 2500);
+
+// Sem o notebook, procura por ele de vez em quando, sem interromper você.
+if (SOZINHO) {
+  $("estado").textContent = NOMES_DOS_ESTADOS.espera;
+  $("reconectar").textContent = "Buscar notebook";
+  if (!window.Aparelho.temChave()) {
+    contar("Estou sem o notebook. Já cuido das tarefas e dos lembretes aqui no celular. Para conversar, guarde a chave do Gemini em \"Sem limites\".");
+  }
+  setInterval(() => {
+    if (document.hidden || ocupado || pedidoAtual || porVoz || falandoAgora || foto || $("limites").open) return;
+    trocarDeCaminho();
+  }, 3000);
+}
 document.onvisibilitychange = () => {
   // O Ultron nunca ouve com a tela escondida.
   if (document.hidden && (porVoz || (falandoAgora && window.Aparelho))) pararVoz();

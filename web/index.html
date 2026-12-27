@@ -10,6 +10,7 @@
   <script src="nucleo.js" defer></script>
   <script src="voz.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="limites.js" defer></script>
 </head>
 <body data-estado="espera">
   <!-- O holograma ocupa a tela toda; o "palco" diz onde fica o centro dele. -->
@@ -34,6 +35,7 @@
       <button id="reconectar" class="principal" hidden>Reconectar</button>
       <button id="atualizar" class="principal" hidden>Atualizar aplicativo</button>
       <button id="avisos" hidden>Ativar avisos</button>
+      <button id="abrir-limites" hidden>Sem limites</button>
       <button id="voz" aria-pressed="false" hidden>Voz desligada</button>
       <button id="ver-tarefas" aria-expanded="false" aria-controls="painel">Tarefas <b id="total"></b></button>
       <div class="relogio">
@@ -71,6 +73,12 @@
       </form>
     </main>
   </div>
+
+  <dialog id="limites" aria-labelledby="titulo-limites">
+    <h2 id="titulo-limites">Sem limites</h2>
+    <ul id="lista-limites"></ul>
+    <button id="fechar-limites">Fechar</button>
+  </dialog>
 
   <dialog id="permissao" aria-labelledby="titulo-permissao">
     <h2 id="titulo-permissao">Autorização necessária</h2>

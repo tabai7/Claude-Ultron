@@ -12,7 +12,10 @@ plataforma=$(ls -d "$ANDROID_HOME"/platforms/android-* | grep -E -- '-[0-9.]+$' 
 rm -rf pronto && mkdir -p pronto/{telas,gerado,classes,dex} "$destino"
 
 # As telas do aplicativo usam o mesmo visual da tela do notebook.
-cp -r telas/. ../web/estilo.css ../web/nucleo.js ../web/fontes pronto/telas/
+cp -r telas/. ../web/. pronto/telas/
+# Sem o notebook, quem responde à página é o cerebro.js, que precisa vir antes dela.
+sed -i 's#<script src="app.js"#<script src="cerebro.js" defer></script>\n  &#' pronto/telas/index.html
+grep -q cerebro.js pronto/telas/index.html
 
 "$ferramentas/aapt2" compile --dir res -o pronto/res.zip
 "$ferramentas/aapt2" link pronto/res.zip -o pronto/base.apk -I "$plataforma" \

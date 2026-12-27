@@ -246,7 +246,7 @@ jobs:
           if (Janela) { throw "Abriu a janela sem ninguém pedir" }
           function Ultron { Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -match "tela.py sozinho" }
           "Travando o programa, para ver se ele volta sozinho"
-          Ultron | ForEach-Object { Invoke-CimMethod $_ -MethodName Terminate -Arguments @{Reason = [uint32]3221225477} | Out-Null }
+          Ultron | ForEach-Object { Invoke-CimMethod $_ -MethodName Terminate -Arguments @{Reason = [uint32]3221225477} -ErrorAction SilentlyContinue | Out-Null }
           Start-Sleep 18
           if (-not (Ultron)) { throw "Não voltou depois de travar" }
           (Invoke-WebRequest http://127.0.0.1:8765/).StatusCode

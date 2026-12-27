@@ -1003,6 +1003,56 @@ class TesteTela(unittest.TestCase):
         _, estado = self.chamar("/api/estado")
         self.assertEqual(len(json.loads(estado)["tarefas"]), 2)
 
+    def test_recebe_o_que_o_celular_fez_sozinho(self):
+        fila = [{"codigo": "a" * 24, "tipo": "adicionar", "descricao": "pão"}]
+        pedido = {"mudancas": fila, "marca": "", "espera": 0}
+        for _ in range(2):  # a conexão caiu, e ele entregou de novo
+            codigo, resposta = self.chamar("/api/sincronizar", pedido)
+            resposta = json.loads(resposta)
+            self.assertEqual((codigo, resposta["recebidas"]), (200, ["a" * 24]))
+            self.assertEqual(
+                [um["descricao"] for um in resposta["espelho"]["tarefas"]], ["pão"]
+            )
+        (fala,) = json.loads(self.chamar("/api/estado")[1])["falas"]
+        self.assertIn("1 mudança feita", fala["texto"])
+        self.assertEqual(self.chamar("/api/sincronizar", {"mudancas": 7})[0], 400)
+        self.assertEqual(self.chamar("/api/sincronizar", pedido, "errada")[0], 401)
+
+    def test_novidade_chega_ao_celular_na_hora(self):
+        pedido = {"mudancas": [], "marca": "", "espera": 20}
+        marca = json.loads(self.chamar("/api/sincronizar", pedido)[1])["marca"]
+        threading.Timer(
+            1, self.chamar, ("/api/mensagem", {"texto": "/tarefa nova"})
+        ).start()
+        inicio = time.monotonic()
+        resposta = self.chamar("/api/sincronizar", {**pedido, "marca": marca})[1]
+        self.assertIn("nova", resposta)
+        self.assertLess(time.monotonic() - inicio, 5)
+        marca = json.loads(resposta)["marca"]
+        nada = self.chamar("/api/sincronizar", {**pedido, "marca": marca, "espera": 1})
+        self.assertTrue(json.loads(nada[1])["igual"])
+
+    def test_chave_so_vai_para_o_celular_com_permissao(self):
+        senha = os.environ["CELULAR_SENHA"]
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "chave-secreta"}):
+            for resposta, esperada in ((False, None), (True, "chave-secreta")):
+                with mock.patch.object(
+                    self.assistente, "perguntar", return_value=resposta
+                ) as perguntar:
+                    _, corpo = self.chamar("/api/chave", {"app": True}, senha)
+                self.assertEqual(json.loads(corpo), {"chave": esperada})
+                self.assertIn("celular", perguntar.call_args.args[0])
+            self.assertEqual(self.chamar("/api/chave", {"app": True}, "x")[0], 401)
+
+    def test_abrir_de_novo_mostra_a_janela_que_ja_existe(self):
+        with mock.patch.object(tela, "abrir_janela") as abrir:
+            # Um site aberto no navegador não consegue enviar o cabeçalho.
+            self.assertEqual(self.chamar("/api/janela", {})[0], 404)
+            abrir.assert_not_called()
+            with mock.patch.object(tela, "PORTA", self.porta):
+                self.assertTrue(tela.ja_aberto())
+            abrir.assert_called_once_with(self.assistente)
+
     def test_so_envia_o_estado_quando_ele_muda(self):
         marca = json.loads(self.chamar("/api/estado")[1])["marca"]
         caminho = f"/api/estado?marca={marca}"

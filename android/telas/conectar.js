@@ -33,4 +33,5 @@ $("esquecer").onclick = () => {
   $("endereco").value = "";
   Aparelho.esquecer();
 };
+$("sozinho").onclick = () => Aparelho.usarSozinho();
 Aparelho.telaPronta();

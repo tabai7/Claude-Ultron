@@ -36,9 +36,11 @@ import comandos
 import conversa
 import copias
 import memorias
+import permissoes
 import resumo
 import seguranca
 import sem_barra
+import sincronia
 import tarefas
 import vigia
 from personalidade import NOME
@@ -47,6 +49,8 @@ PORTA = 8765
 TAMANHO_MAXIMO = 20_000
 FOTO_MAXIMA = 3_000_000  # a página já envia a foto reduzida
 ESPERA_PERMISSAO = 120  # segundos
+ESPERA_NOVIDADE = 240  # quanto o celular pode esperar, com a ligação aberta
+FILA_MAXIMA = 2_000_000  # letras, na entrega do que o celular fez sozinho
 TENTATIVAS = 5  # senhas erradas por minuto
 
 SOZINHO = "sozinho" in sys.argv  # aberto pelo Windows, sem ninguém pedir
@@ -61,6 +65,7 @@ PAGINAS = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
     "/voz.js": ("voz.js", "text/javascript"),
+    "/limites.js": ("limites.js", "text/javascript"),
     "/nucleo.js": ("nucleo.js", "text/javascript"),
     "/estilo.css": ("estilo.css", "text/css"),
     "/icone.svg": ("icone.svg", "image/svg+xml"),
@@ -78,6 +83,7 @@ class Assistente:
         self.senha_celular = os.getenv("CELULAR_SENHA", "")
         self.ocupado = threading.Lock()
         self.registrando = threading.Lock()
+        self.sincronizando = threading.Lock()
         self.pedido = None
         self.erros = []
         self.falas = deque(maxlen=200)
@@ -195,6 +201,41 @@ class Assistente:
         falas = [{"tipo": "aviso", "texto": aviso} for aviso in avisos]
         falas += [{"tipo": "ordem", "texto": "", "ordem": ordem} for ordem in ordens]
         return [*falas, {"tipo": "resposta", "texto": resposta or "(sem resposta)"}]
+
+    def sincronizar(self, mudancas, marca, espera):
+        """Recebe o que o celular fez sozinho e devolve a cópia nova, se algo mudou.
+
+        "espera" são os segundos que o celular aceita aguardar por uma novidade. Assim
+        os avisos chegam a ele na hora, sem ele precisar perguntar toda vez.
+        """
+        with self.sincronizando, closing(banco.abrir()) as dados:
+            recebidas, feitas, problemas = sincronia.receber(dados, mudancas)
+            if recado := sincronia.contar(feitas, problemas):
+                self.registrar({"tipo": "aviso", "texto": recado})
+        limite = time.monotonic() + min(espera, ESPERA_NOVIDADE)
+        visto = None
+        while True:
+            # Olha o banco só depois que o arquivo mudou, para não pesar no notebook.
+            quando = banco.ARQUIVO.stat().st_mtime_ns
+            if quando != visto:
+                visto = quando
+                with closing(banco.abrir()) as dados:
+                    novidade = sincronia.para_o_celular(dados, marca)
+            if "marca" in novidade or time.monotonic() >= limite:
+                return {**novidade, "recebidas": recebidas}
+            time.sleep(1)
+
+    def entregar_chave(self):
+        """Entrega a chave do Gemini ao celular, se você autorizar na tela."""
+        with closing(banco.abrir()) as dados:
+            autorizado = permissoes.pedir(
+                dados,
+                self.perguntar,
+                "copiar a chave do Gemini para o seu celular",
+                "Com ela, o celular conversa sem o notebook. O Android a guarda "
+                "criptografada, e só o aplicativo do Ultron consegue usá-la.",
+            )
+        return os.getenv("GEMINI_API_KEY") if autorizado else None
 
     def estado(self, desde=0):
         """Devolve o que a página precisa mostrar agora.
@@ -337,7 +378,8 @@ class Atendente(BaseHTTPRequestHandler):
         try:
             tamanho = int(self.headers.get("Content-Length", 0))
             com_foto = self.path == "/api/foto"
-            if not 0 < tamanho <= (FOTO_MAXIMA if com_foto else TAMANHO_MAXIMO):
+            maximos = {"/api/foto": FOTO_MAXIMA, "/api/sincronizar": FILA_MAXIMA}
+            if not 0 < tamanho <= maximos.get(self.path, TAMANHO_MAXIMO):
                 raise ValueError
             dados = json.loads(self.rfile.read(tamanho))
             if self.path in ("/api/mensagem", "/api/foto"):
@@ -351,6 +393,13 @@ class Atendente(BaseHTTPRequestHandler):
                     ler_foto(dados["foto"]) if com_foto else None,
                     dados.get("app") is True,
                 )
+            elif self.path == "/api/sincronizar":
+                resposta = self.assistente.sincronizar(
+                    dados["mudancas"], str(dados["marca"]), int(dados["espera"])
+                )
+                self.responder(200, resposta)
+            elif self.path == "/api/chave":
+                self.enviar_chave()
             elif self.path == "/api/permissao":
                 valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])
                 self.responder(200 if valeu else 409, {"valeu": valeu})
@@ -358,6 +407,17 @@ class Atendente(BaseHTTPRequestHandler):
                 self.responder(404, {"erro": "Não encontrado."})
         except (ValueError, KeyError, TypeError, AttributeError):
             self.responder(400, {"erro": "Pedido inválido."})
+
+    def enviar_chave(self):
+        # Um pedido de permissão por vez, sem se misturar com os de uma conversa.
+        if not self.assistente.ocupado.acquire(blocking=False):
+            self.responder(409, {"erro": "Ainda estou respondendo. Espere um pouco."})
+            return
+        try:
+            chave = self.assistente.entregar_chave()
+        finally:
+            self.assistente.ocupado.release()
+        self.responder(200, {"chave": chave})
 
     def receber_mensagem(self, texto, *dados):
         if not texto:

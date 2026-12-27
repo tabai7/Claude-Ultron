@@ -14,6 +14,8 @@ import android.net.http.SslCertificate;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -26,6 +28,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.net.DatagramPacket;
@@ -38,20 +41,31 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /**
  * O aplicativo inteiro. Ele encontra o notebook, em casa ou pela internet, confere a
- * identidade dele e mostra o Ultron. A conversa e as tarefas ficam no notebook; só os
- * próximos lembretes são guardados aqui, em Lembretes.java.
+ * identidade dele e mostra o Ultron. Se ele estiver desligado ou longe, mostra a mesma
+ * página, mas quem responde é o próprio celular: veja cerebro.js.
  */
 public class Principal extends Activity {
     static final int PORTA = 8766;
     static final int PORTA_BUSCA = 8767;
     static final String TELA_CONECTAR = "file:///android_asset/conectar.html";
+    static final String TELA_SOZINHO = "file:///android_asset/index.html";
+
+    /** Se o notebook não responder neste tempo, você já pode usar o celular sem ele. */
+    private static final long PACIENCIA = 2500;
+    /** De quanto em quanto tempo, sem o notebook, vale a pena procurá-lo no Wi-Fi. */
+    private static final long ENTRE_BUSCAS = 60_000;
 
     private static final int PEDIU_AVISOS = 0;
     private static final int PEDIU_MICROFONE = 1;
     private static final int PEDIU_FOTO = 2;
+    private static final int PEDIU_LOCAL = 3;
+    private static final int PEDIU_LOCAL_SEMPRE = 4;
 
     private WebView tela;
     private Voz voz;
@@ -63,6 +77,13 @@ public class Principal extends Activity {
     private boolean naTelaDeConexao;
     private boolean conectado;
     private boolean jaProcurou;
+    /** Você pediu para conectar: se não der, quer saber o motivo. */
+    private boolean pediuConexao;
+    /** O celular está trabalhando sem o notebook. */
+    private boolean sozinho;
+    private int semCaminho;
+    private long ultimaBusca;
+    private final ExecutorService fila = Executors.newSingleThreadExecutor();
     private int tentativa;
     private volatile String rascunho = "";
 
@@ -87,7 +108,14 @@ public class Principal extends Activity {
 
         Vigia.ligar(this);
         endereco = dados.getString("endereco", "");
-        if (dados.contains("identidade")) abrirPor(conhecidos());
+        Ligacao.ajustar(this);
+        if (dados.contains("identidade")) {
+            abrirPor(conhecidos());
+            int esta = tentativa;
+            tela.postDelayed(() -> {
+                if (!isDestroyed() && esta == tentativa && naTelaDeConexao && !pediuConexao) abrirSozinho();
+            }, PACIENCIA);
+        } else if (dados.getBoolean("sozinho", false)) abrirSozinho();
         else mostrarConexao("espera", "Abra o Ultron no notebook. Na primeira vez, use o mesmo Wi-Fi.");
     }
 
@@ -106,6 +134,7 @@ public class Principal extends Activity {
     @Override
     protected void onDestroy() {
         voz.encerrar();
+        fila.shutdown();
         tela.destroy();
         super.onDestroy();
     }
@@ -125,6 +154,8 @@ public class Principal extends Activity {
     private void carregarNotebook(String achado) {
         endereco = achado;
         conectado = false;
+        sozinho = false;
+        semCaminho = 0;
         voz.calar();
         // Faz o Android conferir a identidade de novo, em vez de lembrar a última.
         tela.clearSslPreferences();
@@ -134,8 +165,79 @@ public class Principal extends Activity {
         // Antes de sair, a página atual guarda o que você estava escrevendo.
         tela.evaluateJavascript("window.guardarRascunho?.()", pronto -> {
             naTelaDeConexao = false;
-            tela.loadUrl(pagina);
+            // Primeiro entrega o que mudou sem o notebook, para a página já abrir em dia.
+            fila.execute(() -> {
+                if (Notebook.conhecido(this)) Notebook.sincronizar(this, achado, 0);
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !sozinho && !naTelaDeConexao) tela.loadUrl(pagina);
+                });
+            });
         });
+    }
+
+    /** Abre a mesma página, guardada no aplicativo. Quem responde é o próprio celular. */
+    private void abrirSozinho() {
+        tentativa++;
+        sozinho = true;
+        conectado = false;
+        pediuConexao = false;
+        voz.calar();
+        tela.evaluateJavascript("window.guardarRascunho?.()", pronto -> {
+            naTelaDeConexao = false;
+            tela.loadUrl(TELA_SOZINHO);
+        });
+    }
+
+    /** Mostra um recado na conversa da página. */
+    private void contar(String texto) {
+        runOnUiThread(() -> {
+            if (!isDestroyed()) tela.evaluateJavascript("window.contar?.(" + JSONObject.quote(texto) + ")", null);
+        });
+    }
+
+    /** Guarda onde você está como a sua casa, pedindo antes as permissões que faltarem. */
+    private void marcarCasa() {
+        if (!Casa.tem(this, Manifest.permission.ACCESS_FINE_LOCATION)) {
+            requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, PEDIU_LOCAL);
+            return;
+        }
+        if (!Casa.permitida(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Perceber a chegada em casa")
+                    .setMessage("Para isso funcionar com o aplicativo fechado, escolha \"Permitir o tempo todo\" "
+                            + "na próxima tela. O lugar da sua casa fica só neste celular.")
+                    .setPositiveButton("Continuar", (d, b) -> requestPermissions(
+                            new String[] {Manifest.permission.ACCESS_BACKGROUND_LOCATION}, PEDIU_LOCAL_SEMPRE))
+                    .setNegativeButton("Agora não", null)
+                    .show();
+            return;
+        }
+        contar("Procurando onde você está…");
+        Casa.definir(this, local -> {
+            if (local == null) {
+                contar("Não consegui saber onde você está. Ligue a localização do celular, chegue perto de uma "
+                        + "janela e tente de novo.");
+                return;
+            }
+            Ligacao.ajustar(this);
+            contar("Pronto: aqui é a sua casa, com precisão de " + Math.round(local.getAccuracy())
+                    + " metros. Exemplo de pedido: tarefa regar as plantas ao chegar em casa");
+        });
+    }
+
+    /** Um aplicativo que o Android fecha para economizar bateria não consegue avisar. */
+    private void liberarBateria() {
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (ActivityNotFoundException semEssaTela) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
+    }
+
+    private boolean bateriaLiberada() {
+        return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
     }
 
     /** O último endereço que funcionou e os outros que o notebook informou. */
@@ -153,13 +255,20 @@ public class Principal extends Activity {
 
     /** O endereço do notebook pode ter mudado: procura uma vez antes de desistir. */
     private void semResposta() {
-        if (!jaProcurou && dados.contains("identidade")) {
+        if (!pediuConexao && dados.contains("identidade")) {
+            abrirSozinho();
+        } else if (!jaProcurou && dados.contains("identidade")) {
             jaProcurou = true;
             mostrarConexao("pensando", "Procurando o notebook no Wi-Fi…");
-            procurar();
+            procurar(this::achei);
         } else {
             naoEncontrei();
         }
+    }
+
+    private void achei(String achado) {
+        if (achado != null) abrirPor(Collections.singleton(achado));
+        else naoEncontrei();
     }
 
     private void naoEncontrei() {
@@ -174,6 +283,7 @@ public class Principal extends Activity {
     private void mostrarConexao(String estado, String texto) {
         recado = new String[] {estado, texto};
         conectado = false;
+        sozinho = false;
         if (naTelaDeConexao) {
             enviarRecado();
         } else {
@@ -208,8 +318,17 @@ public class Principal extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int pedido, String[] nomes, int[] respostas) {
+        boolean permitiu = respostas.length > 0 && respostas[0] == PackageManager.PERMISSION_GRANTED;
+        if (pedido == PEDIU_LOCAL || pedido == PEDIU_LOCAL_SEMPRE) {
+            if (permitiu) marcarCasa();
+            else contar(pedido == PEDIU_LOCAL
+                    ? "Para isso, preciso da localização exata. Libere nas configurações do Android: Aplicativos, "
+                    + "Ultron, Permissões."
+                    : "Sem \"Permitir o tempo todo\", só percebo a chegada pelo Wi-Fi, com o notebook ligado.");
+            return;
+        }
         if (pedido != PEDIU_MICROFONE) return;
-        if (respostas.length > 0 && respostas[0] == PackageManager.PERMISSION_GRANTED) voz.ouvir(vezEsperando);
+        if (permitiu) voz.ouvir(vezEsperando);
         else avisarPagina("erro", vezEsperando, "not-allowed");
     }
 
@@ -241,7 +360,8 @@ public class Principal extends Activity {
     }
 
     /** Pergunta a todos os aparelhos do Wi-Fi qual deles é o notebook. */
-    private void procurar() {
+    private void procurar(Consumer<String> retorno) {
+        ultimaBusca = SystemClock.elapsedRealtime();
         new Thread(() -> {
             String achado = null;
             try (DatagramSocket conexao = new DatagramSocket()) {
@@ -265,9 +385,7 @@ public class Principal extends Activity {
             }
             String resultado = achado;
             runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                if (resultado != null) abrirPor(Collections.singleton(resultado));
-                else naoEncontrei();
+                if (!isDestroyed()) retorno.accept(resultado);
             });
         }).start();
     }
@@ -377,12 +495,16 @@ public class Principal extends Activity {
 
         @JavascriptInterface
         public void procurar() {
-            runOnUiThread(Principal.this::procurar);
+            runOnUiThread(() -> {
+                pediuConexao = true;
+                Principal.this.procurar(Principal.this::achei);
+            });
         }
 
         @JavascriptInterface
         public void conectar(String digitado) {
             runOnUiThread(() -> {
+                pediuConexao = true;
                 if (!enderecoPermitido(digitado)) {
                     mostrarConexao("desligado", "Endereço inválido. Ele se parece com 192.168.0.10.");
                     return;
@@ -397,7 +519,18 @@ public class Principal extends Activity {
         public void reconectar() {
             runOnUiThread(() -> {
                 jaProcurou = false;
-                abrirPor(conhecidos());
+                pediuConexao = true;
+                if (dados.contains("identidade")) abrirPor(conhecidos());
+                else mostrarConexao("espera", "Abra o Ultron no notebook. Na primeira vez, use o mesmo Wi-Fi.");
+            });
+        }
+
+        /** Você escolheu usar o celular mesmo sem o notebook. */
+        @JavascriptInterface
+        public void usarSozinho() {
+            runOnUiThread(() -> {
+                dados.edit().putBoolean("sozinho", true).apply();
+                abrirSozinho();
             });
         }
 
@@ -407,10 +540,121 @@ public class Principal extends Activity {
             runOnUiThread(() -> {
                 int esta = ++tentativa;
                 Caminhos.testar(conhecidos(), dados.getString("identidade", ""), (achado, outro) -> runOnUiThread(() -> {
-                    if (isDestroyed() || esta != tentativa || achado == null) return;
-                    if (!achado.equals(endereco)) carregarNotebook(achado);
+                    if (isDestroyed() || esta != tentativa) return;
+                    if (achado != null) {
+                        semCaminho = 0;
+                        if (sozinho || !achado.equals(endereco)) carregarNotebook(achado);
+                    } else if (sozinho) {
+                        procurarCalado();
+                    } else if (++semCaminho >= 2) {
+                        abrirSozinho();
+                    }
                 }));
             });
+        }
+
+        /** No Wi-Fi, o endereço do notebook pode ter mudado. */
+        private void procurarCalado() {
+            boolean cedo = ultimaBusca != 0 && SystemClock.elapsedRealtime() - ultimaBusca < ENTRE_BUSCAS;
+            if (cedo || !Notebook.noWifi(Principal.this) || !dados.contains("identidade")) return;
+            int esta = tentativa;
+            Principal.this.procurar(achado -> {
+                if (achado == null) return;
+                Caminhos.testar(Collections.singleton(achado), dados.getString("identidade", ""),
+                        (certo, outro) -> runOnUiThread(() -> {
+                            if (certo != null && !isDestroyed() && esta == tentativa && sozinho) carregarNotebook(certo);
+                        }));
+            });
+        }
+
+        @JavascriptInterface
+        public String lerBanco() {
+            return Banco.ler(Principal.this);
+        }
+
+        @JavascriptInterface
+        public boolean guardarBanco(int versao, String novo) {
+            return Banco.guardar(Principal.this, versao, novo);
+        }
+
+        /** Algo mudou no notebook: atualiza a cópia que fica no celular. */
+        @JavascriptInterface
+        public void espelhar() {
+            String atual = endereco;
+            runOnUiThread(() -> {
+                if (!isDestroyed()) fila.execute(() -> Notebook.sincronizar(Principal.this, atual, 0));
+            });
+        }
+
+        @JavascriptInterface
+        public void guardarEmCasa(String lista) {
+            dados.edit().putString("em_casa", lista).apply();
+        }
+
+        @JavascriptInterface
+        public boolean temChave() {
+            return Gemini.temChave(Principal.this);
+        }
+
+        @JavascriptInterface
+        public boolean guardarChave(String chave) {
+            return Gemini.guardarChave(Principal.this, chave);
+        }
+
+        @JavascriptInterface
+        public void apagarChave() {
+            Gemini.apagarChave(Principal.this);
+        }
+
+        /** Faz uma pergunta ao Gemini. A resposta volta para a página em doGemini(). */
+        @JavascriptInterface
+        public void gemini(int id, String modelo, String corpo) {
+            Gemini.perguntar(getApplicationContext(), modelo, corpo, (codigo, resposta) -> runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                tela.evaluateJavascript("window.doGemini?.(" + id + "," + codigo + "," + JSONObject.quote(resposta) + ")", null);
+            }));
+        }
+
+        /** O que já está ligado no painel "Sem limites". */
+        @JavascriptInterface
+        public String limites() {
+            try {
+                return new JSONObject()
+                        .put("ligacao", dados.getBoolean("ligacao", false))
+                        .put("casa", Casa.definida(Principal.this))
+                        .put("casaPermitida", Casa.permitida(Principal.this))
+                        .put("chave", temChave())
+                        .put("bateria", bateriaLiberada()).toString();
+            } catch (JSONException impossivel) {
+                throw new IllegalStateException(impossivel);
+            }
+        }
+
+        @JavascriptInterface
+        public void ligarLigacao(boolean ligar) {
+            runOnUiThread(() -> {
+                dados.edit().putBoolean("ligacao", ligar).apply();
+                if (ligar && !avisosLigados()) pedirAvisos();
+                Ligacao.ajustar(Principal.this);
+            });
+        }
+
+        @JavascriptInterface
+        public void marcarCasa() {
+            runOnUiThread(Principal.this::marcarCasa);
+        }
+
+        @JavascriptInterface
+        public void esquecerCasa() {
+            runOnUiThread(() -> {
+                Casa.esquecer(Principal.this);
+                Ligacao.ajustar(Principal.this);
+            });
+        }
+
+        @JavascriptInterface
+        public void liberarBateria() {
+            runOnUiThread(Principal.this::liberarBateria);
         }
 
         /** Recebe do notebook os endereços dele, para usar quando o atual não funcionar. */
@@ -454,6 +698,7 @@ public class Principal extends Activity {
         public void guardarSenha(String senha) {
             dados.edit().putString("senha", senha).apply();
             Vigia.ligar(Principal.this);
+            espelhar();
         }
 
         @JavascriptInterface
@@ -552,8 +797,15 @@ public class Principal extends Activity {
             runOnUiThread(() -> {
                 tentativa++;
                 Vigia.desligar(Principal.this);
-                Lembretes.agendar(Principal.this, "[]");
-                dados.edit().clear().apply();
+                // As tarefas continuam no celular. Só a ligação com o notebook é esquecida.
+                SharedPreferences.Editor mudar = dados.edit();
+                for (String um : new String[] {"endereco", "enderecos", "identidade", "senha", "marca", "ligacao",
+                        "saiu_em", "perguntou_em"}) {
+                    mudar.remove(um);
+                }
+                mudar.apply();
+                Ligacao.ajustar(Principal.this);
+                if (!dados.getBoolean("sozinho", false)) Lembretes.agendar(Principal.this, "[]");
                 endereco = "";
                 mostrarConexao("espera", "Pronto. Abra o Ultron no notebook e conecte de novo.");
             });

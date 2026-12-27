@@ -4,4 +4,5 @@
 #procurar { min-height: 54px; border: 1px solid var(--tom); color: var(--texto); }
 #manual { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; margin-top: .8rem; }
 #manual label { grid-column: 1 / -1; color: var(--fraco); }
+#sozinho { min-height: 48px; align-self: flex-start; color: var(--texto); }
 #esquecer { align-self: flex-start; }

@@ -15,6 +15,16 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Criar um alarme ou um timer no relógio do celular, quando você pedir. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- "Sem limites": só valem se você ligar cada um no painel do aplicativo. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Sem um microfone, o resto do aplicativo continua funcionando. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
@@ -56,6 +66,14 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".Leitura" android:exported="false" />
+        <service
+            android:name=".Ligacao"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Receber na hora os avisos do notebook da própria pessoa" />
+        </service>
         <receiver android:name=".Lembretes" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

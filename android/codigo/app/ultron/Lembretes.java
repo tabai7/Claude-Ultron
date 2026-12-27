@@ -82,6 +82,7 @@ public class Lembretes extends BroadcastReceiver {
             agendar(contexto, contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE)
                     .getString("lembretes", "[]"));
             Vigia.ligar(contexto);
+            Ligacao.ajustar(contexto);
         }
     }
 

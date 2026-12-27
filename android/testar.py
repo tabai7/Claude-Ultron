@@ -343,7 +343,7 @@ def guardado(nome):
     """Lê um dado que o aplicativo guardou no celular."""
     arquivo = "/data/data/app.ultron/shared_prefs/ultron.xml"
     texto = adb("shell", "su", "0", "cat", arquivo).decode()
-    achado = re.search(rf'name="{nome}"(?: value="(\d+)"|>([^<]*)<)', texto)
+    achado = re.search(rf'name="{nome}"(?: value="(\w+)"|>([^<]*)<)', texto)
     return (achado[1] or achado[2]) if achado else None
 
 
@@ -423,6 +423,131 @@ def testar_automacoes():
     sudo("ip", "link", "set", "particular", "down")
     abrir_app()
     esperar("Em espera")
+
+
+def dizer(texto, resposta):
+    """Escreve no aplicativo e espera a resposta."""
+    tocar(esperar("", tipo="EditText"))
+    escrever(texto)
+    tocar(esperar("Enviar", tipo="Button"))
+    esperar(resposta)
+
+
+def testar_sem_nunca_ter_conectado():
+    """O celular funciona antes mesmo de conhecer o notebook."""
+    tocar(esperar("Usar sem o notebook", tipo="Button"))
+    esperar("Sem o notebook")
+    dizer("lembrar: gosto de cafe", "Memória 1 guardada")
+    foto("1-sozinho")
+    print("ok: funciona sem nunca ter visto o notebook")
+
+    # Uma chave falsa, enviada ao Gemini de verdade: ele precisa recusar.
+    tocar(esperar("Sem limites", tipo="Button"))
+    campos = [n for n in elementos() if n.get("class", "").endswith("EditText")]
+    tocar(campos[-1])
+    escrever("chave-falsa-para-o-teste-123")
+    tocar(esperar("Guardar", tipo="Button"))
+    esperar("Apagar a chave")
+    foto("1-sem-limites")
+    guardada = guardado("chave")
+    assert guardada and "falsa" not in guardada, guardada
+    tocar(esperar("Fechar", tipo="Button"))
+    dizer("oi", "recusou a chave")
+    print("ok: guardou a chave criptografada e falou direto com o Gemini")
+    tocar(esperar("Buscar notebook", tipo="Button"))
+    esperar("Procurar meu notebook")
+
+
+def testar_ligacao():
+    """Com a ligação aberta, uma novidade chega sozinha, com o aplicativo escondido."""
+    tocar(esperar("Sem limites", tipo="Button"))
+    tocar(esperar("Ligar", tipo="Button"))
+    esperar("Desligar", tipo="Button")
+    foto("5-limites-ligado")
+    tocar(esperar("Fechar", tipo="Button"))
+    adb("shell", "input", "keyevent", "HOME")
+    esperar_que(lambda: aviso_na_tela("Ligado ao notebook"), "a ligação não começou")
+    time.sleep(5)
+    demoras = []
+    for vez in range(3):
+        antes = marcados()
+        inicio = time.time()
+        dizer_no_notebook(f"/timer {40 + vez}")
+        esperar_que(lambda antes=antes: marcados() > antes, "a novidade não chegou")
+        demoras.append(time.time() - inicio)
+    print(
+        "ok: novidades com o aplicativo escondido em", [f"{d:.0f} s" for d in demoras]
+    )
+    assert max(demoras) < 15, demoras
+
+    # Se o Android encerrar o aplicativo, a ligação volta sozinha.
+    adb("shell", "su", "0", "kill", "-9", processo())
+    esperar_que(lambda: aviso_na_tela("Ligado ao notebook"), "não voltou", 90)
+    antes = marcados()
+    dizer_no_notebook("/timer 50")
+    esperar_que(lambda: marcados() > antes, "não chegou depois de voltar", 30)
+    print("ok: a ligação volta sozinha se o Android encerrar o aplicativo")
+    abrir_app()
+    esperar("Em espera")
+    tocar(esperar("Sem limites", tipo="Button"))
+    tocar(esperar("Desligar", tipo="Button"))
+    esperar("Avisos em segundos")
+    tocar(esperar("Fechar", tipo="Button"))
+    esperar_que(lambda: not aviso_na_tela("Ligado ao notebook"), "não desligou")
+    print("ok: a ligação desliga quando você pede")
+
+
+def ir_para(norte):
+    """Leva o celular simulado para um lugar, em graus ao norte da casa."""
+    lugar = f"--location {-23.55 + norte:.5f},-46.63 --accuracy 10"
+    for forma in ("fused", "network", "gps"):
+        adb(
+            "shell",
+            f"cmd location providers set-test-provider-location {forma} {lugar}",
+        )
+
+
+def olhar_onde_esta():
+    """Adianta a olhada na localização, que o celular faz sozinho."""
+    adb("shell", "su 0 am start-foreground-service -n app.ultron/.Ligacao -a olhar")
+
+
+def testar_chegada_sem_notebook():
+    """O notebook está desligado: só a localização pode perceber a chegada."""
+    for permissao in ("FINE", "COARSE", "BACKGROUND"):
+        nome = f"android.permission.ACCESS_{permissao}_LOCATION"
+        adb("shell", f"pm grant app.ultron {nome}")
+    adb("shell", "cmd location set-location-enabled true")
+    adb("shell", "appops set 2000 android:mock_location allow")
+    adb("shell", "appops set 0 android:mock_location allow")
+    for forma in ("fused", "network", "gps"):
+        for ordem in (
+            f"add-test-provider {forma}",
+            f"set-test-provider-enabled {forma} true",
+        ):
+            print(adb("shell", f"cmd location providers {ordem} 2>&1").decode().strip())
+    dizer("/tarefa fechar a janela ao chegar em casa", "fechar a janela")
+    ir_para(0)
+    tocar(esperar("Sem limites", tipo="Button"))
+    tocar(esperar("Estou em casa", tipo="Button"))
+    ir_para(0)
+    esperar("aqui é a sua casa")
+    print("ok: guardou o lugar da casa")
+    olhar_onde_esta()
+    ir_para(0.05)  # uns 5 quilômetros
+    olhar_onde_esta()
+    esperar_que(lambda: guardado("casa_fora") == "true", "não percebeu a saída")
+    assert not aviso_na_tela("fechar a janela")
+    ir_para(0.0005)
+    olhar_onde_esta()
+    esperar_que(lambda: aviso_na_tela("fechar a janela"), "não percebeu a chegada")
+    print("ok: percebeu a chegada em casa com o notebook desligado")
+    tocar(esperar("Sem limites", tipo="Button"))
+    tocar(esperar("Esquecer", tipo="Button"))
+    esperar("Estou em casa")
+    assert guardado("casa_lat") is None
+    tocar(esperar("Fechar", tipo="Button"))
+    print("ok: esqueceu o lugar da casa")
 
 
 def conferir_travamentos():
@@ -505,6 +630,7 @@ def main():
         esperar("Procurar meu notebook")
         time.sleep(2)
         foto("1-conectar")
+        testar_sem_nunca_ter_conectado()
         tocar(esperar("", tipo="EditText"))
         escrever("8.8.8.8")
         tocar(esperar("Conectar", tipo="Button"))
@@ -526,6 +652,8 @@ def main():
         escrever(SENHA)
         tocar(esperar("Entrar", tipo="Button"))
         esperar("Em espera")
+        esperar("O celular entregou 1 mudança")
+        print("ok: ao conectar, entregou o que tinha feito sozinho")
         tocar(esperar("", tipo="EditText"))
         escrever("/tarefa comprar cafe")
         tocar(esperar("Enviar", tipo="Button"))
@@ -601,18 +729,32 @@ def main():
         # O Ultron fechou e abriu de novo no notebook, com o aplicativo aberto.
         notebook.terminate()
         notebook.wait()
-        esperar("Reconectar", tipo="Button")
-        tocar(esperar("Reconectar", tipo="Button"))
+        inicio = time.time()
+        esperar("Sem o notebook", segundos=90)
+        print(f"ok: passou a funcionar sozinho em {time.time() - inicio:.0f} s")
+        dizer("/tarefas", "pedida no notebook")
+        foto("5-sozinho")
+        testar_chegada_sem_notebook()
+        dizer("/tarefa criada longe", "adicionada: criada longe")
+        tocar(esperar("Buscar notebook", tipo="Button"))
         esperar("Não encontrei o notebook")
         # Aqui a tela de conexão muda duas vezes em instantes. Ela não pode ficar vazia.
         for _ in range(12):
             tocar(esperar("Conectar", tipo="Button"))
             esperar("Não encontrei o notebook", segundos=15)
         print("ok: a tela de conexão aguenta 12 tentativas seguidas")
+        tocar(esperar("Usar sem o notebook", tipo="Button"))
+        esperar("Sem o notebook")
+        inicio = time.time()
         notebook = ligar_notebook()
-        tocar(esperar("Conectar", tipo="Button"))
+        # Ninguém toca em nada: o celular precisa perceber que o notebook voltou.
+        esperar("O celular entregou", segundos=90)
         esperar("Em espera")
-        print("ok: avisa quando perde o notebook e conecta de novo")
+        print(f"ok: voltou sozinho ao notebook em {time.time() - inicio:.0f} s")
+        falas = [fala["texto"] for fala in falas_do_notebook()]
+        assert any("2 mudanças" in fala for fala in falas), falas
+        dizer("/tarefas", "criada longe")
+        print("ok: o que foi criado longe está no notebook")
 
         # Só com o Wi-Fi, para ter certeza de que é por ele que o aplicativo está.
         sudo("ip", "link", "set", "particular", "down")
@@ -634,6 +776,7 @@ def main():
         print("ok: voltou sozinho ao Wi-Fi em", receber("de volta em casa"))
 
         testar_automacoes()
+        testar_ligacao()
 
         horario = datetime.now() + timedelta(minutes=3)
         relogio = adb("shell", "date '+%d %H:%M'").decode().strip()
@@ -686,6 +829,9 @@ def main():
     impostor = ligar_notebook()
     try:
         abrir_app()
+        time.sleep(5)
+        if "Buscar notebook" in textos():
+            tocar(esperar("Buscar notebook", tipo="Button"))
         esperar("não é o seu notebook")
         time.sleep(1)
         foto("6-impostor")

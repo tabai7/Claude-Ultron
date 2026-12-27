@@ -124,10 +124,11 @@ def proxima_data(prazo, repete, hoje):
     return proxima
 
 
-def concluir(banco, numero):
+def concluir(banco, numero, hoje=None):
     """Marca a tarefa como feita e devolve uma frase com o resultado.
 
-    Se a tarefa se repete, cria a próxima.
+    Se a tarefa se repete, cria a próxima. "hoje" é o dia em que ela foi concluída, que
+    pode ser antes, se foi no celular longe do notebook.
     """
     tarefa = buscar(banco, numero)
     if tarefa is None:
@@ -141,7 +142,7 @@ def concluir(banco, numero):
         banco.execute("UPDATE tarefas SET concluida = 1 WHERE id = ?", (numero,))
         if not (repete and prazo):
             return f"Tarefa {numero} concluída."
-        proxima = proxima_data(date.fromisoformat(prazo), repete, date.today())
+        proxima = proxima_data(date.fromisoformat(prazo), repete, hoje or date.today())
         cursor = banco.execute(
             "INSERT INTO tarefas (descricao, prazo, repete, hora) VALUES (?, ?, ?, ?)",
             (descricao, proxima.isoformat(), repete, hora),
