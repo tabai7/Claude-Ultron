@@ -644,7 +644,11 @@ def main():
     esperar_que(
         lambda: aviso_na_tela("pedida no notebook"), "o lembrete não tocou", 220
     )
-    atraso = (datetime.now() - horario.replace(second=0)).total_seconds()
+    # O relógio do Android pode estar um pouco diferente do relógio deste computador.
+    agora = datetime.fromisoformat(
+        adb("shell", "date '+%Y-%m-%dT%H:%M:%S'").decode().strip()
+    )
+    atraso = (agora - horario.replace(second=0, microsecond=0)).total_seconds()
     assert atraso >= 0, atraso
     print(f"ok: avisou sozinho, {atraso:.0f} s depois do horário marcado")
     esperar_que(lambda: aviso_na_tela("Seu dia"), "o resumo do dia não chegou")
