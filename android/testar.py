@@ -549,6 +549,12 @@ def testar_chegada_sem_notebook():
     olhar_onde_esta()
     esperar_que(lambda: aviso_na_tela("fechar a janela"), "não percebeu a chegada")
     print("ok: percebeu a chegada em casa com o notebook desligado")
+    # Tocar no aviso abre o aplicativo, e o aviso some.
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    tocar(esperar("Você chegou em casa"))
+    esperar_que(lambda: not aviso_na_tela("chegou em casa"), "o aviso não sumiu")
+    esperar("Sem o notebook")
+    print("ok: tocar no aviso abre o aplicativo")
     abrir_limites()
     tocar(esperar("Esquecer", tipo="Button"))
     esperar("Estou em casa")
