@@ -668,15 +668,17 @@ def main():
     adb("shell", "cmd", "statusbar", "expand-notifications")
     time.sleep(1)
     foto("6-avisos")
-    adb("logcat", "-c")  # daqui em diante, só vale o que for lido agora
     if "Ouvir" not in textos():
         print("avisos:", na_tela())
         tocar(esperar("Seu dia"))
     tocar(esperar("Ouvir"))
-    esperar_que(lambda: leu("comprar cafe"), "não leu o resumo em voz alta")
+    esperar_que(lambda: leu("12:00 comprar cafe"), "não leu o resumo em voz alta")
     print("ok: leu o resumo em voz alta, sem abrir o aplicativo")
     tocar(esperar("pedida no notebook"))
-    esperar_que(lambda: processo(), "não abriu")
+    esperar_que(
+        lambda: b"app.ultron.Principal" in adb("shell", "dumpsys window | grep Focus"),
+        "não abriu",
+    )
     print("ok: tocar no aviso abre o aplicativo")
 
     # Outro computador, no mesmo endereço, com outro certificado.
