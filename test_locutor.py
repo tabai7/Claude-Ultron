@@ -193,8 +193,15 @@ class TesteLeitor(unittest.TestCase):
             self.assertEqual(lista["voz"], "id-daniel")
             locutor.escolher(dados, "voz que foi desinstalada")
             self.assertEqual(locutor.listar(dados)["voz"], "id-daniel")
-        with closing(banco.abrir(":memory:")) as dados:
-            self.assertEqual(locutor.listar(dados), {"vozes": [], "voz": ""})
+        # Sem voz no Windows, ou em outro sistema, a lista fica vazia.
+        for sistema in ("win32", "linux"):
+            with (
+                closing(banco.abrir(":memory:")) as dados,
+                mock.patch("locutor.sys.platform", sistema),
+                mock.patch("locutor.leitor.listar", side_effect=locutor.SemVoz),
+                mock.patch("locutor.vozes_do_gemini", {}),
+            ):
+                self.assertEqual(locutor.listar(dados), {"vozes": [], "voz": ""})
 
 
 if __name__ == "__main__":
