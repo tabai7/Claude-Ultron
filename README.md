@@ -211,8 +211,8 @@ nas configurações do Android a bateria do Ultron e escolha "Sem restrições".
 **No notebook**, o lembrete aparece na conversa enquanto a tela estiver aberta.
 
 **Ao chegar em casa:** peça "quando eu chegar em casa, me lembra de regar as plantas". O
-celular avisa ao voltar para o seu Wi-Fi depois de pelo menos 20 minutos fora. Ele não usa a
-sua localização: sabe que está em casa porque encontrou o seu notebook no Wi-Fi. Por isso, o
+celular avisa ao voltar para o seu Wi-Fi depois de uns 35 minutos fora. Ele não usa a sua
+localização: sabe que está em casa porque encontrou o seu notebook no Wi-Fi. Por isso, o
 notebook precisa estar ligado, com o Ultron aberto. O aviso se repete a cada chegada, até
 você concluir a tarefa.
 
