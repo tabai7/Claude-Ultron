@@ -56,7 +56,13 @@ fica em silêncio ou toca em **Parar**. Na primeira vez, permita o uso do microf
   da dos filmes.
 - No botão **Voz**, você escolhe qual voz do aparelho ele usa como base e ouve na hora. No
   Windows em português, ele já começa com a do Daniel, se ela estiver instalada.
-- As vozes "Pela internet", como a do Antônio, são as mais humanas. No notebook, elas não
+- Só aparecem vozes de homem. No celular, o Ultron mede o tom de cada voz na primeira vez, sem
+  tocar nada e sem internet. Os nomes, como "Órion", são dele: o Android só dá códigos.
+- As vozes **Gemini**, só no notebook, são dirigidas para soar como uma IA de cinema: calmas,
+  elegantes e com um humor discreto. O texto de cada resposta vai para o Google, há um limite
+  gratuito por dia, e elas podem levar alguns segundos para começar. Se falharem, a voz do
+  Windows assume.
+- As vozes "Pela internet", como a do Antônio, também são bem humanas. No notebook, elas não
   têm o som de metal.
 - Ali também dá para ele ler as respostas do que você escreve.
 
@@ -65,7 +71,7 @@ fica em silêncio ou toca em **Parar**. Na primeira vez, permita o uso do microf
 recebe o texto e não guarda o áudio. A leitura das respostas é feita no próprio aparelho,
 a não ser que você escolha uma das vozes "Pela internet": nesse caso, o texto de cada resposta
 vai para a Microsoft, no notebook, ou para quem oferece a voz no celular, quase sempre o
-Google. Sem internet, ele volta sozinho para a voz do aparelho.
+Google. Com uma voz "Gemini", vai para o Google. Sem internet, ele volta sozinho para a voz do aparelho.
 
 Precisa de internet, de um microfone e de uma voz em português do Brasil, que já vem no
 Windows e no Android nesse idioma.

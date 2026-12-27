@@ -146,12 +146,15 @@ class TesteLeitor(unittest.TestCase):
         self.addCleanup(self.abriu.stop)
         self.addCleanup(lambda: self.leitor.descanso and self.leitor.descanso.cancel())
 
-    def test_prefere_a_voz_de_homem_e_respeita_a_escolha(self):
+    def test_so_usa_voz_de_homem_se_houver(self):
+        self.windows = WindowsFalso([SOM, SOM])
         self.leitor.ler("oi")
         self.assertEqual(self.windows.pedido(), ["id-daniel", "oi"])
-        self.windows.encerrado = True
-        self.windows = WindowsFalso()
         self.leitor.ler("oi", "id-maria")
+        self.assertEqual(self.windows.pedido()[0], "id-daniel")
+        self.windows.encerrado = True
+        self.windows = WindowsFalso(vozes="id-maria|Microsoft Maria")
+        self.leitor.ler("oi")
         self.assertEqual(self.windows.pedido()[0], "id-maria")
 
     def test_a_fala_nao_vira_comando(self):
@@ -183,12 +186,11 @@ class TesteLeitor(unittest.TestCase):
             closing(banco.abrir(":memory:")) as dados,
             mock.patch("locutor.sys.platform", "win32"),
             mock.patch("locutor.leitor", self.leitor),
+            mock.patch("locutor.vozes_do_gemini", {}),
         ):
             lista = locutor.listar(dados)
-            self.assertEqual([um["nome"] for um in lista["vozes"]], ["Maria", "Daniel"])
+            self.assertEqual([um["nome"] for um in lista["vozes"]], ["Daniel"])
             self.assertEqual(lista["voz"], "id-daniel")
-            locutor.escolher(dados, "id-maria")
-            self.assertEqual(locutor.listar(dados)["voz"], "id-maria")
             locutor.escolher(dados, "voz que foi desinstalada")
             self.assertEqual(locutor.listar(dados)["voz"], "id-daniel")
         with closing(banco.abrir(":memory:")) as dados:

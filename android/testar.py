@@ -627,8 +627,10 @@ def testar_escolha_da_voz():
     tocar(esperar("Voz", tipo="Button"))
     esperar("Pela internet")
     foto("4-escolher-voz")
+    assert "Vega" not in textos(), "ofereceu a voz de mulher"
     adb("logcat", "-c")
     vozes = [n for n in elementos() if n.get("class", "").endswith("RadioButton")]
+    assert len(vozes) == 2, vozes
     tocar(vozes[0])
     esperar_que(lambda: usou_voz("local"), "não falou com a voz do celular")
     assert not usou_voz("network"), "usou a internet sem você escolher"
@@ -642,7 +644,9 @@ def testar_escolha_da_voz():
     tocar(esperar("Fechar", tipo="Button"))
     esperar("Em espera")
     esperar_que(lambda: not falas_guardadas(), "deixou áudio guardado no celular")
-    print("ok: escolhe quem fala e volta à voz do celular quando falta internet")
+    print(
+        "ok: só oferece voz de homem, escolhe quem fala e volta à voz do celular quando falta internet"
+    )
 
 
 def falas_guardadas():
@@ -733,7 +737,8 @@ def main():
 
         # Só depois do primeiro lembrete o aplicativo pede para mostrar avisos.
         dizer_no_notebook("/repetir 1 nunca")
-        dizer_no_notebook("/hora 1 12:00")
+        # No fim do dia: uma hora que já passou iria para amanhã, fora do resumo.
+        dizer_no_notebook("/hora 1 23:59")
         dizer_no_notebook("/repetir 1 diaria")
         tocar(esperar("Allow", tipo="Button"))
         esperar_que(lambda: marcados() >= 29, "os lembretes não foram marcados")
@@ -882,7 +887,7 @@ def main():
         print("avisos:", na_tela())
         tocar(esperar("Seu dia"))
     tocar(esperar("Ouvir"))
-    esperar_que(lambda: leu("12:00 comprar cafe"), "não leu o resumo em voz alta")
+    esperar_que(lambda: leu("23:59 comprar cafe"), "não leu o resumo em voz alta")
     print("ok: leu o resumo em voz alta, sem abrir o aplicativo")
     tocar(esperar("pedida no notebook"))
     esperar_que(

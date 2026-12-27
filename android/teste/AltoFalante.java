@@ -13,9 +13,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
-/** "Lê" em silêncio e anota no registro o texto recebido, para o teste conferir. */
+/** "Lê" com um apito, grave ou agudo, e anota no registro o texto recebido, para o teste conferir. */
 public class AltoFalante extends TextToSpeechService {
     private static final String NOME = "pt-br-x-abc-";
+    private static final String AGUDA = "pt-br-x-xyz-local";
+    private static final int RITMO = 16000;
 
     @Override
     protected int onIsLanguageAvailable(String lingua, String pais, String variante) {
@@ -32,11 +34,12 @@ public class AltoFalante extends TextToSpeechService {
         return onIsLanguageAvailable(lingua, pais, variante);
     }
 
-    /** Uma voz do aparelho e outra da internet, como as do Google. */
+    /** Uma voz de homem, do aparelho e da internet, como as do Google, e uma de mulher. */
     @Override
     public List<Voice> onGetVoices() {
         Locale brasil = new Locale("pt", "BR");
         return Arrays.asList(
+                new Voice(AGUDA, brasil, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, false, new HashSet<>()),
                 new Voice(NOME + "local", brasil, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, false, new HashSet<>()),
                 new Voice(NOME + "network", brasil, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, true, new HashSet<>()));
     }
@@ -48,7 +51,7 @@ public class AltoFalante extends TextToSpeechService {
 
     @Override
     public int onIsValidVoiceName(String nome) {
-        return nome.startsWith(NOME) ? TextToSpeech.SUCCESS : TextToSpeech.ERROR;
+        return nome.startsWith(NOME) || nome.equals(AGUDA) ? TextToSpeech.SUCCESS : TextToSpeech.ERROR;
     }
 
     @Override
@@ -70,9 +73,13 @@ public class AltoFalante extends TextToSpeechService {
             som.error(TextToSpeech.ERROR_NETWORK);
             return;
         }
-        som.start(16000, AudioFormat.ENCODING_PCM_16BIT, 1);
-        byte[] silencio = new byte[1024];
-        for (int i = 0; i < 16; i++) som.audioAvailable(silencio, 0, silencio.length);
+        som.start(RITMO, AudioFormat.ENCODING_PCM_16BIT, 1);
+        int volta = RITMO / (AGUDA.equals(pedido.getVoiceName()) ? 210 : 110);
+        byte[] apito = new byte[1024];
+        for (int ponto = 0; ponto < 16 * apito.length / 2; ) {
+            for (int i = 0; i < apito.length; i += 2, ponto++) apito[i + 1] = (byte) (ponto % volta < volta / 2 ? 8 : -8);
+            som.audioAvailable(apito, 0, apito.length);
+        }
         som.done();
     }
 }

@@ -53,24 +53,35 @@ const voz = (() => {
   const podeEscolher = !celular || Boolean(celular.vozes);
   // As vozes do Windows e a que está em uso, contadas pelo notebook.
   let doNotebook = { vozes: [], voz: "" };
+  let avisouReserva = false;
 
   // O Edge tem vozes bem humanas, como a do Antônio, mas envia o texto à Microsoft. Por
   // isso, só são usadas se você escolher uma. Elas não aceitam o som de metal.
   const doEdge = (daqui) => (sintese?.getVoices() || [])
     .filter((uma) => uma.localService === daqui && /^pt[-_]BR/i.test(uma.lang));
+  // O Ultron tem voz de homem. Das vozes do Edge em português, é a do Antônio.
+  const homensDoEdge = () => doEdge(false).filter((uma) => /Ant[oô]nio/i.test(uma.name));
   const natural = () => {
     const escolhida = localStorage.getItem("voz natural");
-    return escolhida && doEdge(false).find((uma) => uma.voiceURI === escolhida);
+    return escolhida && homensDoEdge().find((uma) => uma.voiceURI === escolhida);
   };
   // Só para uma emergência, se o notebook não conseguir falar.
   const vozDoEdge = () => doEdge(true).find((uma) => /Daniel/.test(uma.name)) || doEdge(true)[0];
 
-  // O Android dá códigos, como "pt-br-x-afs-local", em vez de nomes.
-  function numerar(vozes) {
+  // O Android dá códigos, como "pt-br-x-afs-local", e não conta se a voz é de homem ou de
+  // mulher. Estes nomes são do Ultron. A mesma voz tem o mesmo nome nos dois grupos.
+  const NOMES = ["Órion", "Vega", "Atlas", "Nova", "Sirius", "Lira", "Titã", "Aurora"];
+
+  function batizar(vozes) {
     const codigo = (id) => id.replace(/-(local|network)$/, "");
-    const codigos = [...new Set(vozes.map((uma) => codigo(uma.id)))].sort();
+    const comum = (id) => /-language$/i.test(codigo(id));
+    const codigos = [...new Set(vozes.filter((uma) => !comum(uma.id)).map((uma) => codigo(uma.id)))].sort();
+    const nome = (id) => {
+      const qual = codigos.indexOf(codigo(id));
+      return comum(id) ? "Padrão do celular" : NOMES[qual] || `Voz ${qual + 1}`;
+    };
     return vozes
-      .map((uma) => ({ ...uma, nome: `Voz ${codigos.indexOf(codigo(uma.id)) + 1}` }))
+      .map((uma) => ({ ...uma, nome: nome(uma.id) }))
       .sort((a, b) => (a.id < b.id ? -1 : 1));
   }
 
@@ -117,11 +128,13 @@ const voz = (() => {
   }
 
   // Pedaços curtos, de preferência frases inteiras, para começar a falar logo.
-  function dividir(texto) {
+  // O primeiro é sempre curto. Os outros podem crescer: são pedidos enquanto ele toca.
+  function dividir(texto, maior) {
     const pedacos = [""];
     for (const frase of texto.match(/[^.!?;\n]+[.!?;\n]*\s*/g) || []) {
-      for (const parte of frase.match(/.{1,220}(?=\s|$)|.{1,220}/gs) || []) {
-        if ((pedacos.at(-1) + parte).length > 220) pedacos.push("");
+      const limite = pedacos.length > 1 ? maior : 220;
+      for (const parte of frase.match(new RegExp(`.{1,${limite}}(?=\\s|$)|.{1,${limite}}`, "gs")) || []) {
+        if ((pedacos.at(-1) + parte).length > limite) pedacos.push("");
         pedacos[pedacos.length - 1] += parte;
       }
     }
@@ -135,6 +148,10 @@ const voz = (() => {
       body: JSON.stringify({ texto }),
     });
     if (!resposta.ok) throw new Error("O notebook não conseguiu falar.");
+    if (resposta.headers.get("Content-Type").startsWith("audio/x-wav") && !avisouReserva) {
+      avisouReserva = true;
+      falar("aviso", "A voz do Gemini não respondeu ou chegou ao limite gratuito. Usei a do Windows.");
+    }
     return contexto.decodeAudioData(await resposta.arrayBuffer());
   }
 
@@ -156,7 +173,8 @@ const voz = (() => {
   }
 
   async function dizerNoNotebook(texto, numero) {
-    const pedacos = dividir(texto);
+    // O limite gratuito do Gemini conta os pedidos: com ele, pedaços maiores.
+    const pedacos = dividir(texto, doNotebook.voz.startsWith("gemini:") ? 500 : 220);
     contexto ||= new AudioContext();
     contexto.resume();
     let i = 0;
@@ -196,7 +214,7 @@ const voz = (() => {
 
   // O aplicativo chama esta função para contar o que está acontecendo.
   window.daVoz = (tipo, numero, texto) => {
-    if (tipo === "pronta") return api.aoMudar();
+    if (tipo === "pronta" || tipo === "vozes") return api.aoMudar();
     if (numero !== vez) return undefined;
     if (tipo === "nivel") nucleo.vibrar(Number(texto));
     if (tipo === "ouvindo" || tipo === "parcial") vigiar(numero, texto);
@@ -221,9 +239,9 @@ const voz = (() => {
       api.aoMudar();
     },
 
-    vozes: () => (celular ? numerar(JSON.parse(celular.vozes?.() || "[]")) : [
+    vozes: () => (celular ? batizar(JSON.parse(celular.vozes?.() || "[]")) : [
       ...doNotebook.vozes,
-      ...doEdge(false).map((uma) => ({
+      ...homensDoEdge().map((uma) => ({
         id: uma.voiceURI, nome: uma.name.replace(/^Microsoft | Online.*$/g, ""), internet: true,
       })),
     ]),
@@ -231,7 +249,7 @@ const voz = (() => {
 
     async escolher(id) {
       if (celular) return celular.escolherVoz(id);
-      if (doEdge(false).some((uma) => uma.voiceURI === id)) return localStorage.setItem("voz natural", id);
+      if (homensDoEdge().some((uma) => uma.voiceURI === id)) return localStorage.setItem("voz natural", id);
       localStorage.removeItem("voz natural");
       doNotebook.voz = id;
       return chamar("/api/voz", { voz: id });

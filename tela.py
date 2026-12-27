@@ -44,6 +44,7 @@ import sem_barra
 import sincronia
 import tarefas
 import vigia
+import voz_gemini
 from personalidade import NOME
 
 PORTA = 8765
@@ -82,6 +83,11 @@ class Assistente:
 
     def __init__(self):
         self.gemini = conversa.Conversa()
+        locutor.gemini = voz_gemini.Voz()
+        locutor.vozes_do_gemini = {
+            voz_gemini.PREFIXO + nome: f"{nome}, {jeito}"
+            for nome, jeito in voz_gemini.VOZES.items()
+        }
         self.chave_local = secrets.token_urlsafe(32)
         self.senha_celular = os.getenv("CELULAR_SENHA", "")
         self.ocupado = threading.Lock()
@@ -436,15 +442,16 @@ class Atendente(BaseHTTPRequestHandler):
 
     def falar(self, texto):
         """Devolve o som de um pedaço da resposta, para a página tocar."""
-        if not 0 < len(texto) <= 2 * locutor.PEDACO:
+        if not 0 < len(texto) <= locutor.PEDACO_DO_GEMINI:
             raise ValueError
         try:
             with closing(banco.abrir()) as dados:
-                som = locutor.ler(dados, texto)
+                som, reserva = locutor.ler(dados, texto)
         except locutor.SemVoz as erro:
             self.responder(503, {"erro": str(erro)})
             return
-        self.responder(200, som, "audio/wav")
+        # O tipo do arquivo conta à página que a voz escolhida falhou.
+        self.responder(200, som, "audio/x-wav" if reserva else "audio/wav")
 
     def receber_mensagem(self, texto, *dados):
         if not texto:

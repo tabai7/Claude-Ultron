@@ -13,6 +13,8 @@ import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -37,6 +39,8 @@ class Voz implements RecognitionListener {
     }
 
     private static final int ESPERA_DA_INTERNET = 6000;
+    private static final String MEDIDA = "medida ";
+    private static final String AMOSTRA = "Bom dia. Eu leio as suas respostas com esta voz.";
 
     private final Context contexto;
     private final Retorno retorno;
@@ -80,23 +84,93 @@ class Voz implements RecognitionListener {
 
             @Override
             public void onDone(String nome) {
-                tela.post(() -> leuPedaco(nome));
+                if (nome.startsWith(MEDIDA)) medir(nome.substring(MEDIDA.length()));
+                else tela.post(() -> leuPedaco(nome));
             }
 
             @Override
             public void onError(String nome) {
-                tela.post(() -> falhou(nome));
+                if (nome.startsWith(MEDIDA)) amostra(nome.substring(MEDIDA.length())).delete();
+                else tela.post(() -> falhou(nome));
             }
         });
         temVoz = true;
+        pedirAmostras();
         retorno.avisar("pronta", 0, "");
+    }
+
+    /**
+     * Grava uma frase, sem tocar, com cada voz do celular que ainda não foi medida. A da
+     * internet é a mesma pessoa, com outra qualidade: nada sai do celular. Se uma leitura
+     * de verdade começar no meio, o que faltou fica para a próxima vez.
+     */
+    private void pedirAmostras() {
+        for (Voice uma : vozes.values()) {
+            if (uma.isNetworkConnectionRequired() || altura(uma) > 0) continue;
+            leitor.setVoice(uma);
+            leitor.synthesizeToFile(AMOSTRA, new Bundle(), amostra(uma.getName()), MEDIDA + uma.getName());
+        }
+    }
+
+    private File amostra(String nome) {
+        return new File(contexto.getCacheDir(), MEDIDA + nome.replaceAll("[^A-Za-z0-9-]", "_"));
+    }
+
+    private void medir(String nome) {
+        File arquivo = amostra(nome);
+        try {
+            Metal som = Metal.abrir(Files.readAllBytes(arquivo.toPath()));
+            double altura = som == null ? 0 : Timbre.medir(som.pontos, som.ritmo);
+            if (altura == 0) return;
+            contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE).edit()
+                    .putFloat(MEDIDA + pessoa(nome), (float) altura).apply();
+        } catch (IOException erro) {
+            return; // Fica para a próxima vez.
+        } finally {
+            arquivo.delete();
+        }
+        tela.post(() -> {
+            padrao = acharPadrao();
+            retorno.avisar("vozes", 0, "");
+        });
+    }
+
+    /** O nome sem o final, que é igual na voz do celular e na da internet. */
+    private static String pessoa(String nome) {
+        return nome.replaceAll("-(local|network)$", "");
+    }
+
+    /** Vibrações por segundo, ou 0 se a voz ainda não foi medida. */
+    private float altura(Voice uma) {
+        return contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE)
+                .getFloat(MEDIDA + pessoa(uma.getName()), 0);
+    }
+
+    private boolean deHomem(Voice uma) {
+        float altura = altura(uma);
+        return altura > 0 && altura < Timbre.LIMITE;
+    }
+
+    /** Só as vozes de homem. Se o celular não tiver nenhuma, todas, para não ficar mudo. */
+    private List<Voice> oferecidas() {
+        List<Voice> todas = new ArrayList<>(vozes.values());
+        List<Voice> homens = new ArrayList<>();
+        boolean noCelular = false;
+        for (Voice uma : todas) {
+            if (!deHomem(uma)) continue;
+            homens.add(uma);
+            noCelular |= !uma.isNetworkConnectionRequired();
+        }
+        return noCelular ? homens : todas;
     }
 
     /** Procura uma voz que funcione sem enviar o texto a ninguém. */
     private Voice acharPadrao() {
         Voice preferida = leitor.getDefaultVoice();
-        if (brasileira(preferida) && !preferida.isNetworkConnectionRequired()) return preferida;
-        for (Voice uma : vozes.values()) {
+        List<Voice> lista = oferecidas();
+        boolean serve = brasileira(preferida) && !preferida.isNetworkConnectionRequired();
+        if (serve && (lista.contains(preferida) || lista.size() == vozes.size())) return preferida;
+        for (Voice uma : lista) {
             if (!uma.isNetworkConnectionRequired()) return uma;
         }
         return null;
@@ -105,7 +179,7 @@ class Voz implements RecognitionListener {
     /** A voz que você escolheu ou, se ela não existir mais, a padrão. */
     private Voice escolhida() {
         Voice uma = vozes.get(guardada());
-        return uma == null ? padrao : uma;
+        return uma == null || !oferecidas().contains(uma) ? padrao : uma;
     }
 
     private String guardada() {
@@ -121,7 +195,7 @@ class Voz implements RecognitionListener {
     String vozes() {
         JSONArray lista = new JSONArray();
         try {
-            for (Voice uma : vozes.values()) {
+            for (Voice uma : oferecidas()) {
                 lista.put(new JSONObject().put("id", uma.getName())
                         .put("internet", uma.isNetworkConnectionRequired()));
             }

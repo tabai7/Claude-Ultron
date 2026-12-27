@@ -46,6 +46,8 @@ const nucleo = (() => {
   giros[7] = Math.PI / 2; // a contagem começa no alto, como em um relógio
   const mouse = { x: 0, y: 0 };
   const olhar = { x: 0, y: 0 };
+  // Com o dedo, o holograma gira junto e, ao soltar, continua no embalo até parar.
+  const dedo = { id: null, x: 0, y: 0, giro: 0, embalo: 0, quando: -1000 };
   let resta = -1;
   let vibracao = 0; // sobe com a voz e se acalma sozinha
   let montagem = parado.matches ? 1 : 0;
@@ -283,6 +285,7 @@ const nucleo = (() => {
 
   function quadro(instante) {
     let espera = alvo === ESTADOS.espera && instante - mudou > 2500 ? 50 : 30;
+    if (instante - dedo.quando < 1000 || Math.abs(dedo.embalo) > 0.05) espera = 16;
     if (!rapido) espera *= 2.5;
     if (!document.hasFocus()) espera = Math.max(espera, 110);
     if (parado.matches) espera = 1000;
@@ -296,8 +299,16 @@ const nucleo = (() => {
     vibracao *= Math.exp(-passou * 5);
     agora.cor = agora.cor.map((v, i) => v + (alvo.cor[i] - v) * passo);
     for (const campo of ["ritmo", "agito", "alinhar", "luz"]) agora[campo] += (alvo[campo] - agora[campo]) * passo;
-    olhar.x += (mouse.x - olhar.x) * passo;
-    olhar.y += (mouse.y - olhar.y) * passo;
+    const firme = dedo.id === null ? passo : 1 - Math.exp(-passou * 14);
+    olhar.x += (mouse.x - olhar.x) * firme;
+    olhar.y += (mouse.y - olhar.y) * firme;
+    if (dedo.id === null) {
+      dedo.giro += dedo.embalo * passou;
+      dedo.embalo *= Math.exp(-passou * 1.6);
+    }
+    // A última camada é a contagem da permissão, que não pode sair do lugar.
+    for (let i = 0; i < 7; i++) giros[i] += dedo.giro;
+    dedo.giro = 0;
     montagem += (1 - montagem) * (parado.matches ? 1 : 1 - Math.exp(-passou * 2.4));
     if (!parado.matches) CAMADAS.forEach(([, , ritmo], i) => { giros[i] += ritmo * agora.ritmo * passou; });
     desenhar(parado.matches ? 0 : instante / 1000);
@@ -309,6 +320,37 @@ const nucleo = (() => {
     mouse.x = (evento.clientX / innerWidth - 0.5) * 0.35;
     mouse.y = (evento.clientY / innerHeight - 0.5) * 0.35;
   });
+
+  // Vale para qualquer lugar da tela, e rolar a conversa continua funcionando: por isso
+  // "touch", que avisa até o fim, e não "pointer", que para quando a rolagem começa.
+  const achar = (toques) => [...toques].find((um) => um.identifier === dedo.id);
+  addEventListener("touchstart", (evento) => {
+    // O item tocado pode sumir da tela e nunca avisar que o dedo saiu: confere os de agora.
+    if (parado.matches || (dedo.id !== null && achar(evento.touches))) return;
+    const toque = evento.changedTouches[0];
+    Object.assign(dedo, { id: toque.identifier, x: toque.clientX, y: toque.clientY, embalo: 0, quando: evento.timeStamp });
+  }, { passive: true });
+  addEventListener("touchmove", (evento) => {
+    const toque = achar(evento.changedTouches);
+    if (!toque) return;
+    const giro = ((toque.clientX - dedo.x) / innerWidth) * 3.5;
+    const passou = Math.max(evento.timeStamp - dedo.quando, 1) / 1000;
+    dedo.giro += giro;
+    dedo.embalo += (Math.max(-6, Math.min(6, giro / passou)) - dedo.embalo) * 0.4;
+    mouse.y = Math.max(-0.9, Math.min(0.9, mouse.y + ((toque.clientY - dedo.y) / innerHeight) * 2.2));
+    mouse.x = (toque.clientX / innerWidth - 0.5) * 0.35;
+    Object.assign(dedo, { x: toque.clientX, y: toque.clientY, quando: evento.timeStamp });
+  }, { passive: true });
+  const soltar = (evento) => {
+    if (!achar(evento.changedTouches)) return;
+    // Se o dedo parou antes de soltar, não há embalo.
+    if (evento.timeStamp - dedo.quando > 80) dedo.embalo = 0;
+    dedo.id = null;
+    mouse.x = 0;
+    mouse.y = 0;
+  };
+  addEventListener("touchend", soltar, { passive: true });
+  addEventListener("touchcancel", soltar, { passive: true });
   requestAnimationFrame(quadro);
 
   return {

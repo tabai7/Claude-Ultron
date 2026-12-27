@@ -7,6 +7,8 @@
   const painel = $("painel-voz");
   const PRIVACIDADE = "Soam mais humanas, mas o texto de cada resposta é enviado "
     + (window.Aparelho ? "a quem as oferece, quase sempre o Google." : "à Microsoft, e elas não têm o som de metal.");
+  const GEMINI = "Dirigidas para soar como uma IA de cinema. O texto de cada resposta vai para o Google, "
+    + "e há um limite gratuito por dia. Podem levar alguns segundos para começar.";
   let retrato = "";
 
   function experimentar() {
@@ -47,8 +49,11 @@
     // Sem mudanças, não refaz a lista: você pode estar com o dedo nela.
     if (novo === retrato) return;
     retrato = novo;
+    const doGemini = vozes.filter((uma) => uma.grupo === "gemini");
+    const daqui = vozes.filter((uma) => !uma.internet && !uma.grupo);
     $("vozes").replaceChildren(
-      ...grupo("Neste aparelho", vozes.filter((uma) => !uma.internet), agora),
+      ...grupo("Gemini", doGemini, agora, GEMINI),
+      ...grupo("Neste aparelho", daqui, agora),
       ...grupo("Pela internet", vozes.filter((uma) => uma.internet), agora, PRIVACIDADE),
     );
   }

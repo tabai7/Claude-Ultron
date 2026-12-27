@@ -8,6 +8,7 @@ as mesmas contas em Metal.java.
 
 import array
 import base64
+import contextlib
 import io
 import re
 import subprocess
@@ -20,12 +21,14 @@ import seguranca
 from notebook import SEM_JANELA
 
 GRAVE = 0.92  # a velocidade em que o som é tocado
+GRAVE_DO_GEMINI = 0.97  # as vozes escolhidas dele já são graves
 TUBO = 0.0053  # segundos entre uma repetição e outra
 REPETICOES = (0.26, 0.11, 0.05)  # o volume de cada uma
 VOLUME = 0.9
 TETO = 30000  # o som mais alto possível é 32767
 
 PEDACO = 220  # letras lidas de cada vez, para começar a falar logo
+PEDACO_DO_GEMINI = 500  # maior, porque o limite gratuito conta os pedidos
 ESPERA = 20  # segundos para o Windows ler um pedaço
 OCIOSO = 180  # segundos sem falar até devolver a memória ao notebook
 
@@ -73,7 +76,7 @@ class SemVoz(Exception):
 # --- O som ---
 
 
-def metalizar(som):
+def metalizar(som, grave=GRAVE):
     """Recebe um arquivo WAV e devolve outro, com a voz do Ultron."""
     with wave.open(io.BytesIO(som)) as arquivo:
         if arquivo.getsampwidth() != 2 or arquivo.getnchannels() != 1:
@@ -96,23 +99,23 @@ def metalizar(som):
     with wave.open(saida, "wb") as arquivo:
         arquivo.setnchannels(1)
         arquivo.setsampwidth(2)
-        arquivo.setframerate(int(ritmo * GRAVE + 0.5))
+        arquivo.setframerate(int(ritmo * grave + 0.5))
         arquivo.writeframes(
             array.array("h", [int(um * volume) for um in novo]).tobytes()
         )
     return saida.getvalue()
 
 
-def dividir(texto):
+def dividir(texto, limite=PEDACO):
     """Separa em pedaços curtos, de preferência no fim de uma frase."""
     pedacos = []
     for frase in re.findall(r"[^.!?;\n]+[.!?;\n]*\s*", texto):
-        if pedacos and len(pedacos[-1]) + len(frase) <= PEDACO:
+        if pedacos and len(pedacos[-1]) + len(frase) <= limite:
             pedacos[-1] += frase
             continue
-        while len(frase) > PEDACO:
-            corte = frase.rfind(" ", 0, PEDACO)
-            corte = corte if corte > 0 else PEDACO
+        while len(frase) > limite:
+            corte = frase.rfind(" ", 0, limite)
+            corte = corte if corte > 0 else limite
             pedacos.append(frase[:corte])
             frase = frase[corte:]
         pedacos.append(frase)
@@ -144,9 +147,10 @@ class Leitor:
             creationflags=SEM_JANELA,
         )
         linhas = self.receber().decode().splitlines()
-        self.vozes = [
-            dict(zip(("id", "nome"), um.split("|"), strict=True)) for um in linhas
-        ]
+        todas = [dict(zip(("id", "nome"), um.split("|"), strict=True)) for um in linhas]
+        # O Ultron tem voz de homem. Sem nenhuma, usa a que houver, para não ficar mudo.
+        homens = [um for um in todas if re.search("Daniel|Ant[oô]nio", um["nome"])]
+        self.vozes = homens or todas
 
     def receber(self):
         """Espera uma resposta. Se o Windows travar, encerra o programa e desiste."""
@@ -193,7 +197,7 @@ class Leitor:
             ids = [um["id"] for um in self.vozes]
             if not ids:
                 raise SemVoz("Falta uma voz em português do Brasil no Windows.")
-            partes = (voz if voz in ids else preferida(self.vozes), texto)
+            partes = (voz if voz in ids else ids[0], texto)
             linha = b" ".join(base64.b64encode(um.encode()) for um in partes)
             self.programa.stdin.write(linha + b"\n")
             self.programa.stdin.flush()
@@ -205,28 +209,28 @@ class Leitor:
         return metalizar(som)
 
 
-def preferida(vozes):
-    """O Ultron tem voz de homem. No Windows em português, é a do Daniel."""
-    homem = [um["id"] for um in vozes if re.search("Daniel|Ant[oô]nio", um["nome"])]
-    return (homem or [um["id"] for um in vozes])[0]
-
-
 leitor = Leitor()
+# A tela coloca aqui o voz_gemini.Voz. Sem ela, só existem as vozes do Windows.
+gemini = None
+vozes_do_gemini = {}
 
 
 def listar(dados):
     """As vozes que a página pode oferecer e qual está em uso."""
     if sys.platform != "win32":
         return {"vozes": [], "voz": ""}
-    try:
+    vozes = []
+    with contextlib.suppress(SemVoz):
         vozes = leitor.listar()
-    except SemVoz:
-        return {"vozes": [], "voz": ""}
     escolhida = resumo.ler_ajuste(dados, "voz", "")
-    if vozes and escolhida not in [um["id"] for um in vozes]:
-        escolhida = preferida(vozes)
-    nomes = [{**um, "nome": um["nome"].removeprefix("Microsoft ")} for um in vozes]
-    return {"vozes": nomes, "voz": escolhida}
+    todas = [{**um, "nome": um["nome"].removeprefix("Microsoft ")} for um in vozes]
+    todas += [
+        {"id": codigo, "nome": nome, "grupo": "gemini"}
+        for codigo, nome in vozes_do_gemini.items()
+    ]
+    if escolhida not in [um["id"] for um in todas]:
+        escolhida = vozes[0]["id"] if vozes else ""
+    return {"vozes": todas, "voz": escolhida}
 
 
 def escolher(dados, voz):
@@ -234,10 +238,21 @@ def escolher(dados, voz):
 
 
 def ler(dados, texto):
-    """Devolve o som de um pedaço de texto."""
+    """Devolve o som de um pedaço de texto e se precisou usar a voz do Windows."""
     if sys.platform != "win32":
         raise SemVoz("Só consigo falar em um notebook com Windows.")
-    return leitor.ler(texto, resumo.ler_ajuste(dados, "voz", ""))
+    return gerar(texto, resumo.ler_ajuste(dados, "voz", ""))
+
+
+def gerar(texto, voz):
+    if voz not in vozes_do_gemini:
+        return leitor.ler(texto, voz), False
+    try:
+        som = gemini.ler(texto, voz.partition(":")[2])
+        return metalizar(som, GRAVE_DO_GEMINI), False
+    except SemVoz as erro:
+        print(f"A voz do Gemini falhou: {erro}")
+        return leitor.ler(texto), True
 
 
 def falar(dados, texto):
@@ -246,13 +261,14 @@ def falar(dados, texto):
         return None
 
     voz = resumo.ler_ajuste(dados, "voz", "")
+    limite = PEDACO_DO_GEMINI if voz in vozes_do_gemini else PEDACO
 
     def tocar():
         import winsound
 
         try:
-            for pedaco in dividir(texto[:3000]):
-                winsound.PlaySound(leitor.ler(pedaco, voz), winsound.SND_MEMORY)
+            for pedaco in dividir(texto[:3000], limite):
+                winsound.PlaySound(gerar(pedaco, voz)[0], winsound.SND_MEMORY)
         except (SemVoz, RuntimeError) as erro:
             print(f"Não consegui falar: {erro}")
 
