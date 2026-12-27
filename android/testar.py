@@ -325,7 +325,8 @@ def testar_acoes():
     print("próximo alarme do Android:", proximo.strip())
     assert "6:45" in proximo, "o alarme não foi criado"
     print("ok: criou um alarme no relógio do celular")
-    pedir_ao_celular("timer 7", "Timer de 7 min")
+    # Longo, para não tocar no meio dos outros testes e cobrir a tela.
+    pedir_ao_celular("timer 90", "Timer de 90 min")
     print("ok: criou um timer")
     pedir_ao_celular("ligar 11 3333-4444", "Discador aberto com 1133334444", "dialer")
     print("ok: abriu o discador, sem ligar")
