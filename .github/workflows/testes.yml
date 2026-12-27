@@ -247,10 +247,6 @@ jobs:
           }
           "Pontos iguais: $iguais de $total, com $($cores.Count) cores"
           if ($iguais -lt 0.9 * $total -or $cores.Count -lt 3) { throw "A foto saiu errada" }
-      - name: Instalar a voz em português do Windows
-        continue-on-error: true
-        timeout-minutes: 4
-        run: Add-WindowsCapability -Online -Name "Language.TextToSpeech~~~pt-BR~0.0.1.0"
       - name: Falar em voz alta e ver a bateria
         shell: bash
         run: |
@@ -275,7 +271,8 @@ jobs:
                       segundos = arquivo.getnframes() / arquivo.getframerate()
                       print(arquivo.getparams(), f"{time.time() - inicio:.2f} s para ler")
               assert segundos > 3, segundos
-              if lingua == "pt-BR":
+              if lingua == "en":
+                  som_pronto = leitor.ler("Good morning. You have three tasks today. At three o'clock, dentist.")
                   print("AMOSTRA " + base64.b64encode(som_pronto).decode())
               leitor.fechar()
               assert leitor.programa is None

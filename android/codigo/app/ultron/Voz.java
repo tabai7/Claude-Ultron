@@ -36,6 +36,8 @@ class Voz implements RecognitionListener {
         void avisar(String tipo, int vez, String texto);
     }
 
+    private static final int ESPERA_DA_INTERNET = 6000;
+
     private final Context contexto;
     private final Retorno retorno;
     private final TextToSpeech leitor;
@@ -47,6 +49,7 @@ class Voz implements RecognitionListener {
     private Tocador tocador;
     private List<String> pedacos = new ArrayList<>();
     private int tentativa;
+    private int esperado;
     private boolean daInternet;
     private int vez;
 
@@ -170,6 +173,17 @@ class Voz implements RecognitionListener {
         for (int i = primeiro; i < pedacos.size(); i++) {
             leitor.synthesizeToFile(pedacos.get(i), new Bundle(), arquivo(i), tentativa + " " + i);
         }
+        vigiar(primeiro);
+    }
+
+    /** O Android nem sempre conta que a voz da internet falhou: espera um pouco e troca. */
+    private void vigiar(int numero) {
+        esperado = numero;
+        if (!daInternet || numero >= pedacos.size()) return;
+        String nome = tentativa + " " + numero;
+        tela.postDelayed(() -> {
+            if (esperado == numero) falhou(nome);
+        }, ESPERA_DA_INTERNET);
     }
 
     private File arquivo(int pedaco) {
@@ -185,7 +199,9 @@ class Voz implements RecognitionListener {
 
     private void leuPedaco(String nome) {
         int numero = pedaco(nome);
-        if (numero >= 0) tocador.receber(arquivo(numero));
+        if (numero < 0) return;
+        tocador.receber(arquivo(numero));
+        vigiar(numero + 1);
     }
 
     private void falhou(String nome) {
