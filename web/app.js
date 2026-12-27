@@ -293,6 +293,14 @@ function desenharFios() {
   }));
 }
 
+// Um código ou uma lista grande não cabe inteira. Sem isto, daria para autorizar sem ver.
+function conferirLeitura() {
+  const texto = $("detalhes");
+  const leu = texto.scrollHeight - texto.scrollTop - texto.clientHeight < 8;
+  if (leu) $("autorizar").disabled = false;
+  $("falta-ler").hidden = !$("autorizar").disabled;
+}
+
 function mostrarPedido(pedido) {
   const janela = $("permissao");
   if (!pedido) {
@@ -309,6 +317,9 @@ function mostrarPedido(pedido) {
     $("detalhes").textContent = pedido.detalhes;
     $("detalhes").hidden = !pedido.detalhes;
     if (!janela.open) janela.showModal();
+    $("detalhes").scrollTop = 0;
+    $("autorizar").disabled = true;
+    conferirLeitura();
     // Avisa em voz alta, mas a autorização é sempre no botão.
     if (porVoz) dizer(`Preciso da sua autorização para ${pedido.acao}`);
   }
@@ -585,6 +596,7 @@ $("entrada").onsubmit = async (evento) => {
   $("erro-senha").textContent = entrou ? "" : "Não entrou. Confira a senha; após 5 erros, espere 1 minuto.";
 };
 
+$("detalhes").onscroll = conferirLeitura;
 $("autorizar").onclick = () => responderPedido(true);
 $("recusar").onclick = () => responderPedido(false);
 $("permissao").oncancel = () => responderPedido(false);

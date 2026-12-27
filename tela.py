@@ -49,6 +49,7 @@ PORTA = 8765
 TAMANHO_MAXIMO = 20_000
 FOTO_MAXIMA = 3_000_000  # a página já envia a foto reduzida
 ESPERA_PERMISSAO = 120  # segundos
+ESPERA_LONGA = 300  # para ler um pedido grande, como um código
 ESPERA_NOVIDADE = 240  # quanto o celular pode esperar, com a ligação aberta
 FILA_MAXIMA = 2_000_000  # letras, na entrega do que o celular fez sozinho
 TENTATIVAS = 5  # senhas erradas por minuto
@@ -111,17 +112,19 @@ class Assistente:
 
     def perguntar(self, acao, detalhes):
         """Mostra o pedido na página e espera o botão Autorizar ou Recusar."""
+        espera = ESPERA_LONGA if len(detalhes) > 500 else ESPERA_PERMISSAO
         pedido = {
             "id": secrets.token_hex(8),
             "acao": acao,
             "detalhes": detalhes,
             "resposta": False,
             "respondido": threading.Event(),
-            "limite": time.monotonic() + ESPERA_PERMISSAO,
+            "limite": time.monotonic() + espera,
+            "espera": espera,
         }
         self.pedido = pedido
         # Sem resposta a tempo, o pedido é recusado.
-        pedido["respondido"].wait(ESPERA_PERMISSAO)
+        pedido["respondido"].wait(espera)
         self.pedido = None
         return pedido["resposta"]
 
@@ -262,7 +265,7 @@ class Assistente:
                 "acao": pedido["acao"],
                 "detalhes": pedido["detalhes"],
                 "resta": max(0, round(pedido["limite"] - time.monotonic())),
-                "espera": ESPERA_PERMISSAO,
+                "espera": pedido["espera"],
             }
         return {
             "nome": NOME,
