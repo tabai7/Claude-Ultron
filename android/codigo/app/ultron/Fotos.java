@@ -13,6 +13,10 @@ import android.provider.OpenableColumns;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 /**
  * Deixa a câmera do celular salvar a foto em um arquivo temporário deste aplicativo, que
@@ -41,9 +45,21 @@ public class Fotos extends ContentProvider {
                 .putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] {camera});
     }
 
-    /** Devolve a foto escolhida, a que a câmera salvou ou, se não houver nenhuma, null. */
+    /** Demora: use fora da tela. Devolve a foto escolhida, a que a câmera salvou ou, se não houver nenhuma, null. */
     static Uri recebida(Context contexto, Intent resposta) {
-        if (resposta != null && resposta.getData() != null) return resposta.getData();
+        Uri escolhida = resposta == null ? null : resposta.getData();
+        if (escolhida != null) {
+            // Uma cópia só do Ultron não some nem muda enquanto a página lê, mesmo que a foto
+            // venha da internet, como no Google Fotos. Ela é apagada logo depois.
+            try (InputStream origem = contexto.getContentResolver().openInputStream(escolhida);
+                    OutputStream copia = new FileOutputStream(arquivo(contexto))) {
+                byte[] parte = new byte[65536];
+                for (int lidos; (lidos = origem.read(parte)) > 0; ) copia.write(parte, 0, lidos);
+            } catch (IOException | RuntimeException semCopia) {
+                apagar(contexto);
+                return escolhida;
+            }
+        }
         return arquivo(contexto).length() > 0 ? ENDERECO : null;
     }
 

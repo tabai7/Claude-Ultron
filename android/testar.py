@@ -69,7 +69,14 @@ def mostrar_voz():
 def mostrar_registro():
     """Mostra o que o Android anotou sobre o aplicativo e a tela da frente."""
     registro = adb("logcat", "-d", "-b", "main,system,crash").decode(errors="replace")
-    assuntos = ("app.ultron", "app.vozfalsa", "FATAL", "Process: ", "AltoFalante")
+    assuntos = (
+        "app.ultron",
+        "app.vozfalsa",
+        "FATAL",
+        "Process: ",
+        "AltoFalante",
+        "CONSOLE",
+    )
     linhas = [n for n in registro.splitlines() if any(a in n for a in assuntos)]
     print("REGISTRO:", *(linha[:230] for linha in linhas[-70:]), sep="\n  ")
 
@@ -267,6 +274,8 @@ def testar_fotos():
     print("galeria:", na_tela())
     tocar(esperar("taken on"))
     enviar_foto("5-previa")
+    sobra = adb("shell", "su 0 ls /data/data/app.ultron/cache").decode()
+    assert "foto.jpg" not in sobra, sobra
     print("ok: enviou uma foto que já estava no celular")
 
     # Uma foto nova, com o aplicativo de câmera do Android.

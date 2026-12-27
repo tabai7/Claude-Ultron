@@ -520,8 +520,13 @@ $("arquivo").onchange = async () => {
   const [arquivo] = $("arquivo").files;
   if (!arquivo) return;
   try {
-    mostrarFoto(await lerFoto(arquivo));
-  } catch {
+    // Às vezes, a primeira leitura falha no celular e a segunda funciona.
+    mostrarFoto(await lerFoto(arquivo).catch(async () => {
+      await new Promise((pronto) => setTimeout(pronto, 700));
+      return lerFoto(arquivo);
+    }));
+  } catch (erro) {
+    console.warn("foto:", erro.name, erro.message, arquivo.size, arquivo.type);
     falar("aviso", "Não consegui abrir esta foto. Tente outra, em JPG ou PNG.");
   }
   $("arquivo").value = "";

@@ -221,10 +221,13 @@ public class Principal extends Activity {
             Fotos.apagar(this);
             return;
         }
-        Uri foto = resultado == RESULT_OK ? Fotos.recebida(this, resposta) : null;
-        // Sem uma resposta, mesmo vazia, o botão "Foto" pararia de funcionar.
-        esperaFoto.onReceiveValue(foto == null ? null : new Uri[] {foto});
+        ValueCallback<Uri[]> espera = esperaFoto;
         esperaFoto = null;
+        new Thread(() -> {
+            Uri foto = resultado == RESULT_OK ? Fotos.recebida(this, resposta) : null;
+            // Sem uma resposta, mesmo vazia, o botão "Foto" pararia de funcionar.
+            runOnUiThread(() -> espera.onReceiveValue(foto == null ? null : new Uri[] {foto}));
+        }).start();
     }
 
     /** Conta à página o que a voz está fazendo. */
