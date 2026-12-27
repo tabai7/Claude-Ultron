@@ -455,7 +455,8 @@ def processo():
 def leu(texto):
     """Confere o que a voz falsa recebeu para ler."""
     registro = adb("logcat", "-d", "-s", "AltoFalante").decode(errors="replace")
-    return any("LEU:" in linha and texto in linha for linha in registro.splitlines())
+    # Cada linha do texto lido vira uma linha do registro. Só a primeira leva "LEU:".
+    return "LEU:" in registro and texto in registro.split("LEU:", 1)[1]
 
 
 def app_fechado():
@@ -667,6 +668,7 @@ def main():
     adb("shell", "cmd", "statusbar", "expand-notifications")
     time.sleep(1)
     foto("6-avisos")
+    adb("logcat", "-c")  # daqui em diante, só vale o que for lido agora
     if "Ouvir" not in textos():
         print("avisos:", na_tela())
         tocar(esperar("Seu dia"))
