@@ -1,12 +1,12 @@
 "use strict";
 
-// O painel "Voz": quem empresta a voz ao Ultron. O som grave e metálico é sempre o mesmo.
+// O painel "Voz": quem empresta a voz ao Ultron. O som grave é sempre o mesmo.
 // A escolha vale só para este aparelho, porque cada um tem as suas vozes.
 (() => {
   const EXEMPLO = "Eu sou o Ultron. É assim que vou falar com você.";
   const painel = $("painel-voz");
-  const PRIVACIDADE = "Soam mais naturais, mas o texto de cada resposta é enviado a quem as oferece: "
-    + "quase sempre o Google.";
+  const PRIVACIDADE = "Soam mais humanas, mas o texto de cada resposta é enviado "
+    + (window.Aparelho ? "a quem as oferece, quase sempre o Google." : "à Microsoft, e elas não têm o som de metal.");
   let retrato = "";
 
   function experimentar() {

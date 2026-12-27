@@ -54,11 +54,16 @@ const voz = (() => {
   // As vozes do Windows e a que está em uso, contadas pelo notebook.
   let doNotebook = { vozes: [], voz: "" };
 
-  // Só para uma emergência: a voz do Edge não aceita o som metálico.
-  const vozDoEdge = () => {
-    const daqui = (sintese?.getVoices() || []).filter((uma) => uma.localService && /^pt[-_]BR/i.test(uma.lang));
-    return daqui.find((uma) => /Daniel/.test(uma.name)) || daqui[0];
+  // O Edge tem vozes bem humanas, como a do Antônio, mas envia o texto à Microsoft. Por
+  // isso, só são usadas se você escolher uma. Elas não aceitam o som de metal.
+  const doEdge = (daqui) => (sintese?.getVoices() || [])
+    .filter((uma) => uma.localService === daqui && /^pt[-_]BR/i.test(uma.lang));
+  const natural = () => {
+    const escolhida = localStorage.getItem("voz natural");
+    return escolhida && doEdge(false).find((uma) => uma.voiceURI === escolhida);
   };
+  // Só para uma emergência, se o notebook não conseguir falar.
+  const vozDoEdge = () => doEdge(true).find((uma) => /Daniel/.test(uma.name)) || doEdge(true)[0];
 
   // O Android dá códigos, como "pt-br-x-afs-local", em vez de nomes.
   function numerar(vozes) {
@@ -88,15 +93,27 @@ const voz = (() => {
     escuta.start();
   }
 
-  function dizerNoEdge(texto, numero) {
-    leitura = new SpeechSynthesisUtterance(texto);
-    leitura.voice = vozDoEdge() || null;
-    leitura.lang = "pt-BR";
-    leitura.pitch = 0.6;
-    leitura.rate = 0.9;
-    leitura.onboundary = () => nucleo.vibrar(0.6);
-    leitura.onend = leitura.onerror = () => acabar(numero);
-    sintese.speak(leitura);
+  function dizerNoEdge(texto, numero, quem, falhou) {
+    const esta = new SpeechSynthesisUtterance(texto);
+    leitura = esta; // sem guardar, o navegador pode apagar a leitura no meio
+    let comecou = false;
+    esta.voice = quem;
+    esta.lang = "pt-BR";
+    esta.pitch = 0.85;
+    esta.rate = 0.95;
+    esta.onstart = () => { comecou = true; };
+    esta.onboundary = () => nucleo.vibrar(0.6);
+    esta.onend = () => acabar(numero);
+    // Sem internet, a voz natural falha ou nunca começa.
+    const desistir = () => {
+      if (numero !== vez || leitura !== esta) return;
+      leitura = null;
+      sintese.cancel();
+      if (comecou) acabar(numero); else falhou();
+    };
+    esta.onerror = desistir;
+    setTimeout(() => { if (!comecou) desistir(); }, 5000);
+    sintese.speak(esta);
   }
 
   // Pedaços curtos, de preferência frases inteiras, para começar a falar logo.
@@ -156,7 +173,11 @@ const voz = (() => {
       }
     } catch {
       if (numero !== vez) return;
-      if (vozDoEdge()) { dizerNoEdge(pedacos.slice(i).join(" "), numero); return; }
+      const reserva = vozDoEdge();
+      if (reserva) {
+        dizerNoEdge(pedacos.slice(i).join(" "), numero, reserva, () => acabar(numero));
+        return;
+      }
     }
     acabar(numero);
   }
@@ -189,7 +210,7 @@ const voz = (() => {
   const api = {
     aoMudar() {},
     podeOuvir: () => (celular ? celular.podeOuvir() : Boolean(Reconhecimento) && isSecureContext),
-    podeFalar: () => (celular ? celular.podeFalar() : Boolean(doNotebook.vozes.length || vozDoEdge())),
+    podeFalar: () => (celular ? celular.podeFalar() : Boolean(doNotebook.vozes.length || natural() || vozDoEdge())),
     podeEscolher: () => podeEscolher,
     parar,
 
@@ -200,11 +221,18 @@ const voz = (() => {
       api.aoMudar();
     },
 
-    vozes: () => (celular ? numerar(JSON.parse(celular.vozes?.() || "[]")) : doNotebook.vozes),
-    emUso: () => (celular ? celular.vozEmUso?.() : doNotebook.voz),
+    vozes: () => (celular ? numerar(JSON.parse(celular.vozes?.() || "[]")) : [
+      ...doNotebook.vozes,
+      ...doEdge(false).map((uma) => ({
+        id: uma.voiceURI, nome: uma.name.replace(/^Microsoft | Online.*$/g, ""), internet: true,
+      })),
+    ]),
+    emUso: () => (celular ? celular.vozEmUso?.() : natural()?.voiceURI || doNotebook.voz),
 
     async escolher(id) {
       if (celular) return celular.escolherVoz(id);
+      if (doEdge(false).some((uma) => uma.voiceURI === id)) return localStorage.setItem("voz natural", id);
+      localStorage.removeItem("voz natural");
       doNotebook.voz = id;
       return chamar("/api/voz", { voz: id });
     },
@@ -225,7 +253,10 @@ const voz = (() => {
       // Endereços e símbolos soam mal quando lidos em voz alta.
       const limpo = texto.replace(/https?:\/\/\S+/g, "o endereço na tela").replace(/[*_#`[\]|]/g, " ").trim();
       if (celular) celular.dizer(limpo, vez);
-      else dizerNoNotebook(limpo, vez);
+      else if (natural()) {
+        const esta = vez;
+        dizerNoEdge(limpo, esta, natural(), () => dizerNoNotebook(limpo, esta));
+      } else dizerNoNotebook(limpo, vez);
     },
   };
   if (sintese && !celular) sintese.onvoiceschanged = () => api.aoMudar();

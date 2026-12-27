@@ -5,14 +5,12 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Dá a uma voz comum o som grave e metálico do Ultron. O notebook faz igual em locutor.py. */
+/** Dá a uma voz comum o som grave e levemente metálico do Ultron. O notebook faz igual em locutor.py. */
 class Metal {
-    private static final double GRAVE = 0.86;
+    private static final double GRAVE = 0.92;
     private static final double TUBO = 0.0053;
-    private static final double[] REPETICOES = {0.7, 0.5, 0.35, 0.24};
-    private static final int TREMOR = 60;
-    private static final double FORCA_DO_TREMOR = 0.3;
-    private static final double VOLUME = 0.7;
+    private static final double[] REPETICOES = {0.26, 0.11, 0.05};
+    private static final double VOLUME = 0.9;
     private static final int TETO = 30000;
     private static final int PEDACO = 220;
 
@@ -51,20 +49,14 @@ class Metal {
     }
 
     Metal aplicar() {
-        int volta = (int) ((double) ritmo / TREMOR + 0.5);
-        double[] tremido = new double[pontos.length];
-        for (int i = 0; i < pontos.length; i++) {
-            double onda = Math.sin(2 * Math.PI * (i % volta) / volta);
-            tremido[i] = pontos[i] * (1 - FORCA_DO_TREMOR + FORCA_DO_TREMOR * onda);
-        }
         int atraso = (int) (ritmo * TUBO + 0.5);
         double[] novo = new double[pontos.length + atraso * REPETICOES.length];
         double maior = 0;
         for (int i = 0; i < novo.length; i++) {
-            double soma = i < tremido.length ? tremido[i] : 0;
+            double soma = i < pontos.length ? pontos[i] : 0;
             for (int n = 0; n < REPETICOES.length; n++) {
                 int antes = i - atraso * (n + 1);
-                if (antes >= 0 && antes < tremido.length) soma += REPETICOES[n] * tremido[antes];
+                if (antes >= 0 && antes < pontos.length) soma += REPETICOES[n] * pontos[antes];
             }
             novo[i] = soma;
             maior = Math.max(maior, Math.abs(soma));

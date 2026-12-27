@@ -52,17 +52,20 @@ fica em silêncio ou toca em **Parar**. Na primeira vez, permita o uso do microf
 - Pela voz, ele pede autorização, mas você sempre responde nos botões. Assim, uma TV ou
   outra pessoa não consegue autorizar nada.
 - Se você parar no meio da frase, o texto fica no campo para corrigir e enviar.
-- A voz é sempre grave, calma e metálica. É uma voz própria, e não uma cópia da dos filmes.
+- A voz é sempre grave e calma, com um leve som de metal. É uma voz própria, e não uma cópia
+  da dos filmes.
 - No botão **Voz**, você escolhe qual voz do aparelho ele usa como base e ouve na hora. No
   Windows em português, ele já começa com a do Daniel, se ela estiver instalada.
+- As vozes "Pela internet", como a do Antônio, são as mais humanas. No notebook, elas não
+  têm o som de metal.
 - Ali também dá para ele ler as respostas do que você escreve.
 
 **Privacidade:** quem transforma a sua fala em texto é o serviço de voz do aparelho. O
 áudio costuma ser enviado ao Google, no celular, ou à Microsoft, no Edge. O Ultron só
 recebe o texto e não guarda o áudio. A leitura das respostas é feita no próprio aparelho,
-a não ser que você escolha, no celular, uma das vozes "Pela internet": nesse caso, o texto de
-cada resposta vai para quem oferece a voz, quase sempre o Google. Sem internet, ele volta
-sozinho para a voz do celular.
+a não ser que você escolha uma das vozes "Pela internet": nesse caso, o texto de cada resposta
+vai para a Microsoft, no notebook, ou para quem oferece a voz no celular, quase sempre o
+Google. Sem internet, ele volta sozinho para a voz do aparelho.
 
 Precisa de internet, de um microfone e de uma voz em português do Brasil, que já vem no
 Windows e no Android nesse idioma.

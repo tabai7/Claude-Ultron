@@ -1,16 +1,14 @@
-"""A voz do Ultron: grave, calma e metálica.
+"""A voz do Ultron: grave, calma e com um leve som de metal.
 
 O Windows lê o texto com uma das vozes dele, sem usar a internet. Depois, este arquivo
-muda o som: repete cada pedaço milésimos de segundo mais tarde, como dentro de um tubo de
-metal, faz o volume tremer bem rápido e toca tudo um pouco mais devagar, o que engrossa
-a voz. O celular faz as mesmas contas em Metal.java.
+muda o som: repete cada pedaço baixinho, milésimos de segundo mais tarde, como dentro de
+um tubo de metal, e toca tudo um pouco mais devagar, o que engrossa a voz. O celular faz
+as mesmas contas em Metal.java.
 """
 
 import array
 import base64
 import io
-import itertools
-import math
 import re
 import subprocess
 import sys
@@ -21,12 +19,10 @@ import resumo
 import seguranca
 from notebook import SEM_JANELA
 
-GRAVE = 0.86  # a velocidade em que o som é tocado
+GRAVE = 0.92  # a velocidade em que o som é tocado
 TUBO = 0.0053  # segundos entre uma repetição e outra
-REPETICOES = (0.7, 0.5, 0.35, 0.24)  # o volume de cada uma
-TREMOR = 60  # vezes por segundo
-FORCA_DO_TREMOR = 0.3
-VOLUME = 0.7
+REPETICOES = (0.26, 0.11, 0.05)  # o volume de cada uma
+VOLUME = 0.9
 TETO = 30000  # o som mais alto possível é 32767
 
 PEDACO = 220  # letras lidas de cada vez, para começar a falar logo
@@ -84,19 +80,13 @@ def metalizar(som):
             raise SemVoz("O Windows devolveu um som em formato desconhecido.")
         ritmo = arquivo.getframerate()
         pontos = array.array("h", arquivo.readframes(arquivo.getnframes()))
-    volta = int(ritmo / TREMOR + 0.5)
-    tremor = [
-        1 - FORCA_DO_TREMOR + FORCA_DO_TREMOR * math.sin(2 * math.pi * i / volta)
-        for i in range(volta)
-    ]
     atraso = int(ritmo * TUBO + 0.5)
     silencio = [0.0] * (atraso * len(REPETICOES))
-    tremido = [a * b for a, b in zip(pontos, itertools.cycle(tremor), strict=False)]
-    base = silencio + tremido + silencio
-    r1, r2, r3, r4 = REPETICOES
+    base = [*silencio, *pontos, *silencio]
+    r1, r2, r3 = REPETICOES
     novo = [
-        a + r1 * b + r2 * c + r3 * d + r4 * e
-        for a, b, c, d, e in zip(
+        a + r1 * b + r2 * c + r3 * d
+        for a, b, c, d in zip(
             *(base[atraso * n :] for n in range(len(REPETICOES), -1, -1)), strict=False
         )
     ]

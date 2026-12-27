@@ -89,7 +89,7 @@ class WindowsFalso:
 class TesteSom(unittest.TestCase):
     def test_fica_mais_grave_e_nao_estoura(self):
         ritmo, pontos = ler_wav(locutor.metalizar(montar_wav([32767, -32768] * 4000)))
-        self.assertEqual(ritmo, 13760)
+        self.assertEqual(ritmo, 14720)
         self.assertLessEqual(max(map(abs, pontos)), locutor.TETO)
         # O som do "tubo" continua um pouco depois do fim.
         self.assertGreater(len(pontos), 8000)
