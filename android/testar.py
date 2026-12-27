@@ -842,9 +842,10 @@ def main():
     impostor = ligar_notebook()
     try:
         abrir_app()
-        time.sleep(5)
-        if "Buscar notebook" in textos():
-            tocar(esperar("Buscar notebook", tipo="Button"))
+        # Sem você pedir, ele só conta na conversa e continua funcionando sozinho.
+        esperar("no lugar do seu notebook")
+        print("ok: avisa que outro aparelho responde no lugar do notebook")
+        tocar(esperar("Buscar notebook", tipo="Button"))
         esperar("não é o seu notebook")
         time.sleep(1)
         foto("6-impostor")

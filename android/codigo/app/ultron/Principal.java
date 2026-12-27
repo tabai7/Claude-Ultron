@@ -81,6 +81,7 @@ public class Principal extends Activity {
     private boolean pediuConexao;
     /** O celular está trabalhando sem o notebook. */
     private boolean sozinho;
+    private boolean avisouImpostor;
     private int semCaminho;
     private long ultimaBusca;
     private final ExecutorService fila = Executors.newSingleThreadExecutor();
@@ -179,6 +180,7 @@ public class Principal extends Activity {
     private void abrirSozinho() {
         tentativa++;
         sozinho = true;
+        avisouImpostor = false;
         conectado = false;
         pediuConexao = false;
         voz.calar();
@@ -186,6 +188,13 @@ public class Principal extends Activity {
             naTelaDeConexao = false;
             tela.loadUrl(TELA_SOZINHO);
         });
+    }
+
+    /** Nada foi enviado, mas você precisa saber. Conta uma vez só, sem interromper. */
+    private void avisarImpostor() {
+        if (avisouImpostor) return;
+        avisouImpostor = true;
+        contar("Outro aparelho está respondendo no lugar do seu notebook. Não enviei nada a ele.");
     }
 
     /** Mostra um recado na conversa da página. */
@@ -544,6 +553,8 @@ public class Principal extends Activity {
                     if (achado != null) {
                         semCaminho = 0;
                         if (sozinho || !achado.equals(endereco)) carregarNotebook(achado);
+                    } else if (sozinho && outro) {
+                        avisarImpostor();
                     } else if (sozinho) {
                         procurarCalado();
                     } else if (++semCaminho >= 2) {
