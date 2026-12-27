@@ -85,12 +85,32 @@ def textos():
     return [no.get("text") for no in elementos() if no.get("text")]
 
 
+def pagina_vazia(nos):
+    """O leitor de tela do Android simulado às vezes não vê a página já aberta."""
+    nomes = [
+        n.get("text") or n.get("content-desc")
+        for n in nos
+        if n.get("package") == "app.ultron"
+    ]
+    return bool(nomes) and not set(nomes) - {"", "Ultron"}
+
+
 def esperar(procurado, tipo="", segundos=40):
     """Espera um texto (ou tipo) aparecer e devolve o elemento."""
     limite = time.time() + segundos
     nos = []
+    vazias = 0
     while time.time() < limite:
         nos = elementos()
+        vazias = vazias + 1 if pagina_vazia(nos) else 0
+        if vazias == 5:
+            # Sair e voltar não recarrega a página: só faz o leitor olhar de novo.
+            foto_no_registro()
+            print("aviso: o leitor de tela não viu a página; saindo e voltando")
+            adb("shell", "input", "keyevent", "HOME")
+            time.sleep(1)
+            adb("shell", "am", "start", "-W", "-n", "app.ultron/.Principal")
+            limite = max(limite, time.time() + 15)
         for no in nos:
             texto = no.get("text") or no.get("content-desc") or ""
             if procurado in texto and no.get("class", "").endswith(tipo):
