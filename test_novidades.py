@@ -286,6 +286,7 @@ class TestePDF(Base):
         ja_pedem |= {"usar_conexao", "abrir_programa", "mover_arquivo"}
         ja_pedem |= {"controlar_notebook", "ver_tela"}
         ja_pedem |= {"abrir_com_o_windows", "acordar_nas_rotinas"}
+        ja_pedem |= {"usar_mouse_e_teclado", "executar_codigo"}
         consultas = {"listar_tarefas", "ver_agenda", "procurar_arquivos", "ler_arquivo"}
         consultas |= {"listar_repositorios", "ver_repositorio", "ver_problemas"}
         self.assertEqual(set(funcoes) - set(acoes), ja_pedem | consultas)

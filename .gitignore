@@ -7,6 +7,9 @@ dados.db
 dados.db-journal
 copias/
 
+# Os códigos que o Ultron rodou, para você conferir depois
+codigos/
+
 # Guardada pelo atualizar.py, para poder voltar atrás
 versao_anterior/
 

@@ -78,6 +78,9 @@ claude                  deixa o aplicativo do Claude usar o Ultron
 cópia                   faz uma cópia de segurança agora
 ajuda                   mostra esta ajuda
 
+Na conversa, também posso usar o mouse e o teclado do notebook e rodar códigos. Mostro
+tudo antes e só faço com a sua autorização.
+
 Com a barra, como em /apagar 1, eles também funcionam e não pedem permissão."""
 
 

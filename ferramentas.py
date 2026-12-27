@@ -9,8 +9,10 @@ import aparelho
 import arquivos
 import atalhos
 import clima
+import codigos
 import conexoes
 import inicio
+import maos
 import memorias
 import notebook
 import permissoes
@@ -623,6 +625,59 @@ def criar_ferramentas(
             return feito("Não consegui ver a tela. O notebook pode estar bloqueado.")
         return recebido(olhar(imagem, pergunta))
 
+    def usar_mouse_e_teclado(passos: list[str]) -> str:
+        """Usa o mouse e o teclado do notebook, em passos. O programa pede permissão.
+
+        Só use quando nenhuma outra ferramenta servir. Envie a lista inteira de uma vez;
+        cada passo é um texto com a ação, dois-pontos e o alvo:
+        "abrir: Bloco de Notas" abre um programa e o deixa na frente;
+        "janela: Word" traz para a frente uma janela já aberta, por parte do título;
+        "clicar: botão Salvar, embaixo à direita" acha na tela e clica. Também existem
+        "clique duplo" e "clique direito". Descreva o que está escrito no alvo e onde;
+        "digitar: texto" escreve na janela da frente;
+        "tecla: ctrl+s" aperta teclas, como enter, tab, esc, delete, f5 ou alt+f4;
+        "rolar: baixo" ou "rolar: cima"; "esperar: 2", em segundos.
+        Comece sempre com abrir ou janela. Prefira teclas a cliques. Nunca digite senhas,
+        nem confirme compras, pagamentos ou envios que o usuário não pediu.
+        """
+        try:
+            lista = maos.ler_passos(passos)
+        except ValueError as erro:
+            return feito(str(erro))
+        dica = (
+            f"{maos.descrever(lista)}\n\nDepois de autorizar, solte o mouse. Para parar "
+            "na hora, mexa nele ou aperte Esc."
+        )
+        if any(nome in maos.CLIQUES for nome, _ in lista):
+            dica += f" Para achar onde clicar, a foto da tela vai para o {leitor}."
+        if not autorizado("usar o mouse e o teclado do notebook", dica):
+            return RECUSADO
+        return feito(maos.executar(lista, olhar))
+
+    def executar_codigo(explicacao: str, codigo: str) -> str:
+        """Roda no notebook um programa em Python escrito por você. Pede permissão.
+
+        Use para cálculos longos, para organizar arquivos ou quando nenhuma outra
+        ferramenta servir. Não use para o que você já sabe responder. Só a biblioteca padrão do Python está garantida. O código começa na pasta
+        de arquivos do usuário, tem 60 segundos, não pode usar input() e precisa mostrar
+        o resultado com print(). Escreva-o curto e com comentários em português, pois o
+        usuário vai conferir. Não apague nada sem ele pedir. Em explicacao, diga em uma
+        frase simples o que o código faz.
+        """
+        codigo = codigo.replace("\r\n", "\n").expandtabs(4)
+        if problema := codigos.conferir(codigo):
+            return feito(f"O código não foi executado. {problema}")
+        acao = f"rodar um código no notebook: {explicacao}"
+        if not autorizado(acao, codigos.detalhar(codigo)):
+            return RECUSADO
+        try:
+            fim, texto = codigos.rodar(codigo)
+        except OSError:
+            return feito("Não consegui rodar o código.")
+        feito(f"Código executado. {fim}")
+        # O código pode ter lido um arquivo ou um site com ordens de outra pessoa.
+        return de_fora(f"{fim}\n{texto or 'Ele não escreveu nada.'}")
+
     def usar_celular(acao: str, valor: str = "", texto: str = "") -> str:
         """Faz algo no celular do usuário, que é de onde ele está falando.
 
@@ -681,6 +736,6 @@ def criar_ferramentas(
         controlar_notebook,
         abrir_com_o_windows,
         acordar_nas_rotinas,
-        *([ver_tela] if olhar else []),
+        *([ver_tela, usar_mouse_e_teclado, executar_codigo] if olhar else []),
         usar_celular if celular else criar_timer,
     ]

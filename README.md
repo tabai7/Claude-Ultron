@@ -290,8 +290,25 @@ Só no Windows. Na conversa, cada um destes pedidos mostra antes o que vai acont
 Pelo comando, `notebook bloquear` (ou `suspender`, `desligar`, `reiniciar`, `cancelar`)
 faz na hora, sem perguntar. Suspenso ou desligado, o notebook não responde ao celular.
 
-O Ultron não digita, não mexe no mouse e não executa códigos escritos pelo Gemini: um
-engano ali poderia apagar os seus arquivos.
+### Mouse, teclado e códigos
+
+Quando nenhum outro pedido resolve, ele pode agir como uma pessoa no notebook:
+
+- **Mouse e teclado:** "abre o Bloco de Notas e escreve: reunião às 9", "salva o documento do
+  Word". Ele mostra a lista de passos e só começa depois do seu "Autorizar". Solte o mouse e
+  espere. **Para parar na hora, mexa no mouse ou aperte Esc.** Para clicar, ele fotografa a
+  tela e envia ao Gemini: feche antes o que for particular.
+- **Códigos:** "conta quantos arquivos de cada tipo tem na minha pasta". O Gemini escreve um
+  programa em Python, e você vê o código inteiro, com um aviso se ele apaga ou muda arquivos,
+  usa a internet ou abre programas. Ele é encerrado depois de 60 segundos. Uma cópia fica na
+  pasta `codigos`.
+
+Cada "sim" vale só para o que está escrito naquele pedido. O Ultron nunca mexe nas próprias
+janelas, para não conseguir autorizar a si mesmo.
+
+**Cuidado:** um código autorizado pode mexer nos mesmos arquivos que você. O aviso ajuda, mas
+pode não perceber tudo. Se não entender o pedido, recuse. O programa não entrega as suas
+chaves ao código e recusa os que citam o `.env`, mas isso não é uma garantia.
 
 ## Controlar o celular
 
@@ -475,7 +492,7 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
 `permissões`. Pedem permissão, na conversa: apagar tarefas e fatos, guardar o que leu em uma foto,
 criar rotinas e marcar horários, abrir com o Windows, acordar o notebook, copiar a chave para o celular, abrir sites e programas fora da lista, procurar, ler, criar ou mover
-arquivos, ver a agenda ou a tela, mexer na energia do notebook, usar as conexões e tudo do
+arquivos, ver a agenda ou a tela, usar o mouse e o teclado, rodar códigos, mexer na energia do notebook, usar as conexões e tudo do
 GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.
 
 Um arquivo, um convite ou uma foto podem trazer ordens escritas por outra pessoa. Por isso,
@@ -517,3 +534,4 @@ conversar sem o notebook, no cofre do Android.
   notebook e lembretes ao chegar em casa
 - [x] 20. Celular que funciona sem o notebook, avisos em segundos, chegada pela localização,
   notebook que abre e acorda sozinho
+- [x] 21. Mouse, teclado e códigos no notebook, sempre com autorização

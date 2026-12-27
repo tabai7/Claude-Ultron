@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 import banco
 import permissoes
 import repositorios
+import seguranca
 from personalidade import NOME
 
 REPOSITORIO = "tabai7/Claude-Ultron"
@@ -57,18 +58,11 @@ def procurar(atual):
 
 def rodar(pasta, *comando):
     """Roda o Python em uma pasta, sem as chaves do .env, e diz se deu certo."""
-    ambiente = {
-        nome: valor
-        for nome, valor in os.environ.items()
-        if not nome.startswith(
-            ("GEMINI_", "GITHUB_", "CELULAR_", "PASTA_", "AGENDA_", "CHAVE_")
-        )
-    }
     try:
         resultado = subprocess.run(
             [sys.executable, *comando],
             cwd=pasta,
-            env=ambiente,
+            env=seguranca.ambiente_sem_segredos(),
             capture_output=True,
             check=False,
             timeout=ESPERA,

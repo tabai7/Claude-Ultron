@@ -22,10 +22,21 @@ SEGREDOS_DO_ENV = (
     "AGENDA_GOOGLE",
 )
 
+PREFIXOS_DO_ENV = ("GEMINI_", "GITHUB_", "CELULAR_", "PASTA_", "AGENDA_", "CHAVE_")
+
 BLOQUEADO = (
     "Bloqueado: o texto parece ter uma chave ou senha. Nada foi enviado nem salvo. "
     "Chaves ficam só no arquivo .env."
 )
+
+
+def ambiente_sem_segredos():
+    """Devolve as variáveis do sistema sem as do seu .env, para rodar outro programa."""
+    return {
+        nome: valor
+        for nome, valor in os.environ.items()
+        if not nome.startswith(PREFIXOS_DO_ENV)
+    }
 
 
 def tem_chave(texto):

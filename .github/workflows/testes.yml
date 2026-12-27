@@ -135,6 +135,102 @@ jobs:
               print("janela de permissão:", botao, resposta)
               assert resposta is esperado
           FIM
+      - name: Usar o mouse, o teclado e um código de verdade
+        shell: bash
+        run: |
+          cat > alvo.py <<'FIM'
+          import json, sys, tkinter
+          titulo, saida = sys.argv[1:]
+          raiz = tkinter.Tk()
+          raiz.title(titulo)
+          raiz.geometry("600x300+200+150")
+          campo = tkinter.Text(raiz, height=8)
+          campo.pack(fill="x")
+          def guardar():
+              with open(saida, "w", encoding="utf-8") as arquivo:
+                  arquivo.write(campo.get("1.0", "end-1c"))
+          botao = tkinter.Button(raiz, text="Guardar", command=guardar)
+          botao.pack(pady=20)
+          raiz.update()
+          raiz.lift()
+          raiz.focus_force()
+          print(json.dumps({
+              nome: [um.winfo_rootx(), um.winfo_rooty(), um.winfo_width(), um.winfo_height()]
+              for nome, um in (("campo", campo), ("botao", botao))
+          }), flush=True)
+          raiz.mainloop()
+          FIM
+          .venv/Scripts/python.exe - <<'FIM'
+          import ctypes, json, pathlib, subprocess, sys, threading, time
+          import codigos, maos
+
+          usuario = ctypes.windll.user32
+          usuario.SetProcessDPIAware()
+          largura, altura = usuario.GetSystemMetrics(0), usuario.GetSystemMetrics(1)
+
+          def abrir(titulo, saida):
+              processo = subprocess.Popen(
+                  [sys.executable, "alvo.py", titulo, saida], stdout=subprocess.PIPE
+              )
+              return processo, json.loads(processo.stdout.readline())
+
+          def olhar(lugares):
+              def achar(imagem, pergunta):
+                  assert imagem.startswith(b"\x89PNG")
+                  x, y, l, a = lugares["campo" if "campo" in pergunta else "botao"]
+                  caixa = y / altura, x / largura, (y + a) / altura, (x + l) / largura
+                  return str([round(um * 1000) for um in caixa])
+              return achar
+
+          def fazer(lugares, *passos):
+              resposta = maos.executar(maos.ler_passos(list(passos)), olhar(lugares))
+              print(resposta)
+              return resposta
+
+          saida = pathlib.Path("escrito.txt")
+          alvo, lugares = abrir("Alvo do teste", str(saida))
+          ultron, do_ultron = abrir("Ultron: permissão", "proibido.txt")
+          time.sleep(1)
+
+          # A janela do Ultron está na frente: nada pode chegar a ela.
+          assert "não mexo" in fazer(do_ultron, "digitar: sim")
+          assert "não mexo" in fazer(do_ultron, "clicar: campo")
+          assert "não mexo" in fazer(do_ultron, "clicar: botao")
+          assert not pathlib.Path("proibido.txt").exists()
+          ultron.kill()
+          ultron.wait()
+
+          resposta = fazer(
+              lugares, "janela: alvo do", "clicar: campo", "digitar: errado",
+              "tecla: ctrl+a", "digitar: Olá, açúcar!\nLinha 2 @#", "clicar: botao",
+          )
+          assert "fiz os 6 passos" in resposta
+          assert saida.read_text("utf-8") == "Olá, açúcar!\nLinha 2 @#", saida.read_text("utf-8")
+
+          # Mexer no mouse no meio para tudo.
+          threading.Timer(maos.ESPERA + 2.5, usuario.SetCursorPos, (5, 5)).start()
+          resposta = fazer(lugares, "janela: alvo do", "digitar: " + "a" * 2000)
+          assert "você mexeu" in resposta
+          alvo.kill()
+
+          assert "fiz os 2 passos" in fazer(lugares, "abrir: character map", "tecla: tab")
+
+          print(codigos.rodar('print("açúcar", 2 + 2)'))
+          assert codigos.rodar('print("açúcar", 2 + 2)') == ("Terminou.", "açúcar 4")
+          codigos.TEMPO = 4
+          inicio = time.time()
+          fim, texto = codigos.rodar(
+              "import subprocess, sys\nprint('comecei', flush=True)\n"
+              "subprocess.run([sys.executable, '-c', 'import time; time.sleep(77)'])"
+          )
+          print(fim, texto, f"{time.time() - inicio:.1f} s")
+          assert "encerrado" in fim and texto == "comecei" and time.time() - inicio < 10
+          sobrou = subprocess.run(
+              ["powershell", "-Command", "(Get-CimInstance Win32_Process).CommandLine"],
+              capture_output=True,
+          ).stdout
+          assert b"time.sleep(77)" not in sobrou, "o código deixou um programa aberto"
+          FIM
       - name: Comparar a foto da tela com a do próprio Windows
         run: |
           Add-Type -AssemblyName System.Drawing
