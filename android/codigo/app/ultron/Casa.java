@@ -114,7 +114,11 @@ class Casa {
     /** Mostra o que você pediu para lembrar em casa, uma vez por chegada. */
     static synchronized void chegou(Context contexto) {
         SharedPreferences dados = Notebook.dados(contexto);
-        dados.edit().remove("saiu_em").putBoolean("casa_fora", false).apply();
+        long agora = System.currentTimeMillis();
+        // O Wi-Fi e a localização podem perceber a mesma chegada quase juntos.
+        boolean repetida = Math.abs(agora - dados.getLong("chegou_em", 0)) < MINUTO;
+        dados.edit().remove("saiu_em").putBoolean("casa_fora", false).putLong("chegou_em", agora).apply();
+        if (repetida) return;
         try {
             JSONArray lista = new JSONArray(dados.getString("em_casa", "[]"));
             StringBuilder texto = new StringBuilder();

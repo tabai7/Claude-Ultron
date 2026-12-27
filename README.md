@@ -63,9 +63,9 @@ Windows e no Android nesse idioma.
 
 ## No celular
 
-O Ultron tem um aplicativo Android próprio, para Android 8 ou mais novo. Ele mostra
-o que está no notebook, que precisa estar ligado e com o Ultron aberto. Na primeira vez,
-os dois precisam estar no mesmo Wi-Fi. Depois, veja "Fora de casa".
+O Ultron tem um aplicativo Android próprio, para Android 8 ou mais novo. Com o notebook
+ligado, ele mostra o que está lá. Sem o notebook, trabalha sozinho: veja "Sem limites". Na
+primeira vez, os dois precisam estar no mesmo Wi-Fi. Depois, veja "Fora de casa".
 
 1. No `.env` do notebook, crie uma senha em `CELULAR_SENHA` e abra o `iniciar.bat`.
 2. Se o Windows perguntar sobre o firewall, permita só **redes privadas**. Confira
@@ -112,7 +112,36 @@ valendo nos dois caminhos.
 ## Notebook e celular sempre iguais
 
 O celular mostra a mesma tela do notebook. Por isso, as funções, as tarefas e a
-conversa são as mesmas nos dois, e o que você faz em um aparece no outro.
+conversa são as mesmas nos dois, e o que você faz em um aparece no outro. O que você faz no
+celular sem o notebook é entregue a ele quando os dois se encontram.
+
+## Sem limites
+
+Tudo aqui começa desligado. Você escolhe o que ligar.
+
+**No notebook**, escreva `sem limites`. Ele pede permissão para duas coisas:
+
+- `abrir com o windows`: o Ultron abre sozinho, com a janela preta minimizada, e volta se
+  cair. Para ver a tela, dê dois cliques no `iniciar.bat`.
+- `acordar nas rotinas`: o Windows acorda o notebook um minuto antes de cada rotina com
+  horário. Funciona com ele **suspenso**, não desligado, e alguns modelos não permitem.
+
+Para desfazer, use `não abrir com o windows` e `não acordar nas rotinas`.
+
+**No celular**, toque em "Sem limites":
+
+- **Avisos em segundos:** o celular fica ligado ao notebook e recebe as novidades na hora. Usa
+  mais bateria, e o Android exige um aviso fixo.
+- **Chegada em casa:** toque em "Estou em casa" quando estiver lá e permita a localização "o
+  tempo todo". O lugar da casa fica só no celular. O notebook pode estar desligado.
+- **Conversar sem o notebook:** guarda a chave do Gemini no celular, criptografada pelo
+  Android. Dá para copiar do notebook, com a sua autorização, ou colar.
+- **Não ser fechado pelo Android:** pede ao sistema para não encerrar o Ultron.
+
+Sem o notebook, o celular cuida das tarefas, dos lembretes, da memória, das fotos e da
+previsão do tempo. Com a chave guardada, também conversa. Arquivos, sites, modos, agenda,
+conexões e GitHub ficam no notebook e só funcionam com ele ligado. O aplicativo volta a ele
+sozinho.
 
 ## Atualizações
 
@@ -202,7 +231,7 @@ sem horário aparece no resumo do dia. Nos dias sem resumo, o celular avisa às 
 notebook desligado. Na primeira vez, permita os avisos. O celular recebe a lista do
 notebook quando os dois se encontram. Depois de criar ou concluir
 algo só no notebook, abra o aplicativo ou espere: fechado, ele olha as novidades sozinho a
-cada 15 minutos, mais ou menos. Tarefas repetidas
+cada 15 minutos, mais ou menos, ou em segundos se você ligar isso em "Sem limites". Tarefas repetidas
 já levam as próximas vezes, então continuam avisando em uma viagem.
 
 Alguns celulares economizam bateria fechando aplicativos. Se um aviso não tocar, procure
@@ -211,15 +240,15 @@ nas configurações do Android a bateria do Ultron e escolha "Sem restrições".
 **No notebook**, o lembrete aparece na conversa enquanto a tela estiver aberta.
 
 **Ao chegar em casa:** peça "quando eu chegar em casa, me lembra de regar as plantas". O
-celular avisa ao voltar para o seu Wi-Fi depois de uns 35 minutos fora. Ele não usa a sua
-localização: sabe que está em casa porque encontrou o seu notebook no Wi-Fi. Por isso, o
-notebook precisa estar ligado, com o Ultron aberto. O aviso se repete a cada chegada, até
+celular avisa ao voltar para o seu Wi-Fi depois de uns 35 minutos fora, se encontrar lá o
+notebook ligado, com o Ultron aberto. Para não depender disso, ligue a localização em "Sem
+limites". O aviso se repete a cada chegada, até
 você concluir a tarefa.
 
 ## Quando o Gemini está lotado
 
 A camada gratuita às vezes fica lotada ou atinge o limite. Nesse caso, o Ultron usa
-sozinho um segundo modelo gratuito, sem perder o assunto. Os dois modelos podem ser
+sozinho outros modelos gratuitos, sem perder o assunto. Os dois primeiros podem ser
 trocados no `.env`, em `GEMINI_MODEL` e `GEMINI_MODEL_RESERVA`. Os comandos
 funcionam sempre, porque não usam o Gemini.
 
@@ -347,19 +376,22 @@ no notebook, mesmo com o pedido vindo do celular. Cada item pode ser:
 - `som 0` para silenciar, ou outro volume;
 - `timer 25`, em minutos;
 - `bom dia`, que conta o seu dia em voz alta;
-- `bloquear`, que bloqueia o notebook.
+- `bloquear`, que bloqueia o notebook;
+- `suspender`, `desligar` ou `reiniciar`. Na hora, você tem 60 segundos para escrever
+  `cancelar`, no notebook ou no celular.
 
 **Com horário**, ele começa sozinho: `modo estudo às 8h dias úteis`. Também valem `todo dia`,
 `fim de semana`, `segunda e quarta`, `hoje`, `amanhã` e `uma vez`. `modo estudo sem horário`
 desfaz. A janela do Ultron precisa estar aberta no notebook. Se ele estiver suspenso ou
 desligado, o modo ainda começa com até 15 minutos de atraso; depois disso, fica para a
-próxima vez. Não dá para marcar desligar, suspender ou reiniciar.
+próxima vez. Desligar, suspender e reiniciar só esperam 2 minutos. Para o notebook abrir o
+Ultron e acordar sozinho, veja "Sem limites".
 
 ## Timer
 
 `timer 25` avisa no notebook e no celular. O celular fechado só fica sabendo de um timer do
 notebook quando olha as novidades, a cada 15 minutos mais ou menos: um timer curto pode
-chegar atrasado lá. No aplicativo, "timer de 5 minutos" usa o relógio do próprio Android.
+chegar atrasado lá, a não ser com os "Avisos em segundos" ligados. No aplicativo, "timer de 5 minutos" usa o relógio do próprio Android.
 
 ## Avisos do notebook
 
@@ -367,7 +399,7 @@ Com a janela aberta, o Ultron avisa no notebook e no celular quando a bateria ch
 10% fora da tomada, e quando restam menos de 5 GB no disco.
 
 O celular fechado pergunta por novidades a cada 15 minutos, ou a cada 30 nos dados móveis. O
-Android pode atrasar mais para economizar bateria. Fora de casa, isso depende da rede
+Android pode atrasar mais para economizar bateria. Com "Avisos em segundos", chega na hora. Fora de casa, isso depende da rede
 particular de "Fora de casa".
 
 ## Volume e música
@@ -442,7 +474,7 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
 `permissões`. Pedem permissão, na conversa: apagar tarefas e fatos, guardar o que leu em uma foto,
-criar rotinas e marcar horários, abrir sites e programas fora da lista, procurar, ler, criar ou mover
+criar rotinas e marcar horários, abrir com o Windows, acordar o notebook, copiar a chave para o celular, abrir sites e programas fora da lista, procurar, ler, criar ou mover
 arquivos, ver a agenda ou a tela, mexer na energia do notebook, usar as conexões e tudo do
 GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.
 
@@ -453,7 +485,8 @@ as mais simples.
 ## Chaves
 
 Nunca cole chaves ou senhas na conversa. O Ultron bloqueia os formatos mais comuns
-antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
+antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env` e, se você quiser
+conversar sem o notebook, no cofre do Android.
 
 ## Testes
 
@@ -482,3 +515,5 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
   Ultron dentro do Claude
 - [x] 19. Comandos sem barra, modos com horário, timer, clima e voz no resumo, avisos do
   notebook e lembretes ao chegar em casa
+- [x] 20. Celular que funciona sem o notebook, avisos em segundos, chegada pela localização,
+  notebook que abre e acorda sozinho
