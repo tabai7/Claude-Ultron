@@ -247,22 +247,38 @@ jobs:
           }
           "Pontos iguais: $iguais de $total, com $($cores.Count) cores"
           if ($iguais -lt 0.9 * $total -or $cores.Count -lt 3) { throw "A foto saiu errada" }
+      - name: Instalar a voz em português do Windows
+        continue-on-error: true
+        timeout-minutes: 4
+        run: Add-WindowsCapability -Online -Name "Language.TextToSpeech~~~pt-BR~0.0.1.0"
       - name: Falar em voz alta e ver a bateria
         shell: bash
         run: |
           .venv/Scripts/python.exe - <<'FIM'
-          import os, time
-          import notebook, som
+          import base64, io, time, wave
+          import locutor, notebook, som
           print("bateria:", notebook.bateria(), "| livre:", round(notebook.espaco_livre()), "GB")
-          # Este Windows só tem vozes em inglês e não tem caixa de som: grava em um arquivo.
-          inicio = time.time()
-          curta = som.falar("ok", "en", os.path.abspath("curta.wav")).wait(60)
-          frase = "Bom dia. 15:00 dentista; $(exit 9) & 'aspas' \"duplas\""
-          longa = som.falar(frase, "en", os.path.abspath("longa.wav")).wait(60)
-          tamanhos = [os.path.getsize(um) for um in ("curta.wav", "longa.wav")]
-          print("voz:", curta, longa, tamanhos, f"{time.time() - inicio:.1f} s")
-          assert curta == longa == 0 and tamanhos[1] > 3 * tamanhos[0] > 1000
-          print("sem voz em português:", som.falar("oi").wait(60))
+          for lingua, frase in (
+              ("en", "Good morning. 15:00 dentist; $(exit 9) & 'quotes' \"double\""),
+              ("pt-BR", "Eu sou o Ultron. Bom dia. Você tem três tarefas hoje. Às quinze horas, dentista."),
+          ):
+              leitor = locutor.Leitor(lingua)
+              inicio = time.time()
+              print(lingua, leitor.listar(), f"{time.time() - inicio:.1f} s para abrir")
+              if lingua == "pt-BR" and not leitor.vozes:
+                  print("Este Windows não tem voz em português.")
+                  break
+              for texto in ("ok", frase):
+                  inicio = time.time()
+                  som_pronto = leitor.ler(texto)
+                  with wave.open(io.BytesIO(som_pronto)) as arquivo:
+                      segundos = arquivo.getnframes() / arquivo.getframerate()
+                      print(arquivo.getparams(), f"{time.time() - inicio:.2f} s para ler")
+              assert segundos > 3, segundos
+              if lingua == "pt-BR":
+                  print("AMOSTRA " + base64.b64encode(som_pronto).decode())
+              leitor.fechar()
+              assert leitor.programa is None
           som.tocar_aviso()
           FIM
       - name: Usar o Ultron pelo Claude
@@ -324,18 +340,6 @@ jobs:
             Select-Object -First 1 -ExpandProperty Name | Tee-Object -Variable edge
           Stop-Process $tela
           if (-not $edge) { throw "O Edge não abriu" }
-      - name: Ver as vozes que o Edge oferece
-        shell: bash
-        run: |
-          mkdir -p vozes && cat > vozes/index.html <<'FIM'
-          <meta charset="utf-8"><pre id="saida">nada</pre><script>
-          const listar = () => { document.getElementById("saida").textContent = speechSynthesis.getVoices()
-            .filter((uma) => /^pt/i.test(uma.lang)).map((uma) => [uma.name, uma.lang, uma.localService, uma.voiceURI].join(" | ")).join("\n") || "nenhuma"; };
-          speechSynthesis.onvoiceschanged = listar; listar();
-          </script>
-          FIM
-          "/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless=new --virtual-time-budget=8000 \
-            --user-data-dir="$(cygpath -w "$RUNNER_TEMP/edge")" --dump-dom "file:///$(cygpath -m "$PWD")/vozes/index.html" 2>/dev/null | cat
       - name: Abrir com o Windows, sem perguntas, e mostrar a janela depois
         run: |
           .venv\Scripts\python.exe -c "import inicio; print(inicio.abrir_com_o_windows(True)); assert inicio.abre_com_o_windows()"

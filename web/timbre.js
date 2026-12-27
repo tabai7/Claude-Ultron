@@ -1,12 +1,12 @@
 "use strict";
 
-// O painel "Voz": quem fala, o tom e a velocidade. A escolha vale só para este aparelho,
-// porque cada um tem as suas vozes.
+// O painel "Voz": quem empresta a voz ao Ultron. O som grave e metálico é sempre o mesmo.
+// A escolha vale só para este aparelho, porque cada um tem as suas vozes.
 (() => {
   const EXEMPLO = "Eu sou o Ultron. É assim que vou falar com você.";
   const painel = $("painel-voz");
   const PRIVACIDADE = "Soam mais naturais, mas o texto de cada resposta é enviado a quem as oferece: "
-    + (window.Aparelho ? "quase sempre o Google." : "a Microsoft.");
+    + "quase sempre o Google.";
   let retrato = "";
 
   function experimentar() {
@@ -21,8 +21,8 @@
     marca.name = "quem-fala";
     marca.checked = uma.id === escolhida;
     // "click" também vale para a voz já marcada, para ouvir de novo.
-    marca.onclick = () => {
-      voz.ajustar({ voz: uma.id });
+    marca.onclick = async () => {
+      await voz.escolher(uma.id);
       experimentar();
     };
     linha.append(marca, uma.nome);
@@ -40,19 +40,16 @@
 
   function mostrar() {
     const vozes = voz.vozes();
-    const agora = voz.ajustes();
-    const novo = JSON.stringify([vozes, agora.voz]);
+    const agora = voz.emUso();
+    const novo = JSON.stringify([vozes, agora]);
     $("ler-tudo").checked = vozLigada();
-    $("tom-voz").value = agora.tom;
-    $("ritmo-voz").value = agora.ritmo;
-    $("regular-voz").hidden = !voz.podeAjustar();
-    $("voz-antiga").hidden = voz.podeAjustar();
+    $("voz-antiga").hidden = voz.podeEscolher();
     // Sem mudanças, não refaz a lista: você pode estar com o dedo nela.
     if (novo === retrato) return;
     retrato = novo;
     $("vozes").replaceChildren(
-      ...grupo("Neste aparelho", vozes.filter((uma) => !uma.internet), agora.voz),
-      ...grupo("Pela internet", vozes.filter((uma) => uma.internet), agora.voz, PRIVACIDADE),
+      ...grupo("Neste aparelho", vozes.filter((uma) => !uma.internet), agora),
+      ...grupo("Pela internet", vozes.filter((uma) => uma.internet), agora, PRIVACIDADE),
     );
   }
 
@@ -64,17 +61,7 @@
     if (window.Aparelho?.ligarVoz) window.Aparelho.ligarVoz(ligar);
     else localStorage.setItem("voz", ligar ? "sim" : "nao");
   };
-  $("tom-voz").onchange = () => { voz.ajustar({ tom: Number($("tom-voz").value) }); experimentar(); };
-  $("ritmo-voz").onchange = () => { voz.ajustar({ ritmo: Number($("ritmo-voz").value) }); experimentar(); };
-  // Uma voz própria, grave e calma. Fica com a voz que você escolheu.
-  function usarEstilo(tom, ritmo) {
-    voz.ajustar({ tom, ritmo });
-    mostrar();
-    experimentar();
-  }
-  $("estilo-ultron").onclick = () => usarEstilo(0.8, 0.9);
-  $("estilo-natural").onclick = () => usarEstilo(1, 1);
-  // O navegador pode demorar para contar quais vozes existem.
+  // O aparelho pode demorar para contar quais vozes existem.
   voz.aoMudar = () => {
     prepararVoz();
     if (painel.open) mostrar();

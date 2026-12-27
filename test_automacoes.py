@@ -17,6 +17,7 @@ import clima
 import comandos
 import ferramentas
 import inicio
+import locutor
 import notebook
 import resumo
 import rotinas
@@ -264,16 +265,6 @@ class TesteBomDia(Base):
                 self.assertIn("Nada para hoje", fala["texto"])
             assistente.gemini.enviar.assert_not_called()
 
-    def test_a_fala_nao_vira_comando(self):
-        texto = "'; Remove-Item C:\\ #"
-        with (
-            mock.patch("sys.platform", "win32"),
-            mock.patch("som.subprocess.Popen") as abriu,
-        ):
-            som.falar(texto)
-        self.assertNotIn(texto, " ".join(abriu.call_args.args[0]))
-        self.assertEqual(abriu.call_args.kwargs["env"]["ULTRON_TEXTO"], texto)
-
 
 class TesteVigia(Base):
     def setUp(self):
@@ -332,7 +323,7 @@ class TesteVigia(Base):
         self.comando("/timer 1")
         with (
             mock.patch.object(som, "tocar_aviso") as toque,
-            mock.patch.object(som, "falar") as fala,
+            mock.patch.object(locutor, "falar") as fala,
         ):
             for segundos in (30, 62, 72):
                 self.vigia.olhar(agora + timedelta(seconds=segundos))

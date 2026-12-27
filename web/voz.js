@@ -27,8 +27,9 @@ const voz = (() => {
   let escuta = null;
   let leitura = null;
   let vigia = null;
+  let contexto = null;
+  let fonte = null;
   const LIMITE = 12000;
-  const ESPERA_DA_VOZ = 5000;
 
   function acabar(numero, ...dados) {
     if (numero !== vez || !terminar) return;
@@ -49,32 +50,15 @@ const voz = (() => {
     }, LIMITE);
   }
 
-  // As vozes da internet soam melhor, mas a resposta é enviada a quem as oferece. Por
-  // isso, só são usadas depois de você escolher uma delas no painel "Voz".
-  const PADRAO = { voz: "", tom: 1, ritmo: 1 };
-  const podeAjustar = !celular || Boolean(celular.vozes);
+  const podeEscolher = !celular || Boolean(celular.vozes);
+  // As vozes do Windows e a que está em uso, contadas pelo notebook.
+  let doNotebook = { vozes: [], voz: "" };
 
-  function ajustes() {
-    let guardado = null;
-    try {
-      guardado = JSON.parse(celular ? celular.ajustesDaVoz() : localStorage.getItem("fala"));
-    } catch { /* Um aplicativo antigo ou algo ilegível: usa o padrão. */ }
-    const agora = { ...PADRAO, ...guardado };
-    // Mostra qual voz está em uso, mesmo que você ainda não tenha escolhido.
-    if (!celular) agora.voz = acharVoz(agora.voz)?.voiceURI || "";
-    return agora;
-  }
-
-  const brasileiras = () => (sintese?.getVoices() || []).filter((uma) => /^pt[-_]BR/i.test(uma.lang));
-  function acharVoz(escolhida) {
-    const vozes = brasileiras();
-    const daqui = vozes.filter((uma) => uma.localService);
-    return vozes.find((uma) => uma.voiceURI === escolhida)
-      || daqui.find((uma) => /Daniel|Ant[oô]nio/.test(uma.name)) || daqui[0];
-  }
-
-  // "Microsoft Antonio Online (Natural) - Portuguese (Brazil)" vira "Antonio".
-  const nomeCurto = (nome) => nome.replace(/^(Microsoft|Google) | - .*$| Online| \(Natural\)|Multilingual/g, "").trim() || nome;
+  // Só para uma emergência: a voz do Edge não aceita o som metálico.
+  const vozDoEdge = () => {
+    const daqui = (sintese?.getVoices() || []).filter((uma) => uma.localService && /^pt[-_]BR/i.test(uma.lang));
+    return daqui.find((uma) => /Daniel/.test(uma.name)) || daqui[0];
+  };
 
   // O Android dá códigos, como "pt-br-x-afs-local", em vez de nomes.
   function numerar(vozes) {
@@ -104,32 +88,77 @@ const voz = (() => {
     escuta.start();
   }
 
-  function dizerNoNavegador(texto, numero, reserva = false) {
-    const { voz: escolhida, tom, ritmo } = ajustes();
-    const quem = acharVoz(reserva ? "" : escolhida);
-    let comecou = false;
+  function dizerNoEdge(texto, numero) {
     leitura = new SpeechSynthesisUtterance(texto);
-    leitura.voice = quem || null;
+    leitura.voice = vozDoEdge() || null;
     leitura.lang = "pt-BR";
-    leitura.pitch = tom;
-    leitura.rate = ritmo;
-    leitura.onstart = () => { comecou = true; };
+    leitura.pitch = 0.6;
+    leitura.rate = 0.9;
     leitura.onboundary = () => nucleo.vibrar(0.6);
-    leitura.onend = () => acabar(numero);
-    // Sem internet, a voz escolhida pode falhar ou nunca começar: usa a do aparelho.
-    const desistir = () => {
-      if (numero !== vez || !terminar) return;
-      if (comecou || !quem || quem.localService || !acharVoz("")) return acabar(numero);
-      leitura.onend = leitura.onerror = null;
-      sintese.cancel();
-      dizerNoNavegador(texto, numero, true);
-    };
-    leitura.onerror = desistir;
-    if (quem && !quem.localService) {
-      clearTimeout(vigia);
-      vigia = setTimeout(() => { if (!comecou) desistir(); }, ESPERA_DA_VOZ);
-    }
+    leitura.onend = leitura.onerror = () => acabar(numero);
     sintese.speak(leitura);
+  }
+
+  // Pedaços curtos, de preferência frases inteiras, para começar a falar logo.
+  function dividir(texto) {
+    const pedacos = [""];
+    for (const frase of texto.match(/[^.!?;\n]+[.!?;\n]*\s*/g) || []) {
+      for (const parte of frase.match(/.{1,220}(?=\s|$)|.{1,220}/gs) || []) {
+        if ((pedacos.at(-1) + parte).length > 220) pedacos.push("");
+        pedacos[pedacos.length - 1] += parte;
+      }
+    }
+    return pedacos.map((um) => um.trim()).filter((um) => /[\p{L}\p{N}]/u.test(um));
+  }
+
+  async function buscar(texto) {
+    const resposta = await fetch("/api/falar", {
+      method: "POST",
+      headers: { "X-Acesso": encodeURIComponent(acesso), "Content-Type": "application/json" },
+      body: JSON.stringify({ texto }),
+    });
+    if (!resposta.ok) throw new Error("O notebook não conseguiu falar.");
+    return contexto.decodeAudioData(await resposta.arrayBuffer());
+  }
+
+  function tocar(som) {
+    return new Promise((fim) => {
+      const medidor = contexto.createAnalyser();
+      const ondas = new Float32Array(medidor.fftSize);
+      medidor.connect(contexto.destination);
+      fonte = contexto.createBufferSource();
+      fonte.buffer = som;
+      fonte.connect(medidor);
+      const ritmo = setInterval(() => {
+        medidor.getFloatTimeDomainData(ondas);
+        nucleo.vibrar(Math.max(...ondas));
+      }, 60);
+      fonte.onended = () => { clearInterval(ritmo); medidor.disconnect(); fim(); };
+      fonte.start();
+    });
+  }
+
+  async function dizerNoNotebook(texto, numero) {
+    const pedacos = dividir(texto);
+    contexto ||= new AudioContext();
+    contexto.resume();
+    let i = 0;
+    try {
+      // Enquanto toca um pedaço, já pede o próximo.
+      let proximo = pedacos.length ? buscar(pedacos[0]) : null;
+      for (; i < pedacos.length; i += 1) {
+        const som = await proximo;
+        if (numero !== vez) return;
+        proximo = i + 1 < pedacos.length ? buscar(pedacos[i + 1]) : null;
+        proximo?.catch(() => {}); // o erro aparece quando chegar a vez dele
+        await tocar(som);
+        if (numero !== vez) return;
+      }
+    } catch {
+      if (numero !== vez) return;
+      if (vozDoEdge()) { dizerNoEdge(pedacos.slice(i).join(" "), numero); return; }
+    }
+    acabar(numero);
   }
 
   function parar() {
@@ -139,6 +168,8 @@ const voz = (() => {
     if (celular) celular.calar();
     escuta?.abort();
     escuta = null;
+    if (fonte) { fonte.onended?.(); fonte.onended = null; fonte.stop(); }
+    fonte = null;
     sintese?.cancel();
   }
 
@@ -158,26 +189,31 @@ const voz = (() => {
   const api = {
     aoMudar() {},
     podeOuvir: () => (celular ? celular.podeOuvir() : Boolean(Reconhecimento) && isSecureContext),
-    podeFalar: () => (celular ? celular.podeFalar() : Boolean(acharVoz(ajustes().voz))),
-    podeAjustar: () => podeAjustar,
-    ajustes,
+    podeFalar: () => (celular ? celular.podeFalar() : Boolean(doNotebook.vozes.length || vozDoEdge())),
+    podeEscolher: () => podeEscolher,
     parar,
 
-    vozes() {
-      if (celular) return podeAjustar ? numerar(JSON.parse(celular.vozes())) : [];
-      return brasileiras().map((uma) => ({ id: uma.voiceURI, nome: nomeCurto(uma.name), internet: !uma.localService }));
+    // Pergunta ao notebook quais vozes ele tem. Também o deixa pronto para falar.
+    async preparar() {
+      if (celular || SOZINHO || !acesso) return;
+      doNotebook = await chamar("/api/vozes").catch(() => doNotebook);
+      api.aoMudar();
     },
 
-    ajustar(mudanca) {
-      const novo = JSON.stringify({ ...ajustes(), ...mudanca });
-      if (celular) celular.ajustarVoz(novo);
-      else localStorage.setItem("fala", novo);
+    vozes: () => (celular ? numerar(JSON.parse(celular.vozes?.() || "[]")) : doNotebook.vozes),
+    emUso: () => (celular ? celular.vozEmUso?.() : doNotebook.voz),
+
+    async escolher(id) {
+      if (celular) return celular.escolherVoz(id);
+      doNotebook.voz = id;
+      return chamar("/api/voz", { voz: id });
     },
 
     // Avisa em "enquanto" o que já entendeu e, no fim, chama fim(texto, erro). Sem texto
     // e sem erro, foi só silêncio.
     ouvir(enquanto, fim) {
       parar();
+      api.preparar();
       [parcial, terminar] = [enquanto, fim];
       if (celular) celular.ouvir(vez);
       else ouvirNoNavegador(vez);
@@ -189,7 +225,7 @@ const voz = (() => {
       // Endereços e símbolos soam mal quando lidos em voz alta.
       const limpo = texto.replace(/https?:\/\/\S+/g, "o endereço na tela").replace(/[*_#`[\]|]/g, " ").trim();
       if (celular) celular.dizer(limpo, vez);
-      else dizerNoNavegador(limpo, vez);
+      else dizerNoNotebook(limpo, vez);
     },
   };
   if (sintese && !celular) sintese.onvoiceschanged = () => api.aoMudar();

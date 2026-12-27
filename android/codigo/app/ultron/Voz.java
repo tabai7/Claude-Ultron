@@ -12,7 +12,9 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -34,8 +36,6 @@ class Voz implements RecognitionListener {
         void avisar(String tipo, int vez, String texto);
     }
 
-    private static final String FIM = " fim";
-
     private final Context contexto;
     private final Retorno retorno;
     private final TextToSpeech leitor;
@@ -44,8 +44,10 @@ class Voz implements RecognitionListener {
     private final Map<String, Voice> vozes = new ConcurrentSkipListMap<>();
     private volatile Voice padrao;
     private volatile boolean temVoz;
+    private Tocador tocador;
+    private List<String> pedacos = new ArrayList<>();
+    private int tentativa;
     private boolean daInternet;
-    private String ultimo = "";
     private int vez;
 
     Voz(Context contexto, Retorno retorno) {
@@ -56,13 +58,17 @@ class Voz implements RecognitionListener {
 
     private void prepararLeitor(int situacao) {
         if (situacao != TextToSpeech.SUCCESS) return;
-        Set<Voice> todas = leitor.getVoices();
-        if (todas != null) {
-            for (Voice uma : todas) {
-                if (brasileira(uma)) vozes.put(uma.getName(), uma);
+        try {
+            Set<Voice> todas = leitor.getVoices();
+            if (todas != null) {
+                for (Voice uma : todas) {
+                    if (brasileira(uma)) vozes.put(uma.getName(), uma);
+                }
             }
+            padrao = acharPadrao();
+        } catch (RuntimeException erro) {
+            return; // O serviço de voz deste celular está com defeito: fica sem falar.
         }
-        padrao = acharPadrao();
         if (vozes.isEmpty() && padrao == null) return;
         leitor.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override
@@ -70,27 +76,13 @@ class Voz implements RecognitionListener {
             }
 
             @Override
-            public void onRangeStart(String nome, int inicio, int fim, int quadro) {
-                retorno.avisar("nivel", numero(nome), "0.6");
-            }
-
-            @Override
             public void onDone(String nome) {
-                if (nome.endsWith(FIM)) retorno.avisar("calado", numero(nome), "");
+                tela.post(() -> leuPedaco(nome));
             }
 
             @Override
             public void onError(String nome) {
-                // Sem internet, a voz escolhida falha: tenta com a do próprio celular.
-                tela.post(() -> {
-                    if (numero(nome) != vez) return;
-                    if (daInternet && padrao != null) dizerCom(padrao, ultimo);
-                    else retorno.avisar("calado", vez, "");
-                });
-            }
-
-            private int numero(String nome) {
-                return Integer.parseInt(nome.replace(FIM, ""));
+                tela.post(() -> falhou(nome));
             }
         });
         temVoz = true;
@@ -109,29 +101,18 @@ class Voz implements RecognitionListener {
 
     /** A voz que você escolheu ou, se ela não existir mais, a padrão. */
     private Voice escolhida() {
-        Voice uma = vozes.get(guardado().optString("voz"));
+        Voice uma = vozes.get(guardada());
         return uma == null ? padrao : uma;
     }
 
-    private JSONObject guardado() {
-        try {
-            return new JSONObject(contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE)
-                    .getString("fala", "{}"));
-        } catch (JSONException erro) {
-            return new JSONObject();
-        }
+    private String guardada() {
+        return contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE).getString("quem fala", "");
     }
 
-    /** A escolha guardada, com o nome da voz que está em uso de verdade. */
-    String ajustes() {
-        JSONObject agora = guardado();
+    /** O nome da voz que está em uso de verdade. */
+    String emUso() {
         Voice uma = escolhida();
-        try {
-            agora.put("voz", uma == null ? "" : uma.getName());
-        } catch (JSONException impossivel) {
-            throw new IllegalStateException(impossivel);
-        }
-        return agora.toString();
+        return uma == null ? "" : uma.getName();
     }
 
     String vozes() {
@@ -164,31 +145,65 @@ class Voz implements RecognitionListener {
         return SpeechRecognizer.isRecognitionAvailable(contexto);
     }
 
+    /** O Android grava cada pedaço em um arquivo, e o Tocador dá a ele a voz do Ultron. */
     void dizer(String texto, int novaVez) {
         calar();
         vez = novaVez;
-        dizerCom(escolhida(), texto);
-    }
-
-    private void dizerCom(Voice quem, String texto) {
-        if (quem == null) {
+        pedacos = Metal.dividir(texto);
+        Voice quem = escolhida();
+        if (quem == null || pedacos.isEmpty()) {
             retorno.avisar("calado", vez, "");
             return;
         }
-        JSONObject ajustes = guardado();
-        ultimo = texto;
+        tocador = new Tocador(pedacos.size(),
+                (nivel) -> retorno.avisar("nivel", novaVez, nivel),
+                () -> tela.post(() -> acabou(novaVez)));
+        tocador.start();
+        pedir(quem, 0);
+    }
+
+    private void pedir(Voice quem, int primeiro) {
+        tentativa++;
         daInternet = quem.isNetworkConnectionRequired();
         leitor.stop();
         leitor.setVoice(quem);
-        leitor.setPitch((float) ajustes.optDouble("tom", 1));
-        leitor.setSpeechRate((float) ajustes.optDouble("ritmo", 1));
-        // O Android limita o tamanho de cada leitura; textos longos vão em partes.
-        int limite = TextToSpeech.getMaxSpeechInputLength() - 1;
-        for (int i = 0; i == 0 || i < texto.length(); i += limite) {
-            boolean ultima = i + limite >= texto.length();
-            leitor.speak(texto.substring(i, Math.min(texto.length(), i + limite)),
-                    TextToSpeech.QUEUE_ADD, null, vez + (ultima ? FIM : ""));
+        for (int i = primeiro; i < pedacos.size(); i++) {
+            leitor.synthesizeToFile(pedacos.get(i), new Bundle(), arquivo(i), tentativa + " " + i);
         }
+    }
+
+    private File arquivo(int pedaco) {
+        return new File(contexto.getCacheDir(), "fala-" + tentativa + "-" + pedaco + ".wav");
+    }
+
+    /** O número do pedaço, ou -1 se ele for de uma leitura que já foi interrompida. */
+    private int pedaco(String nome) {
+        String[] partes = nome.split(" ");
+        return tocador != null && partes[0].equals(String.valueOf(tentativa))
+                ? Integer.parseInt(partes[1]) : -1;
+    }
+
+    private void leuPedaco(String nome) {
+        int numero = pedaco(nome);
+        if (numero >= 0) tocador.receber(arquivo(numero));
+    }
+
+    private void falhou(String nome) {
+        int numero = pedaco(nome);
+        if (numero < 0) return;
+        // Sem internet, a voz escolhida falha: continua com a do próprio celular.
+        if (daInternet && padrao != null) {
+            pedir(padrao, numero);
+            return;
+        }
+        calar();
+        retorno.avisar("calado", vez, "");
+    }
+
+    private void acabou(int qual) {
+        if (qual != vez || tocador == null) return;
+        calar();
+        retorno.avisar("calado", vez, "");
     }
 
     void ouvir(int novaVez) {
@@ -207,10 +222,22 @@ class Voz implements RecognitionListener {
     /** Para de ouvir e de falar. */
     void calar() {
         leitor.stop();
+        if (tocador != null) {
+            tocador.parar();
+            tocador = null;
+            tentativa++;
+            apagarSobras();
+        }
         if (escuta == null) return;
         escuta.cancel();
         escuta.destroy();
         escuta = null;
+    }
+
+    private void apagarSobras() {
+        File[] sobras = contexto.getCacheDir().listFiles((pasta, nome) -> nome.startsWith("fala-"));
+        if (sobras == null) return;
+        for (File uma : sobras) uma.delete();
     }
 
     void encerrar() {

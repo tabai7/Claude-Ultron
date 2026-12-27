@@ -618,32 +618,35 @@ def leu(texto):
     return "LEU:" in registro and texto in registro.split("LEU:", 1)[1]
 
 
-def usou_voz(nome, tom, ritmo):
+def usou_voz(nome):
     registro = adb("logcat", "-d", "-s", "AltoFalante").decode(errors="replace")
-    return f"VOZ: pt-br-x-abc-{nome} {tom} {ritmo}" in registro
+    return f"VOZ: pt-br-x-abc-{nome}" in registro
 
 
 def testar_escolha_da_voz():
-    adb("logcat", "-c")
     tocar(esperar("Voz", tipo="Button"))
     esperar("Pela internet")
     foto("4-escolher-voz")
-    tocar(esperar("Estilo Ultron", tipo="Button"))
-    esperar_que(lambda: usou_voz("local", 80, 90), "não mudou o tom e o ritmo")
-    # A voz da internet é a última da lista, que pode estar fora da tela.
-    adb("shell", "input", "swipe", "360", "900", "360", "600", "400")
-    time.sleep(1)
-    tocar([n for n in elementos() if n.get("class", "").endswith("RadioButton")][-1])
-    esperar_que(lambda: usou_voz("network", 80, 90), "não usou a voz escolhida")
     adb("logcat", "-c")
-    tocar(esperar("Natural", tipo="Button"))
-    esperar_que(lambda: usou_voz("network", 100, 100), "não guardou a voz escolhida")
-    esperar_que(
-        lambda: usou_voz("local", 100, 100), "sem internet, não voltou à voz do celular"
-    )
+    vozes = [n for n in elementos() if n.get("class", "").endswith("RadioButton")]
+    tocar(vozes[0])
+    esperar_que(lambda: usou_voz("local"), "não falou com a voz do celular")
+    assert not usou_voz("network"), "usou a internet sem você escolher"
+    esperar_que(lambda: not falas_guardadas(), "a leitura não terminou")
+    tocar(vozes[-1])
+    esperar_que(lambda: usou_voz("network"), "não usou a voz escolhida")
+    adb("logcat", "-c")
+    tocar(vozes[-1])
+    esperar_que(lambda: usou_voz("network"), "não guardou a voz escolhida")
+    esperar_que(lambda: usou_voz("local"), "sem internet, não voltou à voz do celular")
     tocar(esperar("Fechar", tipo="Button"))
     esperar("Em espera")
-    print("ok: escolhe a voz, o tom e o ritmo, e volta à voz do celular sem internet")
+    esperar_que(lambda: not falas_guardadas(), "deixou áudio guardado no celular")
+    print("ok: escolhe quem fala e volta à voz do celular quando falta internet")
+
+
+def falas_guardadas():
+    return b"fala-" in adb("shell", "su", "0", "ls", "/data/data/app.ultron/cache")
 
 
 def app_fechado():

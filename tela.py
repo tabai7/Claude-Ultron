@@ -35,6 +35,7 @@ import celular
 import comandos
 import conversa
 import copias
+import locutor
 import memorias
 import permissoes
 import resumo
@@ -335,6 +336,10 @@ class Atendente(BaseHTTPRequestHandler):
                 desde = filtros.get("desde", ["0"])[0]
                 desde = int(desde[:9]) if desde.isdecimal() else 0
                 self.mostrar_estado(desde, filtros.get("marca", [""])[0])
+        elif self.path == "/api/vozes":
+            if self.autorizado():
+                with closing(banco.abrir()) as dados:
+                    self.responder(200, locutor.listar(dados))
         elif self.path == "/ultron.apk":
             if self.autorizado():
                 self.entregar_aplicativo()
@@ -404,6 +409,12 @@ class Atendente(BaseHTTPRequestHandler):
                 self.responder(200, resposta)
             elif self.path == "/api/chave":
                 self.enviar_chave()
+            elif self.path == "/api/falar":
+                self.falar(str(dados["texto"]))
+            elif self.path == "/api/voz":
+                with closing(banco.abrir()) as guardados:
+                    locutor.escolher(guardados, str(dados["voz"])[:300])
+                self.responder(200, {"ok": True})
             elif self.path == "/api/permissao":
                 valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])
                 self.responder(200 if valeu else 409, {"valeu": valeu})
@@ -422,6 +433,18 @@ class Atendente(BaseHTTPRequestHandler):
         finally:
             self.assistente.ocupado.release()
         self.responder(200, {"chave": chave})
+
+    def falar(self, texto):
+        """Devolve o som de um pedaço da resposta, para a página tocar."""
+        if not 0 < len(texto) <= 2 * locutor.PEDACO:
+            raise ValueError
+        try:
+            with closing(banco.abrir()) as dados:
+                som = locutor.ler(dados, texto)
+        except locutor.SemVoz as erro:
+            self.responder(503, {"erro": str(erro)})
+            return
+        self.responder(200, som, "audio/wav")
 
     def receber_mensagem(self, texto, *dados):
         if not texto:

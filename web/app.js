@@ -622,6 +622,7 @@ prepararVoz();
 mostrarHora();
 setInterval(mostrarHora, 1000);
 if (acesso) atualizar(); else mostrarEntrada();
+voz.preparar();
 // Mantém o notebook e o celular iguais. Com a tela escondida, o notebook consulta
 // menos e o celular para, para poupar bateria e dados.
 let ultimaConsulta = 0;

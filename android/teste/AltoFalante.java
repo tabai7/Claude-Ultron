@@ -9,6 +9,7 @@ import android.speech.tts.Voice;
 import android.util.Log;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
@@ -36,8 +37,8 @@ public class AltoFalante extends TextToSpeechService {
     public List<Voice> onGetVoices() {
         Locale brasil = new Locale("pt", "BR");
         return Arrays.asList(
-                new Voice(NOME + "local", brasil, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, false, null),
-                new Voice(NOME + "network", brasil, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, true, null));
+                new Voice(NOME + "local", brasil, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, false, new HashSet<>()),
+                new Voice(NOME + "network", brasil, Voice.QUALITY_NORMAL, Voice.LATENCY_NORMAL, true, new HashSet<>()));
     }
 
     @Override
@@ -70,7 +71,8 @@ public class AltoFalante extends TextToSpeechService {
             return;
         }
         som.start(16000, AudioFormat.ENCODING_PCM_16BIT, 1);
-        som.audioAvailable(new byte[1024], 0, 1024);
+        byte[] silencio = new byte[1024];
+        for (int i = 0; i < 16; i++) som.audioAvailable(silencio, 0, silencio.length);
         som.done();
     }
 }

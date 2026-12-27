@@ -785,13 +785,13 @@ public class Principal extends Activity {
         }
 
         @JavascriptInterface
-        public String ajustesDaVoz() {
-            return voz.ajustes();
+        public String vozEmUso() {
+            return voz.emUso();
         }
 
         @JavascriptInterface
-        public void ajustarVoz(String ajustes) {
-            dados.edit().putString("fala", ajustes).apply();
+        public void escolherVoz(String nome) {
+            dados.edit().putString("quem fala", nome).apply();
         }
 
         /** Durante a conversa por voz, a tela não se apaga sozinha. */

@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 
 import alertas
 import atalhos
+import locutor
 import notebook
 import resumo
 import som
@@ -149,7 +150,7 @@ def fazer(banco, item):
         alertas.criar(banco, datetime.now(), f"Rotina: {tipo} o notebook", texto)
         return texto
     texto = resumo.bom_dia(banco)
-    som.falar(texto)
+    locutor.falar(banco, texto)
     return texto
 
 

@@ -1,35 +1,16 @@
-"""Controla o volume e a música do notebook, e lê textos em voz alta.
+"""Controla o volume e a música do notebook.
 
 O Ultron aperta as mesmas teclas de som que existem no teclado. Por isso, funciona com
 qualquer programa de música, mas ele não consegue ver o volume nem o que está tocando.
 """
 
 import ctypes
-import os
-import subprocess
 import sys
 
 # Os números que o Windows dá a cada tecla.
 MUDO, DIMINUIR, AUMENTAR, PROXIMA, ANTERIOR = 0xAD, 0xAE, 0xAF, 0xB0, 0xB1
 TOCAR_OU_PAUSAR = 0xB3
 PASSO = 2  # cada toque muda o volume em 2%
-
-# Lê com uma voz em português, se houver. O texto vai por uma variável, e nunca dentro do
-# comando, para que nada escrito em uma tarefa possa virar uma ordem para o Windows.
-LEITURA = """
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Speech
-$leitor = New-Object System.Speech.Synthesis.SpeechSynthesizer
-$voz = $leitor.GetInstalledVoices() | Where-Object {
-  $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $env:ULTRON_LINGUA
-} | Select-Object -First 1
-if (-not $voz) { exit 3 }
-$leitor.SelectVoice($voz.VoiceInfo.Name)
-if ($env:ULTRON_ARQUIVO) { $leitor.SetOutputToWaveFile($env:ULTRON_ARQUIVO) }
-$leitor.Speak($env:ULTRON_TEXTO)
-$leitor.Dispose()
-"""
-SEM_JANELA = 0x08000000  # não pisca uma janela preta na tela
 
 ACOES = ("volume", "aumentar", "diminuir", "mudo", "pausar", "proxima", "anterior")
 
@@ -66,24 +47,6 @@ def executar(acao, valor=0):
         return "Apertei a tecla de tocar e pausar do notebook."
     apertar(PROXIMA if acao == "proxima" else ANTERIOR)
     return f"Apertei a tecla de música {acao.replace('proxima', 'próxima')}."
-
-
-def falar(texto, lingua="pt", arquivo=""):
-    """Lê o texto em voz alta, sem esperar terminar. Devolve o processo, ou None."""
-    if sys.platform != "win32":
-        return None
-    dados = {
-        "ULTRON_TEXTO": texto[:3000],
-        "ULTRON_LINGUA": lingua,
-        "ULTRON_ARQUIVO": arquivo,
-    }
-    return subprocess.Popen(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", LEITURA],
-        env={**os.environ, **dados},
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        creationflags=SEM_JANELA,
-    )
 
 
 def tocar_aviso():

@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 import alertas
 import banco
 import inicio
+import locutor
 import notebook
 import resumo
 import rotinas
@@ -75,7 +76,7 @@ class Vigia:
         quando = datetime.fromisoformat(f"{agora:%Y-%m-%d}T{hora}")
         # Se o notebook estava suspenso, não começa a falar horas depois.
         if self.anterior < quando <= agora <= quando + rotinas.ATRASO:
-            som.falar(resumo.bom_dia(dados))
+            locutor.falar(dados, resumo.bom_dia(dados))
 
     def conferir_notebook(self, dados, agora):
         """Avisa uma vez quando a bateria está fraca ou o disco está quase cheio."""
