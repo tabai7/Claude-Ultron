@@ -232,8 +232,9 @@ def criar_ferramentas(
         Cada item é: o nome de um atalho da lista; um endereço completo, com https://;
         "som 0" para silenciar, ou outro volume; "timer 25", em minutos; "bom dia" para
         contar o dia em voz alta; ou "bloquear". Com a hora, em HH:MM, ela começa
-        sozinha. Em dias, use "todo dia", "dias úteis", "fim de semana" ou os nomes, como
-        "segunda, quarta". O nome é uma palavra, como estudo. O programa pede permissão.
+        sozinha. Em dias, use "todo dia", "dias úteis", "fim de semana", os nomes, como
+        "segunda, quarta", ou "hoje", "amanhã" e "uma vez" se for para fazer só uma vez.
+        O nome é uma palavra, como estudo. O programa pede permissão.
         """
         if motivo := rotinas.problema(nome, itens):
             return f"Nada foi salvo. {motivo}"
@@ -260,8 +261,17 @@ def criar_ferramentas(
         )
         if hora and horario is None:
             return None, None, "hora inválida. Use HH:MM."
+        if horario and not dias:
+            # Sem isto, um pedido para amanhã poderia virar um de todos os dias.
+            return None, None, "diga os dias: todo dia, amanhã, uma vez ou outro."
+        if rotinas.ja_passou(horario, quais):
+            return (
+                None,
+                None,
+                f"hoje já passou das {horario}. Pergunte o que ele prefere.",
+            )
         if quais is None:
-            return None, None, "em dias, use todo dia, dias úteis ou os nomes dos dias."
+            return None, None, "em dias, use todo dia, dias úteis, uma vez ou os nomes."
         return horario, quais, ""
 
     def marcar_rotina(nome: str, hora: str = "", dias: str = "") -> str:
@@ -561,6 +571,9 @@ def criar_ferramentas(
 
         Em acao, use bloquear, suspender, desligar, reiniciar ou cancelar (desiste de
         desligar).
+
+        A ação acontece agora. Para bloquear em um horário, use criar_rotina. Desligar,
+        suspender e reiniciar não podem ser marcados: explique isso, sem fazer agora.
         """
         if acao not in notebook.ENERGIA:
             return notebook.energia(acao)

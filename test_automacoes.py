@@ -117,6 +117,8 @@ class TesteModos(Base):
             "aos fins de semana": "56",
             "toda segunda-feira e quarta": "02",
             "sábados, terça": "15",
+            "amanhã": (date.today() + timedelta(days=1)).isoformat(),
+            "uma vez": rotinas.UMA_VEZ,
             "natal": None,
         }.items():
             self.assertEqual(rotinas.ler_dias(texto), esperado, texto)
@@ -139,6 +141,23 @@ class TesteModos(Base):
         self.assertEqual(prontas(segunda + timedelta(days=2, minutes=20)), [])
         self.assertEqual(prontas(segunda + timedelta(days=5)), [])  # sábado
 
+    def test_uma_vez_so(self):
+        self.comando("/modo estudo: google")
+        self.assertIn("Nada mudou", self.comando("/modo estudo às 0h hoje"))
+        amanha = date.today() + timedelta(days=1)
+        for quando in ("uma vez", "amanhã"):  # às 0h de hoje já passou
+            texto = self.comando(f"/modo estudo às 0h {quando}")
+            self.assertIn(f"só em {amanha:%d/%m}", texto)
+            hora = datetime.combine(amanha, datetime.min.time())
+            hoje = hora - timedelta(days=1)
+            self.assertEqual(rotinas.na_hora(self.banco, hoje), [])
+            self.assertEqual(rotinas.na_hora(self.banco, hora), ["estudo"])
+            self.assertEqual(self.horario(), (None, None))
+        # O notebook ficou desligado naquele dia: a rotina não começa em outro.
+        self.comando("/modo estudo às 0h amanhã")
+        self.assertEqual(rotinas.na_hora(self.banco, hora + timedelta(days=7)), [])
+        self.assertEqual(self.horario(), (None, None))
+
     def test_hora_que_ja_passou_fica_para_o_proximo_dia(self):
         self.comando("/modo estudo: google")
         agora = datetime.now()
@@ -156,6 +175,8 @@ class TesteModos(Base):
         self.usar("marcar_rotina", "estudo", "")
         self.assertEqual(self.horario(), (None, None))
         self.assertEqual(len(self.pedidos), 3)
+        self.assertIn("diga os dias", self.usar("marcar_rotina", "estudo", "9:00"))
+        self.assertIn("já passou", self.usar("marcar_rotina", "estudo", "0:00", "hoje"))
         self.assertIn("inválida", self.usar("marcar_rotina", "estudo", "manhã"))
         self.assertEqual(len(self.pedidos), 3)
 

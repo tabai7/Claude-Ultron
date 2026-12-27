@@ -185,6 +185,13 @@ já leva os próximos 7 dias.
 
 - `resumo` mostra o de hoje na hora.
 - `resumo 07:30` muda o horário e `resumo nunca` desliga.
+- `minha cidade é Recife` põe o clima no resumo e `cidade: nunca` tira. Com o clima, o aviso
+  chega todo dia.
+- `resumo falado` faz o notebook ler o resumo na hora dele, com a janela do Ultron aberta.
+  `resumo mudo` desliga. O Windows precisa de uma voz em português, que já vem no Windows em
+  português.
+- `bom dia` conta o seu dia. Pelo botão Falar, a resposta também é falada.
+- No celular, o aviso "Seu dia" tem o botão **Ouvir**.
 
 ## Lembretes
 
@@ -192,15 +199,22 @@ Peça "me avisa às 15h para ligar para o banco" ou use `hora`. Uma tarefa com p
 sem horário aparece no resumo do dia. Nos dias sem resumo, o celular avisa às 9 da manhã.
 
 **No celular**, o próprio Android dá o aviso na hora certa, com o aplicativo fechado e o
-notebook desligado. Na primeira vez, permita os avisos. O celular recebe a lista quando
-o aplicativo está aberto e conectado ao notebook. Por isso, depois de criar ou concluir
-algo só no notebook, abra o aplicativo em casa para ele se atualizar. Tarefas repetidas
+notebook desligado. Na primeira vez, permita os avisos. O celular recebe a lista do
+notebook quando os dois se encontram. Depois de criar ou concluir
+algo só no notebook, abra o aplicativo ou espere: fechado, ele olha as novidades sozinho a
+cada 15 minutos, mais ou menos. Tarefas repetidas
 já levam as próximas vezes, então continuam avisando em uma viagem.
 
 Alguns celulares economizam bateria fechando aplicativos. Se um aviso não tocar, procure
 nas configurações do Android a bateria do Ultron e escolha "Sem restrições".
 
 **No notebook**, o lembrete aparece na conversa enquanto a tela estiver aberta.
+
+**Ao chegar em casa:** peça "quando eu chegar em casa, me lembra de regar as plantas". O
+celular avisa ao voltar para o seu Wi-Fi depois de pelo menos 20 minutos fora. Ele não usa a
+sua localização: sabe que está em casa porque encontrou o seu notebook no Wi-Fi. Por isso, o
+notebook precisa estar ligado, com o Ultron aberto. O aviso se repete a cada chegada, até
+você concluir a tarefa.
 
 ## Quando o Gemini está lotado
 
@@ -317,18 +331,44 @@ para tudo, até ser aberto de novo.
 
 Se você mudar a pasta do Ultron de lugar, use `claude` outra vez.
 
-## Rotinas
+## Modos e rotinas
 
-Uma rotina abre vários sites e programas de uma vez. Peça "cria uma rotina de estudo que
-abre o youtube e o bloco de notas" ou use o comando:
+Um modo, ou rotina, faz várias coisas de uma vez. Peça "cria um modo estudo que silencia o
+som, abre o google e liga um timer de 25 minutos", ou escreva:
 
 ```
-/rotina estudo: youtube, bloco de notas, https://www.exemplo.com.br
+modo estudo: som 0, google, https://www.exemplo.com.br, timer 25
 ```
 
-Depois, `rotina estudo` ou "abre a rotina de estudo". Cada uma tem até 6 itens, que são
-nomes das listas de `atalhos.py` ou endereços com `https://`. `rotinas` mostra todas e
-`rotina estudo: nunca` apaga. Tudo abre no notebook, mesmo com o pedido vindo do celular.
+Depois, `modo estudo` liga, `modos` mostra todos e `modo estudo: nunca` apaga. Tudo acontece
+no notebook, mesmo com o pedido vindo do celular. Cada item pode ser:
+
+- um nome das listas de `atalhos.py` ou um endereço com `https://` (até 6);
+- `som 0` para silenciar, ou outro volume;
+- `timer 25`, em minutos;
+- `bom dia`, que conta o seu dia em voz alta;
+- `bloquear`, que bloqueia o notebook.
+
+**Com horário**, ele começa sozinho: `modo estudo às 8h dias úteis`. Também valem `todo dia`,
+`fim de semana`, `segunda e quarta`, `hoje`, `amanhã` e `uma vez`. `modo estudo sem horário`
+desfaz. A janela do Ultron precisa estar aberta no notebook. Se ele estiver suspenso ou
+desligado, o modo ainda começa com até 15 minutos de atraso; depois disso, fica para a
+próxima vez. Não dá para marcar desligar, suspender ou reiniciar.
+
+## Timer
+
+`timer 25` avisa no notebook e no celular. O celular fechado só fica sabendo de um timer do
+notebook quando olha as novidades, a cada 15 minutos mais ou menos: um timer curto pode
+chegar atrasado lá. No aplicativo, "timer de 5 minutos" usa o relógio do próprio Android.
+
+## Avisos do notebook
+
+Com a janela aberta, o Ultron avisa no notebook e no celular quando a bateria chega a 20% e a
+10% fora da tomada, e quando restam menos de 5 GB no disco.
+
+O celular fechado pergunta por novidades a cada 15 minutos, ou a cada 30 nos dados móveis. O
+Android pode atrasar mais para economizar bateria. Fora de casa, isso depende da rede
+particular de "Fora de casa".
 
 ## Volume e música
 
@@ -402,7 +442,7 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
 `permissões`. Pedem permissão, na conversa: apagar tarefas e fatos, guardar o que leu em uma foto,
-criar rotinas, abrir sites e programas fora da lista, procurar, ler, criar ou mover
+criar rotinas e marcar horários, abrir sites e programas fora da lista, procurar, ler, criar ou mover
 arquivos, ver a agenda ou a tela, mexer na energia do notebook, usar as conexões e tudo do
 GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.
 
@@ -440,3 +480,5 @@ antes do envio, mas não reconhece todos. Chaves ficam só no arquivo `.env`.
 - [x] 17. Resumo do dia, rotinas, som, agenda, PDF, foto que vira tarefa e desfazer
 - [x] 18. Conexões MCP e API, mudanças no GitHub, controle do notebook e do celular e
   Ultron dentro do Claude
+- [x] 19. Comandos sem barra, modos com horário, timer, clima e voz no resumo, avisos do
+  notebook e lembretes ao chegar em casa

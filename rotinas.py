@@ -6,7 +6,7 @@ dia em voz alta ou bloquear o notebook. Com horário, começa sozinha.
 
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import alertas
 import atalhos
@@ -20,11 +20,14 @@ LIMITE_ITENS = 10
 ATRASO = timedelta(minutes=15)  # depois disso, a rotina fica para o próximo dia
 ACOES = "som 0 a 100, timer e os minutos, bom dia, ou bloquear"
 
+# Os dias são guardados como números, em que segunda é 0, ou como uma data, se for só uma vez.
 UTEIS, FIM_DE_SEMANA, TODOS = "01234", "56", "0123456"
+UMA_VEZ = "uma vez"
 NOMES_DOS_DIAS = {
     UTEIS: "dias úteis",
     FIM_DE_SEMANA: "fim de semana",
     TODOS: "todos os dias",
+    UMA_VEZ: "uma vez",
 }
 
 
@@ -158,6 +161,10 @@ def ler_dias(texto):
         return UTEIS
     if texto in ("fim semana", "fins semana", "todo fim semana"):
         return FIM_DE_SEMANA
+    if texto in (UMA_VEZ, "so uma vez"):
+        return UMA_VEZ
+    if texto in ("hoje", "so hoje", "amanha", "so amanha"):
+        return (date.today() + timedelta(days="amanha" in texto)).isoformat()
     nomes = [atalhos.sem_acentos(dia) for dia in tarefas.DIAS]
     dias = set()
     for palavra in texto.split():
@@ -171,7 +178,15 @@ def ler_dias(texto):
 
 
 def nome_dos_dias(dias):
+    if "-" in dias:
+        return f"só em {date.fromisoformat(dias):%d/%m}"
     return NOMES_DOS_DIAS.get(dias) or ", ".join(tarefas.DIAS[int(um)] for um in dias)
+
+
+def ja_passou(hora, dias):
+    """Diz se o pedido era só para hoje, em uma hora que já foi."""
+    agora = datetime.now()
+    return bool(hora) and dias == f"{agora:%Y-%m-%d}" and hora <= f"{agora:%H:%M}"
 
 
 def marcar(banco, nome, hora, dias=TODOS):
@@ -180,8 +195,14 @@ def marcar(banco, nome, hora, dias=TODOS):
     if chave not in dict(listar(banco)):
         return f"Não tenho a rotina {nome}."
     agora = datetime.now()
+    hoje = f"{agora:%Y-%m-%d}"
+    passou = hora is not None and hora <= f"{agora:%H:%M}"
+    if ja_passou(hora, dias):
+        return f"Nada mudou: hoje já passou das {hora}."
+    if hora and dias == UMA_VEZ:
+        dias = (agora + timedelta(days=passou)).date().isoformat()
     # Se a hora de hoje já passou, a primeira vez é no próximo dia.
-    ultima = f"{agora:%Y-%m-%d}" if hora and hora <= f"{agora:%H:%M}" else None
+    ultima = hoje if passou else None
     with banco:
         banco.execute(
             "UPDATE rotinas SET hora = ?, dias = ?, ultima = ? WHERE nome = ?",
@@ -200,14 +221,20 @@ def na_hora(banco, agora):
     hoje = f"{agora:%Y-%m-%d}"
     consulta = (
         "SELECT nome, hora FROM rotinas WHERE hora IS NOT NULL "
-        "AND instr(dias, ?) AND ultima IS NOT ?"
+        "AND (dias = ? OR dias NOT LIKE '%-%' AND instr(dias, ?)) AND ultima IS NOT ?"
     )
     prontas = [
         nome
-        for nome, hora in banco.execute(consulta, (str(agora.weekday()), hoje))
+        for nome, hora in banco.execute(consulta, (hoje, str(agora.weekday()), hoje))
         if timedelta(0) <= agora - tarefas.momento(hoje, hora) <= ATRASO
     ]
     with banco:
         for nome in prontas:
             banco.execute("UPDATE rotinas SET ultima = ? WHERE nome = ?", (hoje, nome))
+        # As de uma vez só perdem o horário depois de começar ou de o dia passar.
+        banco.execute(
+            "UPDATE rotinas SET hora = NULL, dias = NULL "
+            "WHERE dias LIKE '%-%' AND (dias < ? OR dias = ultima)",
+            (hoje,),
+        )
     return prontas
