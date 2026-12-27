@@ -11,6 +11,7 @@
   <script src="voz.js" defer></script>
   <script src="app.js" defer></script>
   <script src="limites.js" defer></script>
+  <script src="timbre.js" defer></script>
 </head>
 <body data-estado="espera">
   <!-- O holograma ocupa a tela toda; o "palco" diz onde fica o centro dele. -->
@@ -36,7 +37,7 @@
       <button id="atualizar" class="principal" hidden>Atualizar aplicativo</button>
       <button id="avisos" hidden>Ativar avisos</button>
       <button id="abrir-limites" hidden>Sem limites</button>
-      <button id="voz" aria-pressed="false" hidden>Voz desligada</button>
+      <button id="voz" hidden>Voz</button>
       <button id="ver-tarefas" aria-expanded="false" aria-controls="painel">Tarefas <b id="total"></b></button>
       <div class="relogio">
         <time id="hora"></time>
@@ -78,6 +79,24 @@
     <h2 id="titulo-limites">Sem limites</h2>
     <ul id="lista-limites"></ul>
     <button id="fechar-limites">Fechar</button>
+  </dialog>
+
+  <dialog id="painel-voz" aria-labelledby="titulo-voz">
+    <h2 id="titulo-voz">Voz</h2>
+    <div class="rolar">
+      <label><input id="ler-tudo" type="checkbox">Ler também as respostas do que eu escrevo</label>
+      <div id="regular-voz">
+        <div class="botoes">
+          <button id="estilo-ultron">Estilo Ultron</button>
+          <button id="estilo-natural">Natural</button>
+        </div>
+        <label class="ajuste" for="tom-voz">Tom <span>grave</span><input id="tom-voz" type="range" min="0.5" max="1.5" step="0.1"><span>agudo</span></label>
+        <label class="ajuste" for="ritmo-voz">Ritmo <span>lento</span><input id="ritmo-voz" type="range" min="0.6" max="1.6" step="0.1"><span>rápido</span></label>
+        <div id="vozes" role="radiogroup" aria-labelledby="titulo-voz"></div>
+      </div>
+      <p id="voz-antiga">Para escolher a voz, instale a versão nova do aplicativo.</p>
+    </div>
+    <button id="fechar-voz">Fechar</button>
   </dialog>
 
   <dialog id="permissao" aria-labelledby="titulo-permissao">

@@ -324,6 +324,18 @@ jobs:
             Select-Object -First 1 -ExpandProperty Name | Tee-Object -Variable edge
           Stop-Process $tela
           if (-not $edge) { throw "O Edge não abriu" }
+      - name: Ver as vozes que o Edge oferece
+        shell: bash
+        run: |
+          mkdir -p vozes && cat > vozes/index.html <<'FIM'
+          <meta charset="utf-8"><pre id="saida">nada</pre><script>
+          const listar = () => { document.getElementById("saida").textContent = speechSynthesis.getVoices()
+            .filter((uma) => /^pt/i.test(uma.lang)).map((uma) => [uma.name, uma.lang, uma.localService, uma.voiceURI].join(" | ")).join("\n") || "nenhuma"; };
+          speechSynthesis.onvoiceschanged = listar; listar();
+          </script>
+          FIM
+          "/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless=new --virtual-time-budget=8000 \
+            --user-data-dir="$(cygpath -w "$RUNNER_TEMP/edge")" --dump-dom "file:///$(cygpath -m "$PWD")/vozes/index.html" 2>/dev/null | cat
       - name: Abrir com o Windows, sem perguntas, e mostrar a janela depois
         run: |
           .venv\Scripts\python.exe -c "import inicio; print(inicio.abrir_com_o_windows(True)); assert inicio.abre_com_o_windows()"

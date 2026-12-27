@@ -778,6 +778,22 @@ public class Principal extends Activity {
             return voz.podeFalar();
         }
 
+        /** As vozes em português do Brasil deste celular. */
+        @JavascriptInterface
+        public String vozes() {
+            return voz.vozes();
+        }
+
+        @JavascriptInterface
+        public String ajustesDaVoz() {
+            return voz.ajustes();
+        }
+
+        @JavascriptInterface
+        public void ajustarVoz(String ajustes) {
+            dados.edit().putString("fala", ajustes).apply();
+        }
+
         /** Durante a conversa por voz, a tela não se apaga sozinha. */
         @JavascriptInterface
         public void ouvir(int vez) {

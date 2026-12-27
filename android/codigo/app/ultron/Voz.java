@@ -3,6 +3,8 @@ package app.ultron;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -12,7 +14,13 @@ import android.speech.tts.Voice;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentSkipListMap;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Ouve o que você fala e lê as respostas, com os serviços de voz do próprio Android. Só
@@ -32,7 +40,12 @@ class Voz implements RecognitionListener {
     private final Retorno retorno;
     private final TextToSpeech leitor;
     private SpeechRecognizer escuta;
+    private final Handler tela = new Handler(Looper.getMainLooper());
+    private final Map<String, Voice> vozes = new ConcurrentSkipListMap<>();
+    private volatile Voice padrao;
     private volatile boolean temVoz;
+    private boolean daInternet;
+    private String ultimo = "";
     private int vez;
 
     Voz(Context contexto, Retorno retorno) {
@@ -43,10 +56,14 @@ class Voz implements RecognitionListener {
 
     private void prepararLeitor(int situacao) {
         if (situacao != TextToSpeech.SUCCESS) return;
-        Voice escolhida = acharVoz();
-        if (escolhida == null) return;
-        leitor.setVoice(escolhida);
-        leitor.setPitch(0.7f);
+        Set<Voice> todas = leitor.getVoices();
+        if (todas != null) {
+            for (Voice uma : todas) {
+                if (brasileira(uma)) vozes.put(uma.getName(), uma);
+            }
+        }
+        padrao = acharPadrao();
+        if (vozes.isEmpty() && padrao == null) return;
         leitor.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override
             public void onStart(String nome) {
@@ -64,7 +81,12 @@ class Voz implements RecognitionListener {
 
             @Override
             public void onError(String nome) {
-                retorno.avisar("calado", numero(nome), "");
+                // Sem internet, a voz escolhida falha: tenta com a do próprio celular.
+                tela.post(() -> {
+                    if (numero(nome) != vez) return;
+                    if (daInternet && padrao != null) dizerCom(padrao, ultimo);
+                    else retorno.avisar("calado", vez, "");
+                });
             }
 
             private int numero(String nome) {
@@ -75,20 +97,58 @@ class Voz implements RecognitionListener {
         retorno.avisar("pronta", 0, "");
     }
 
-    /** Procura uma voz em português do Brasil que funcione sem enviar o texto a ninguém. */
-    private Voice acharVoz() {
+    /** Procura uma voz que funcione sem enviar o texto a ninguém. */
+    private Voice acharPadrao() {
         Voice preferida = leitor.getDefaultVoice();
-        if (serve(preferida)) return preferida;
-        Set<Voice> vozes = leitor.getVoices();
-        if (vozes == null) return null;
-        for (Voice uma : vozes) {
-            if (serve(uma)) return uma;
+        if (brasileira(preferida) && !preferida.isNetworkConnectionRequired()) return preferida;
+        for (Voice uma : vozes.values()) {
+            if (!uma.isNetworkConnectionRequired()) return uma;
         }
         return null;
     }
 
-    private static boolean serve(Voice voz) {
-        if (voz == null || voz.isNetworkConnectionRequired()) return false;
+    /** A voz que você escolheu ou, se ela não existir mais, a padrão. */
+    private Voice escolhida() {
+        Voice uma = vozes.get(guardado().optString("voz"));
+        return uma == null ? padrao : uma;
+    }
+
+    private JSONObject guardado() {
+        try {
+            return new JSONObject(contexto.getSharedPreferences("ultron", Context.MODE_PRIVATE)
+                    .getString("fala", "{}"));
+        } catch (JSONException erro) {
+            return new JSONObject();
+        }
+    }
+
+    /** A escolha guardada, com o nome da voz que está em uso de verdade. */
+    String ajustes() {
+        JSONObject agora = guardado();
+        Voice uma = escolhida();
+        try {
+            agora.put("voz", uma == null ? "" : uma.getName());
+        } catch (JSONException impossivel) {
+            throw new IllegalStateException(impossivel);
+        }
+        return agora.toString();
+    }
+
+    String vozes() {
+        JSONArray lista = new JSONArray();
+        try {
+            for (Voice uma : vozes.values()) {
+                lista.put(new JSONObject().put("id", uma.getName())
+                        .put("internet", uma.isNetworkConnectionRequired()));
+            }
+        } catch (JSONException impossivel) {
+            throw new IllegalStateException(impossivel);
+        }
+        return lista.toString();
+    }
+
+    private static boolean brasileira(Voice voz) {
+        if (voz == null) return false;
         Set<String> recursos = voz.getFeatures();
         if (recursos != null && recursos.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) return false;
         // Alguns fabricantes escrevem "por" e "BRA" em vez de "pt" e "BR".
@@ -97,7 +157,7 @@ class Voz implements RecognitionListener {
     }
 
     boolean podeFalar() {
-        return temVoz;
+        return temVoz && escolhida() != null;
     }
 
     boolean podeOuvir() {
@@ -107,6 +167,21 @@ class Voz implements RecognitionListener {
     void dizer(String texto, int novaVez) {
         calar();
         vez = novaVez;
+        dizerCom(escolhida(), texto);
+    }
+
+    private void dizerCom(Voice quem, String texto) {
+        if (quem == null) {
+            retorno.avisar("calado", vez, "");
+            return;
+        }
+        JSONObject ajustes = guardado();
+        ultimo = texto;
+        daInternet = quem.isNetworkConnectionRequired();
+        leitor.stop();
+        leitor.setVoice(quem);
+        leitor.setPitch((float) ajustes.optDouble("tom", 1));
+        leitor.setSpeechRate((float) ajustes.optDouble("ritmo", 1));
         // O Android limita o tamanho de cada leitura; textos longos vão em partes.
         int limite = TextToSpeech.getMaxSpeechInputLength() - 1;
         for (int i = 0; i == 0 || i < texto.length(); i += limite) {

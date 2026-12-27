@@ -618,6 +618,34 @@ def leu(texto):
     return "LEU:" in registro and texto in registro.split("LEU:", 1)[1]
 
 
+def usou_voz(nome, tom, ritmo):
+    registro = adb("logcat", "-d", "-s", "AltoFalante").decode(errors="replace")
+    return f"VOZ: pt-br-x-abc-{nome} {tom} {ritmo}" in registro
+
+
+def testar_escolha_da_voz():
+    adb("logcat", "-c")
+    tocar(esperar("Voz", tipo="Button"))
+    esperar("Pela internet")
+    foto("4-escolher-voz")
+    tocar(esperar("Estilo Ultron", tipo="Button"))
+    esperar_que(lambda: usou_voz("local", 80, 90), "não mudou o tom e o ritmo")
+    # A voz da internet é a última da lista, que pode estar fora da tela.
+    adb("shell", "input", "swipe", "360", "900", "360", "600", "400")
+    time.sleep(1)
+    tocar([n for n in elementos() if n.get("class", "").endswith("RadioButton")][-1])
+    esperar_que(lambda: usou_voz("network", 80, 90), "não usou a voz escolhida")
+    adb("logcat", "-c")
+    tocar(esperar("Natural", tipo="Button"))
+    esperar_que(lambda: usou_voz("network", 100, 100), "não guardou a voz escolhida")
+    esperar_que(
+        lambda: usou_voz("local", 100, 100), "sem internet, não voltou à voz do celular"
+    )
+    tocar(esperar("Fechar", tipo="Button"))
+    esperar("Em espera")
+    print("ok: escolhe a voz, o tom e o ritmo, e volta à voz do celular sem internet")
+
+
 def app_fechado():
     """Encerra o aplicativo como o Android faz quando precisa de memória.
 
@@ -743,6 +771,8 @@ def main():
         esperar("Falar", tipo="Button")
         foto("4-voz")
         print("ok: ouviu, respondeu em voz alta e parou depois do silêncio")
+
+        testar_escolha_da_voz()
 
         # Agora com o reconhecimento do Google. Sem microfone, ele só ouve silêncio, mas
         # precisa aceitar o Ultron e terminar sem travar.

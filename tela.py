@@ -67,6 +67,7 @@ PAGINAS = {
     "/app.js": ("app.js", "text/javascript"),
     "/voz.js": ("voz.js", "text/javascript"),
     "/limites.js": ("limites.js", "text/javascript"),
+    "/timbre.js": ("timbre.js", "text/javascript"),
     "/nucleo.js": ("nucleo.js", "text/javascript"),
     "/estilo.css": ("estilo.css", "text/css"),
     "/icone.svg": ("icone.svg", "image/svg+xml"),

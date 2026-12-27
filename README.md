@@ -52,11 +52,15 @@ fica em silêncio ou toca em **Parar**. Na primeira vez, permita o uso do microf
 - Pela voz, ele pede autorização, mas você sempre responde nos botões. Assim, uma TV ou
   outra pessoa não consegue autorizar nada.
 - Se você parar no meio da frase, o texto fica no campo para corrigir e enviar.
-- "Voz ligada" faz o Ultron ler também as respostas do que você escreve.
+- No botão **Voz**, você escolhe quem fala, o tom e o ritmo, e ouve na hora. "Estilo Ultron"
+  deixa a voz grave e calma. A escolha vale só para aquele aparelho.
+- Ali também dá para ele ler as respostas do que você escreve.
 
 **Privacidade:** quem transforma a sua fala em texto é o serviço de voz do aparelho. O
 áudio costuma ser enviado ao Google, no celular, ou à Microsoft, no Edge. O Ultron só
-recebe o texto e não guarda o áudio. A leitura das respostas é feita no próprio aparelho.
+recebe o texto e não guarda o áudio. A leitura das respostas é feita no próprio aparelho,
+a não ser que você escolha uma das vozes "Pela internet": nesse caso, o texto de cada resposta
+vai para quem oferece a voz. Sem internet, ele volta sozinho para a voz do aparelho.
 
 Precisa de internet, de um microfone e de uma voz em português do Brasil, que já vem no
 Windows e no Android nesse idioma.

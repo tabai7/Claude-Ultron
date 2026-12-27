@@ -332,9 +332,7 @@ const vozLigada = () => (window.Aparelho?.vozLigada
   : localStorage.getItem("voz") === "sim");
 
 function prepararVoz() {
-  $("voz").hidden = !voz.podeFalar();
-  $("voz").textContent = vozLigada() ? "Voz ligada" : "Voz desligada";
-  $("voz").setAttribute("aria-pressed", vozLigada());
+  $("voz").hidden = !voz.podeFalar() && !voz.vozes().length;
   mudarBotao();
 }
 
@@ -610,13 +608,6 @@ $("reconectar").onclick = () => {
   window.Aparelho.reconectar();
 };
 $("atualizar").onclick = () => window.Aparelho.atualizar();
-$("voz").onclick = () => {
-  const ligar = !vozLigada();
-  if (window.Aparelho?.ligarVoz) window.Aparelho.ligarVoz(ligar);
-  else localStorage.setItem("voz", ligar ? "sim" : "nao");
-  pararVoz();
-  prepararVoz();
-};
 $("ver-tarefas").onclick = () => {
   const aberto = document.body.classList.toggle("com-tarefas");
   $("ver-tarefas").setAttribute("aria-expanded", aberto);
@@ -626,7 +617,6 @@ $("tarefas").onscroll = desenharFios;
 addEventListener("resize", desenharFios);
 document.fonts.ready.then(desenharFios);
 
-voz.aoMudar = prepararVoz;
 recuperarRascunho();
 prepararVoz();
 mostrarHora();

@@ -28,6 +28,7 @@ const voz = (() => {
   let leitura = null;
   let vigia = null;
   const LIMITE = 12000;
+  const ESPERA_DA_VOZ = 5000;
 
   function acabar(numero, ...dados) {
     if (numero !== vez || !terminar) return;
@@ -48,9 +49,41 @@ const voz = (() => {
     }, LIMITE);
   }
 
-  // Só usa vozes instaladas no próprio aparelho, para que a resposta não seja enviada a
-  // mais nenhum serviço.
-  const acharVoz = () => sintese?.getVoices().find((uma) => uma.localService && /^pt[-_]BR/i.test(uma.lang));
+  // As vozes da internet soam melhor, mas a resposta é enviada a quem as oferece. Por
+  // isso, só são usadas depois de você escolher uma delas no painel "Voz".
+  const PADRAO = { voz: "", tom: 1, ritmo: 1 };
+  const podeAjustar = !celular || Boolean(celular.vozes);
+
+  function ajustes() {
+    let guardado = null;
+    try {
+      guardado = JSON.parse(celular ? celular.ajustesDaVoz() : localStorage.getItem("fala"));
+    } catch { /* Um aplicativo antigo ou algo ilegível: usa o padrão. */ }
+    const agora = { ...PADRAO, ...guardado };
+    // Mostra qual voz está em uso, mesmo que você ainda não tenha escolhido.
+    if (!celular) agora.voz = acharVoz(agora.voz)?.voiceURI || "";
+    return agora;
+  }
+
+  const brasileiras = () => (sintese?.getVoices() || []).filter((uma) => /^pt[-_]BR/i.test(uma.lang));
+  function acharVoz(escolhida) {
+    const vozes = brasileiras();
+    const daqui = vozes.filter((uma) => uma.localService);
+    return vozes.find((uma) => uma.voiceURI === escolhida)
+      || daqui.find((uma) => /Daniel|Ant[oô]nio/.test(uma.name)) || daqui[0];
+  }
+
+  // "Microsoft Antonio Online (Natural) - Portuguese (Brazil)" vira "Antonio".
+  const nomeCurto = (nome) => nome.replace(/^(Microsoft|Google) | - .*$| Online| \(Natural\)|Multilingual/g, "").trim() || nome;
+
+  // O Android dá códigos, como "pt-br-x-afs-local", em vez de nomes.
+  function numerar(vozes) {
+    const codigo = (id) => id.replace(/-(local|network)$/, "");
+    const codigos = [...new Set(vozes.map((uma) => codigo(uma.id)))].sort();
+    return vozes
+      .map((uma) => ({ ...uma, nome: `Voz ${codigos.indexOf(codigo(uma.id)) + 1}` }))
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+  }
 
   function ouvirNoNavegador(numero) {
     let texto = "";
@@ -71,13 +104,31 @@ const voz = (() => {
     escuta.start();
   }
 
-  function dizerNoNavegador(texto, numero) {
+  function dizerNoNavegador(texto, numero, reserva = false) {
+    const { voz: escolhida, tom, ritmo } = ajustes();
+    const quem = acharVoz(reserva ? "" : escolhida);
+    let comecou = false;
     leitura = new SpeechSynthesisUtterance(texto);
-    leitura.voice = acharVoz();
+    leitura.voice = quem || null;
     leitura.lang = "pt-BR";
-    leitura.pitch = 0.7;
+    leitura.pitch = tom;
+    leitura.rate = ritmo;
+    leitura.onstart = () => { comecou = true; };
     leitura.onboundary = () => nucleo.vibrar(0.6);
-    leitura.onend = leitura.onerror = () => acabar(numero);
+    leitura.onend = () => acabar(numero);
+    // Sem internet, a voz escolhida pode falhar ou nunca começar: usa a do aparelho.
+    const desistir = () => {
+      if (numero !== vez || !terminar) return;
+      if (comecou || !quem || quem.localService || !acharVoz("")) return acabar(numero);
+      leitura.onend = leitura.onerror = null;
+      sintese.cancel();
+      dizerNoNavegador(texto, numero, true);
+    };
+    leitura.onerror = desistir;
+    if (quem && !quem.localService) {
+      clearTimeout(vigia);
+      vigia = setTimeout(() => { if (!comecou) desistir(); }, ESPERA_DA_VOZ);
+    }
     sintese.speak(leitura);
   }
 
@@ -107,8 +158,21 @@ const voz = (() => {
   const api = {
     aoMudar() {},
     podeOuvir: () => (celular ? celular.podeOuvir() : Boolean(Reconhecimento) && isSecureContext),
-    podeFalar: () => (celular ? celular.podeFalar() : Boolean(acharVoz())),
+    podeFalar: () => (celular ? celular.podeFalar() : Boolean(acharVoz(ajustes().voz))),
+    podeAjustar: () => podeAjustar,
+    ajustes,
     parar,
+
+    vozes() {
+      if (celular) return podeAjustar ? numerar(JSON.parse(celular.vozes())) : [];
+      return brasileiras().map((uma) => ({ id: uma.voiceURI, nome: nomeCurto(uma.name), internet: !uma.localService }));
+    },
+
+    ajustar(mudanca) {
+      const novo = JSON.stringify({ ...ajustes(), ...mudanca });
+      if (celular) celular.ajustarVoz(novo);
+      else localStorage.setItem("fala", novo);
+    },
 
     // Avisa em "enquanto" o que já entendeu e, no fim, chama fim(texto, erro). Sem texto
     // e sem erro, foi só silêncio.
