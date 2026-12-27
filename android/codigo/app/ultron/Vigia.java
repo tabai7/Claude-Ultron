@@ -1,19 +1,19 @@
 package app.ultron;
 
-import android.app.PendingIntent;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
 import android.app.job.JobScheduler;
 import android.app.job.JobService;
-import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.Uri;
+import android.os.Build;
+import android.os.SystemClock;
+import android.provider.Settings;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -45,6 +45,8 @@ public class Vigia extends JobService {
     /** Uma queda rápida do Wi-Fi não conta como sair de casa. */
     private static final long TEMPO_FORA = 20 * 60_000;
     private static final int ESPERA = 6000;
+    /** Ao entrar no Wi-Fi, a conexão pode levar alguns segundos para funcionar. */
+    private static final int TENTATIVAS = 3;
     private static final int TAMANHO_MAXIMO = 2_000_000;
 
     /** Começa a vigiar, se este celular já estiver ligado a um notebook. */
@@ -57,40 +59,34 @@ public class Vigia extends JobService {
             agenda.schedule(tarefa(contexto, DE_TEMPOS_EM_TEMPOS)
                     .setPeriodic(INTERVALO).setPersisted(true).build());
         }
-        ConnectivityManager redes = contexto.getSystemService(ConnectivityManager.class);
-        redes.registerNetworkCallback(new NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), aoEntrar(contexto));
     }
 
     static void desligar(Context contexto) {
         contexto.getSystemService(JobScheduler.class).cancelAll();
-        contexto.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(aoEntrar(contexto));
     }
 
     private static JobInfo.Builder tarefa(Context contexto, int numero) {
-        return new JobInfo.Builder(numero, new ComponentName(contexto, Vigia.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
+        return new JobInfo.Builder(numero, new ComponentName(contexto, Vigia.class));
     }
 
-    private static PendingIntent aoEntrar(Context contexto) {
-        return PendingIntent.getBroadcast(contexto, 0, new Intent(contexto, Rede.class),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    /** O Android avisa aqui quando o celular entra em um Wi-Fi, mesmo com tudo fechado. */
-    public static class Rede extends BroadcastReceiver {
-        @Override
-        public void onReceive(Context contexto, Intent aviso) {
-            // Alguns segundos para a conexão ficar pronta.
-            contexto.getSystemService(JobScheduler.class).schedule(tarefa(contexto, ENTROU_NO_WIFI)
-                    .setMinimumLatency(5000).setOverrideDeadline(60_000).build());
+    /** Pede ao Android para olhar assim que o celular entrar em um Wi-Fi. */
+    private void esperarWifi() {
+        JobInfo.Builder tarefa = tarefa(this, ENTROU_NO_WIFI).setPersisted(true);
+        if (Build.VERSION.SDK_INT >= 28) {
+            // Com o Tailscale ligado, o Wi-Fi aparece como uma VPN.
+            tarefa.setRequiredNetwork(new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build());
+        } else {
+            tarefa.setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED);
         }
+        getSystemService(JobScheduler.class).schedule(tarefa.build());
     }
 
     @Override
     public boolean onStartJob(JobParameters pedido) {
         new Thread(() -> {
-            olhar();
+            olhar(pedido.getJobId() == ENTROU_NO_WIFI ? TENTATIVAS : 1);
             jobFinished(pedido, false);
         }).start();
         return true;
@@ -102,7 +98,7 @@ public class Vigia extends JobService {
         return false;
     }
 
-    private void olhar() {
+    private void olhar(int tentativas) {
         SharedPreferences dados = getSharedPreferences("ultron", MODE_PRIVATE);
         if (!dados.contains("identidade") || !dados.contains("senha")) return;
         Set<String> enderecos = new LinkedHashSet<>(
@@ -112,14 +108,21 @@ public class Vigia extends JobService {
         boolean noWifi = noWifi();
         long agora = System.currentTimeMillis();
         if (noWifi) {
-            for (String um : enderecos) {
-                if (!um.startsWith("100.") && perguntar(dados, um)) {
-                    chegou(dados, agora);
-                    return;
+            for (int vez = 1; vez <= tentativas; vez++) {
+                if (vez > 1) SystemClock.sleep(5000);
+                for (String um : enderecos) {
+                    if (!um.startsWith("100.") && perguntar(dados, um)) {
+                        chegou(dados, agora);
+                        return;
+                    }
                 }
             }
         } else {
-            saiu(dados, agora);
+            // No modo avião, você pode só estar dormindo.
+            if (Settings.Global.getInt(getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) == 0) {
+                saiu(dados, agora);
+            }
+            esperarWifi();
             if (agora - dados.getLong("perguntou_em", 0) < INTERVALO_FORA) return;
         }
         for (String um : enderecos) {

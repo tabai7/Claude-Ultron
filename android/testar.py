@@ -382,14 +382,21 @@ def testar_automacoes():
     vigiar_agora()
     esperar_que(lambda: guardado("saiu_em"), "não percebeu que saiu de casa")
     print("ok: percebeu que saiu de casa")
-    # Uma volta rápida não conta. Aqui o celular entra no Wi-Fi e olha sozinho.
+    # Uma volta rápida não conta.
     caminho_de_casa(aberto=True)
-    entrar_no_wifi()
-    esperar_que(lambda: guardado("saiu_em") is None, "não percebeu a volta", 60)
+    vigiar_agora()
+    esperar_que(lambda: guardado("saiu_em") is None, "não percebeu a volta")
     assert not aviso_na_tela("chegou em casa")
     print("ok: uma queda rápida do Wi-Fi não conta como chegar em casa")
 
-    caminho_de_casa(aberto=False)
+    # Agora sai do Wi-Fi de verdade. No modo avião, não conta.
+    adb("shell", "svc wifi disable")
+    time.sleep(5)
+    adb("shell", "settings put global airplane_mode_on 1")
+    vigiar_agora()
+    time.sleep(5)
+    assert guardado("saiu_em") is None
+    adb("shell", "settings put global airplane_mode_on 0")
     vigiar_agora()
     esperar_que(lambda: guardado("saiu_em"), "não percebeu a segunda saída")
     esperar_que(app_fechado, "o aplicativo não fechou")
@@ -398,20 +405,15 @@ def testar_automacoes():
     arquivo = "/data/data/app.ultron/shared_prefs/ultron.xml"
     adb("shell", f"su 0 sed -i '{troca}' {arquivo}")
     assert guardado("saiu_em") == "1", guardado("saiu_em")
-    caminho_de_casa(aberto=True)
-    entrar_no_wifi()
-    esperar_que(lambda: aviso_na_tela("chegou em casa"), "não avisou em casa", 60)
+    # Daqui em diante, ninguém adianta nada: o celular precisa perceber sozinho.
+    adb("shell", "svc wifi enable")
+    inicio = time.time()
+    esperar_que(lambda: aviso_na_tela("chegou em casa"), "não avisou em casa", 120)
     assert aviso_na_tela("regar as plantas")
-    print("ok: ao entrar no Wi-Fi de casa, mostrou o lembrete de casa")
+    print(f"ok: lembrou ao entrar no Wi-Fi de casa, em {time.time() - inicio:.0f} s")
     sudo("ip", "link", "set", "particular", "down")
     abrir_app()
     esperar("Em espera")
-
-
-def entrar_no_wifi():
-    adb("shell", "svc wifi disable")
-    time.sleep(5)
-    adb("shell", "svc wifi enable")
 
 
 def conferir_travamentos():

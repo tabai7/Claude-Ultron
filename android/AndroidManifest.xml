@@ -55,7 +55,6 @@
             android:name=".Vigia"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
-        <receiver android:name=".Vigia$Rede" android:exported="false" />
         <service android:name=".Leitura" android:exported="false" />
         <receiver android:name=".Lembretes" android:exported="false">
             <intent-filter>
