@@ -14,6 +14,11 @@ O nome e a personalidade ficam em `personalidade.py`.
 
 Nas próximas vezes, basta dar dois cliques em `iniciar.bat`.
 
+**Atalho com o ícone do Ultron:** clique com o botão direito no `iniciar.bat`, "Mostrar mais
+opções", "Enviar para" e "Área de trabalho". No atalho, abra "Propriedades", "Atalho",
+"Alterar ícone", "Procurar" e escolha o `ultron.ico` desta pasta. Abra sempre por ele: a
+pasta `versao_anterior` tem outro `iniciar.bat`, que é só a cópia antiga.
+
 ## Como usar no Linux ou macOS
 
 ```
@@ -407,7 +412,8 @@ vai para o Claude, e não para o Gemini. Funciona só no aplicativo do notebook,
 site nem no celular. Depois de ler um arquivo ou site, o Claude passa a pedir permissão
 para tudo, até ser aberto de novo.
 
-Se você mudar a pasta do Ultron de lugar, use `claude` outra vez.
+Se você mudar a pasta do Ultron de lugar, use `claude` outra vez. Se ele não encontrar o
+Claude, você pode estar usando o site como aplicativo: instale pelo endereço do passo 1.
 
 ## Modos e rotinas
 

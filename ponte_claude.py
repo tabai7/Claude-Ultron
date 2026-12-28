@@ -34,19 +34,29 @@ def pastas_do_claude():
     pastas = [Path(os.getenv("APPDATA", ""), "Claude")] if os.getenv("APPDATA") else []
     if os.getenv("LOCALAPPDATA"):
         pacotes = Path(os.environ["LOCALAPPDATA"], "Packages")
-        pastas += pacotes.glob("Claude_*/LocalCache/Roaming/Claude")
-    return [pasta for pasta in pastas if pasta.is_dir()]
+        # Esta pasta só nasce quando o Claude guarda algo: basta ele estar instalado.
+        pastas += [
+            pacote / "LocalCache" / "Roaming" / "Claude"
+            for pacote in pacotes.glob("Claude_*")
+            if pacote.is_dir()
+        ]
+    return [pasta for pasta in pastas if pasta.is_dir() or "Packages" in pasta.parts]
 
 
 def configurar():
     """Apresenta o Ultron ao Claude, sem mexer nas outras configurações."""
     pastas = pastas_do_claude()
     if not pastas:
-        return "Não encontrei o aplicativo do Claude neste notebook. Instale e abra-o antes."
+        return (
+            "Não encontrei o aplicativo do Claude neste notebook. O site aberto no "
+            "navegador, ou um atalho criado por ele, não serve. Instale por "
+            "claude.ai/download, entre na sua conta e escreva claude de novo."
+        )
     eu = {"command": sys.executable, "args": [str(PASTA / "ponte_claude.py")]}
     for pasta in pastas:
         arquivo = pasta / "claude_desktop_config.json"
         try:
+            pasta.mkdir(parents=True, exist_ok=True)
             texto = arquivo.read_text("utf-8-sig") if arquivo.exists() else ""
             dados = json.loads(texto or "{}")
             dados.setdefault("mcpServers", {})["ultron"] = eu

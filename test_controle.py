@@ -579,7 +579,8 @@ class TestePonte(ComBanco):
             with mock.patch.dict(os.environ, lugares):
                 self.assertIn("Não encontrei", ponte_claude.configurar())
                 loja = "local/Packages/Claude_abc/LocalCache/Roaming/Claude"
-                for lugar in ("Claude", loja):
+                # Instalado pela loja, mas ainda sem nenhuma configuração.
+                for lugar in ("Claude", "local/Packages/Claude_abc"):
                     Path(pasta, lugar).mkdir(parents=True)
                 arquivo = Path(pasta, "Claude", "claude_desktop_config.json")
                 antes = {"tema": "é", "mcpServers": {"outro": {"command": "x"}}}
