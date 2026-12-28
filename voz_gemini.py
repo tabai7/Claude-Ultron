@@ -55,16 +55,18 @@ class Voz:
     def __init__(self):
         self.cliente = None
         self.descansando = {}
+        self.motivo = ""  # por que o último modelo falhou
 
     def ler(self, texto, voz):
         """Devolve o texto lido, em um arquivo WAV."""
         if self.cliente is None:
             self.cliente = genai.Client(
                 api_key=os.getenv("GEMINI_API_KEY"),
-                http_options=types.HttpOptions(timeout=ESPERA),
+                # A versão "v1", que a biblioteca usa sozinha, não aceita escolher a voz.
+                http_options=types.HttpOptions(timeout=ESPERA, api_version="v1beta"),
             )
         inicio = time.monotonic()
-        motivo = "o limite gratuito acabou por enquanto"
+        motivo = self.motivo
         for modelo in MODELOS:
             agora = time.monotonic()
             if self.descansando.get(modelo, 0) > agora:
@@ -86,6 +88,7 @@ class Voz:
                 motivo = conversa.explicar(erro)
                 longo = conversa.acabou_por_hoje(erro) or erro.code in (400, 404)
                 pausa = conversa.DESCANSO if longo else DESCANSO_CURTO
+            self.motivo = motivo
             self.descansando[modelo] = time.monotonic() + pausa
         raise SemGemini(motivo)
 

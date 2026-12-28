@@ -34,6 +34,9 @@ class Google(BaseHTTPRequestHandler):
         modelo = self.path.split("/models/")[1].split(":")[0]
         self.pedidos.append((modelo, corpo, self.headers.get("x-goog-api-key")))
         resposta = self.respostas.get(modelo, (404, "não existe"))
+        # Como no Google de verdade: só esta versão conhece os campos da voz.
+        if not self.path.startswith("/v1beta/"):
+            resposta = (400, 'Unknown name "speechConfig" at generation_config')
         if resposta[0] == 200:
             som = {
                 "mimeType": resposta[1],
@@ -109,7 +112,7 @@ class TesteVozGemini(unittest.TestCase):
         with self.assertRaisesRegex(voz_gemini.SemGemini, "outra coisa"):
             self.voz.ler(TEXTO, "Charon")
         # Todos descansam: a próxima fala não perde tempo.
-        with self.assertRaises(voz_gemini.SemGemini):
+        with self.assertRaisesRegex(voz_gemini.SemGemini, "outra coisa"):
             self.voz.ler(TEXTO, "Charon")
         self.assertEqual(len(Google.pedidos), len(voz_gemini.MODELOS))
 
