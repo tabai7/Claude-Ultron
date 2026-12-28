@@ -593,6 +593,13 @@ class TestePonte(ComBanco):
                 self.assertEqual(
                     dados["mcpServers"]["ultron"]["command"], sys.executable
                 )
+                da_loja = Path(pasta, "local/Packages/AnthropicPBC.Claude_x1")
+                alheio = Path(pasta, "local/Packages/Outra.LeitorClaude_x2")
+                for lugar in (da_loja, alheio):
+                    lugar.mkdir()
+                self.assertIn("Pronto", ponte_claude.configurar())
+                self.assertEqual(len(list(da_loja.rglob("*_config.json"))), 1)
+                self.assertEqual(list(alheio.iterdir()), [])
                 outro = Path(pasta, loja, "claude_desktop_config.json")
                 self.assertIn("ultron", outro.read_text("utf-8"))
                 arquivo.write_text("{quebrado", "utf-8")

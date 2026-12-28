@@ -9,6 +9,7 @@ import ctypes
 import inspect
 import json
 import os
+import re
 import shutil
 import sys
 from contextlib import closing
@@ -23,6 +24,7 @@ from personalidade import NOME
 PASTA = Path(__file__).parent
 VERSOES = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 ESPERA = 120  # segundos para responder a um pedido de permissão
+E_O_CLAUDE = re.compile(r"(?:.*anthropic.*\.)?claude(?:desktop)?_\w+", re.IGNORECASE)
 TIPOS = {str: "string", int: "integer", float: "number", bool: "boolean"}
 
 
@@ -34,11 +36,12 @@ def pastas_do_claude():
     pastas = [Path(os.getenv("APPDATA", ""), "Claude")] if os.getenv("APPDATA") else []
     if os.getenv("LOCALAPPDATA"):
         pacotes = Path(os.environ["LOCALAPPDATA"], "Packages")
-        # Esta pasta só nasce quando o Claude guarda algo: basta ele estar instalado.
+        # A pasta de dentro só nasce quando o Claude guarda algo: basta ele estar
+        # instalado. Pela Microsoft Store, o nome pode vir com o da empresa antes.
         pastas += [
             pacote / "LocalCache" / "Roaming" / "Claude"
-            for pacote in pacotes.glob("Claude_*")
-            if pacote.is_dir()
+            for pacote in pacotes.glob("*_*")
+            if E_O_CLAUDE.fullmatch(pacote.name) and pacote.is_dir()
         ]
     return [pasta for pasta in pastas if pasta.is_dir() or "Packages" in pasta.parts]
 
