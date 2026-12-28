@@ -332,9 +332,14 @@ jobs:
           Start-Sleep 6
           Get-Content tela.txt -Encoding utf8
           (Invoke-WebRequest http://127.0.0.1:8765/).StatusCode
-          Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" |
-            Where-Object CommandLine -match "--app=http://127.0.0.1:8765" |
-            Select-Object -First 1 -ExpandProperty Name | Tee-Object -Variable edge
+          # Em um computador ocupado, o Edge pode demorar para abrir.
+          foreach ($vez in 1..35) {
+            $edge = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" |
+              Where-Object CommandLine -match "--app=http://127.0.0.1:8765" |
+              Select-Object -First 1 -ExpandProperty Name
+            if ($edge) { "$edge abriu na tentativa $vez"; break }
+            Start-Sleep 1
+          }
           Stop-Process $tela
           if (-not $edge) { throw "O Edge não abriu" }
       - name: Abrir com o Windows, sem perguntas, e mostrar a janela depois
