@@ -21,7 +21,7 @@ import traceback
 import webbrowser
 from collections import deque
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
@@ -169,6 +169,7 @@ class Assistente:
             texto = f"Foto enviada. {mensagem}" if foto else mensagem
             fala = {"tipo": "minha", "texto": texto, "origem": origem}
             self.registrar({**fala, "envio": envio})
+        inicio = time.monotonic()
         try:
             falas = self.responder(mensagem, voz, foto, app)
         except Exception:  # noqa: BLE001 - aqui, qualquer erro deve virar uma explicação
@@ -179,6 +180,7 @@ class Assistente:
             # Uma ordem é só para o celular que pediu.
             if fala["tipo"] != "ordem":
                 self.registrar(fala)
+        contar_tempo("Resposta", inicio)
         self.feitas.append((envio, falas))
         return falas
 
@@ -196,24 +198,28 @@ class Assistente:
             # Fica só no notebook, mas é uma resposta: por voz, a página a lê.
             if not foto and sem_barra.e_bom_dia(mensagem):
                 return [{"tipo": "resposta", "texto": resumo.bom_dia(dados)}]
-            # Uma pergunta falada espera uma resposta falada, que só o Gemini monta.
-            if not foto and not voz:
-                texto = sem_barra.executar(dados, mensagem, self.perguntar, app)
+            if not foto:
+                texto = sem_barra.executar(dados, mensagem, self.perguntar, app, voz)
                 if texto is not None:
-                    return [{"tipo": "aviso", "texto": texto}]
-            avisos, ordens = [], []
+                    # A página só lê em voz alta o que é uma resposta.
+                    return [{"tipo": "resposta" if voz else "aviso", "texto": texto}]
+            ordens = []
+
+            def avisar(texto):
+                # Aparece na hora, sem esperar o Gemini terminar de responder.
+                self.registrar({"tipo": "aviso", "texto": texto})
+
             partes = self.gemini.enviar(
                 dados,
                 mensagem,
-                avisos.append,
+                avisar,
                 self.perguntar,
                 voz,
                 foto,
                 ordens.append if app else None,
             )
             resposta = "".join(partes).strip()
-        falas = [{"tipo": "aviso", "texto": aviso} for aviso in avisos]
-        falas += [{"tipo": "ordem", "texto": "", "ordem": ordem} for ordem in ordens]
+        falas = [{"tipo": "ordem", "texto": "", "ordem": ordem} for ordem in ordens]
         return [*falas, {"tipo": "resposta", "texto": resposta or "(sem resposta)"}]
 
     def sincronizar(self, mudancas, marca, espera):
@@ -292,6 +298,12 @@ class Assistente:
             "aplicativo": assinar.mais_novo()[0],
             "enderecos": self.enderecos,
         }
+
+
+def contar_tempo(parte, inicio):
+    """Mostra na janela preta quanto demorou, para achar o que está lento."""
+    segundos = f"{time.monotonic() - inicio:.1f}".replace(".", ",")
+    print(f"[{datetime.now():%H:%M:%S}] {parte}: {segundos} s")
 
 
 def ler_foto(texto):
@@ -471,9 +483,11 @@ class Atendente(BaseHTTPRequestHandler):
         """Devolve o som de um pedaço da resposta, para a página tocar."""
         if not 0 < len(texto) <= locutor.PEDACO_DO_GEMINI:
             raise ValueError
+        inicio = time.monotonic()
         try:
             with closing(banco.abrir()) as dados:
                 som, reserva = locutor.ler(dados, texto)
+            contar_tempo("Voz", inicio)
         except locutor.SemVoz as erro:
             self.responder(503, {"erro": str(erro)})
             return

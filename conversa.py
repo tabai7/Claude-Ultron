@@ -1,5 +1,6 @@
 """Conversa com o Gemini. É usada pelo terminal e pela tela."""
 
+import functools
 import logging
 import os
 import re
@@ -19,6 +20,7 @@ import ferramentas
 import memorias
 import rotinas
 import seguranca
+import sem_barra
 import tarefas
 from personalidade import ESTILO, NOME
 
@@ -89,8 +91,88 @@ MODELO_RESERVA = "gemini-3.1-flash-lite"
 # falharem, como quando o limite do dia acaba.
 MODELOS_EXTRAS = ("gemini-3.5-flash-lite", "gemini-3-flash-preview")
 DESCANSO = 3600  # segundos sem tentar de novo um modelo com o limite do dia esgotado
-ESPERA = 15_000  # milésimos de segundo sem nenhuma resposta, em cada tentativa
+ESPERA = 10_000  # milésimos de segundo sem nenhuma resposta, em cada tentativa
+DEMORADO = 4  # segundos até a primeira palavra: acima disso, o modelo está lento
+PAUSA_DO_LENTO = 600  # segundos em que um modelo lento vai para o fim da fila
+CONEXAO_ABERTA = 300  # segundos para a mensagem seguinte não precisar conectar de novo
 MEMORIA_DA_CONVERSA = 15  # quantas das suas últimas mensagens o Gemini relê
+
+
+# Ações que terminam em si mesmas, com o começo da frase de quando dão certo. Depois
+# delas, não vale a pena esperar o Gemini responder só para dizer que fez.
+BASTA = {
+    "abrir_atalho": "Abrindo:",
+    "abrir_programa": "Abrindo:",
+    "abrir_site": "Abrindo:",
+    "controlar_som": ("Volume", "Apertei"),
+    "criar_timer": "Timer",
+    "usar_celular": "Pedido enviado",
+    "usar_mouse_e_teclado": "Pronto:",
+}
+# Sinais de que a mensagem pede mais de uma coisa ou espera uma explicação.
+PEDE_MAIS = re.compile(
+    r"[,;?\n]|\b(e|depois|tambem|entao|antes|enquanto|quando|se|diga|diz|fala|fale|me conta|"
+    r"mostra|mostre|explica|explique|qual|quais|quanto|quantos|como|porque)\b"
+)
+
+
+def e_uma_ordem_so(mensagem):
+    simples = atalhos.sem_acentos(sem_barra.limpar(mensagem))
+    return len(simples) <= 100 and not PEDE_MAIS.search(simples)
+
+
+class Feitas:
+    """As ferramentas que o Gemini já usou para responder a uma mensagem."""
+
+    def __init__(self, ferramentas_da_vez):
+        self.lista = []  # o nome e o resultado de cada uma
+        self.pedidos = []  # as partes em que o Gemini as pediu
+        self.primeira = None  # quando a primeira começou
+        self.ferramentas = [self.anotar(uma) for uma in ferramentas_da_vez]
+
+    def anotar(self, ferramenta):
+        @functools.wraps(ferramenta)
+        def anotada(*dados, **nomeados):
+            self.primeira = self.primeira or time.monotonic()
+            resultado = ferramenta(*dados, **nomeados)
+            self.lista.append((ferramenta.__name__, resultado))
+            return resultado
+
+        return anotada
+
+    def bastam(self, pedaco):
+        """Diz se tudo já foi feito e deu certo, sem precisar ouvir mais o Gemini."""
+        if not self.lista:
+            return False
+        parte = pedaco.candidates[0] if pedaco.candidates else None
+        if parte and parte.content:
+            self.pedidos += [um for um in parte.content.parts or [] if um.function_call]
+        # Só no fim da resposta se sabe que não vem mais nenhum pedido.
+        if not parte or not parte.finish_reason:
+            return False
+        return len(self.pedidos) == len(self.lista) and all(
+            nome in BASTA and str(resultado).startswith(BASTA[nome])
+            for nome, resultado in self.lista
+        )
+
+    def contar(self, mensagem, texto):
+        """Devolve o que aconteceu, para o Gemini lembrar nas próximas mensagens."""
+        resultados = [
+            types.Part(
+                function_response=types.FunctionResponse(
+                    id=pedido.function_call.id,
+                    name=nome,
+                    response={"result": resultado},
+                )
+            )
+            for pedido, (nome, resultado) in zip(self.pedidos, self.lista, strict=True)
+        ]
+        return [
+            types.Content(role="user", parts=mensagem),
+            types.Content(role="model", parts=self.pedidos),
+            types.Content(role="user", parts=resultados),
+            types.Content(role="model", parts=[types.Part(text=texto)]),
+        ]
 
 
 def criar_configuracao(
@@ -225,24 +307,36 @@ class Conversa:
             retry_options=types.HttpRetryOptions(
                 attempts=2, http_status_codes=[500, 502, 503, 504]
             ),
+            client_args={"limits": httpx2.Limits(keepalive_expiry=CONEXAO_ABERTA)},
         )
         self.cliente = genai.Client(api_key=chave, http_options=opcoes)
         principal = os.getenv("GEMINI_MODEL") or MODELO
         reserva = os.getenv("GEMINI_MODEL_RESERVA") or MODELO_RESERVA
         self.modelos = list(dict.fromkeys((principal, reserva, *MODELOS_EXTRAS)))
         self.esgotados = {}
+        self.lentos = {}
         self.historico = []
 
     def disponiveis(self):
-        """Devolve os modelos na ordem de uso, sem os que esgotaram o limite do dia."""
+        """Devolve os modelos na ordem de uso, sem os que esgotaram o limite do dia.
+
+        Os que demoraram há pouco ficam por último.
+        """
         agora = time.monotonic()
         livres = [um for um in self.modelos if self.esgotados.get(um, 0) <= agora]
-        return livres or self.modelos
+        return sorted(
+            livres or self.modelos, key=lambda um: self.lentos.get(um, 0) > agora
+        )
 
     def anotar_limite(self, modelo, erro):
         """Guarda qual modelo descansar, para a próxima mensagem não perder tempo."""
         if acabou_por_hoje(erro):
             self.esgotados[modelo] = time.monotonic() + DESCANSO
+
+    def anotar_demora(self, modelo, segundos):
+        """Um modelo lento agora costuma continuar lento por alguns minutos."""
+        if segundos > DEMORADO:
+            self.lentos[modelo] = time.monotonic() + PAUSA_DO_LENTO
 
     def olhar(self, imagem, pergunta):
         """Responde a uma pergunta sobre uma imagem PNG da tela."""
@@ -298,10 +392,26 @@ class Conversa:
         if foto:
             partes.insert(0, types.Part.from_bytes(data=foto, mime_type="image/jpeg"))
         falha = None
+        curta = foto is None and e_uma_ordem_so(mensagem)
+        feitas = Feitas(configuracao.tools)
+        configuracao.tools = feitas.ferramentas
         for modelo in self.disponiveis():
             chat = self.cliente.chats.create(model=modelo, history=self.historico)
+            inicio, primeiro = time.monotonic(), True
             try:
                 for pedaco in chat.send_message_stream(partes, configuracao):
+                    if primeiro:
+                        # O tempo que você levou para autorizar não é culpa do modelo.
+                        chegou = feitas.primeira or time.monotonic()
+                        self.anotar_demora(modelo, chegou - inicio)
+                        primeiro = False
+                    if curta and feitas.bastam(pedaco):
+                        texto = "Certo." if celular else "Pronto."
+                        self.historico = recentes(
+                            [*self.historico, *feitas.contar(partes, texto)]
+                        )
+                        yield texto
+                        return
                     if pedaco.text:
                         comecou = True
                         yield pedaco.text
@@ -310,6 +420,8 @@ class Conversa:
             # KeyError: o Gemini inventou o nome de uma ferramenta.
             except (errors.APIError, httpx2.HTTPError, KeyError) as erro:
                 self.anotar_limite(modelo, erro)
+                if primeiro and isinstance(erro, httpx2.TimeoutException):
+                    self.anotar_demora(modelo, time.monotonic() - inicio)
                 # Um limite explica melhor a falha que uma lotação de instantes.
                 if falha is None or getattr(erro, "code", 0) == 429:
                     falha = erro

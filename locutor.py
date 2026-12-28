@@ -27,6 +27,10 @@ REPETICOES = (0.26, 0.11, 0.05)  # o volume de cada uma
 VOLUME = 0.9
 TETO = 30000  # o som mais alto possível é 32767
 
+# O Ultron diz isto o tempo todo: depois da primeira vez, sai na hora.
+REPETIDAS = ("Pronto.", "Certo.")
+guardados = {}
+
 PEDACO = 220  # letras lidas de cada vez, para começar a falar logo
 PEDACO_DO_GEMINI = 500  # maior, porque o limite gratuito conta os pedidos
 ESPERA = 20  # segundos para o Windows ler um pedaço
@@ -247,9 +251,13 @@ def ler(dados, texto):
 def gerar(texto, voz):
     if voz not in vozes_do_gemini:
         return leitor.ler(texto, voz), False
+    if (texto, voz) in guardados:
+        return guardados[texto, voz], False
     try:
-        som = gemini.ler(texto, voz.partition(":")[2])
-        return metalizar(som, GRAVE_DO_GEMINI), False
+        som = metalizar(gemini.ler(texto, voz.partition(":")[2]), GRAVE_DO_GEMINI)
+        if texto in REPETIDAS:
+            guardados[texto, voz] = som
+        return som, False
     except SemVoz as erro:
         print(f"A voz do Gemini falhou: {erro}")
         return leitor.ler(texto), True

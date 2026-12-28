@@ -612,10 +612,13 @@ def criar_ferramentas(
 
         Use quando o usuário pedir ajuda com algo que está vendo no notebook.
         """
-        espera = notebook.ESPERA_FOTO
+        # Pelo celular, ninguém precisa trocar a janela que está na frente.
+        espera = 1 if celular else notebook.ESPERA_FOTO
         acao = f"fotografar a tela do notebook e enviar ao {leitor}"
         dica = (
-            f"A foto sai {espera} segundos depois: deixe na frente o que quer mostrar."
+            "A foto mostra o que está na tela do notebook agora."
+            if celular
+            else f"A foto sai {espera} segundos depois: deixe na frente o que quer mostrar."
         )
         if not autorizado(acao, dica):
             return RECUSADO

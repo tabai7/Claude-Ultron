@@ -123,8 +123,9 @@ valendo nos dois caminhos.
   aplicativo só volta a conectar depois que você entrar no notebook. Dá para desligar isso
   no site dele, em "Machines", "Disable key expiry".
 - Fora de casa, o aplicativo consulta o notebook com menos frequência, para poupar dados.
-- Se estiver lento, veja no aplicativo do Tailscale se o notebook aparece como "Relayed" em vez
-  de "Direct". Isso é uma volta por um servidor dele, e costuma ser mais demorado.
+- Se estiver lento, use o Ultron no celular pelos dados móveis e escreva `tailscale status`
+  no Prompt de Comando do notebook. Na linha do celular, "direct" é o caminho bom. "relay"
+  passa por um servidor do Tailscale e costuma ser mais lento.
 
 ## Notebook e celular sempre iguais
 
@@ -268,6 +269,20 @@ A camada gratuita às vezes fica lotada ou atinge o limite. Nesse caso, o Ultron
 sozinho outros modelos gratuitos, sem perder o assunto. Os dois primeiros podem ser
 trocados no `.env`, em `GEMINI_MODEL` e `GEMINI_MODEL_RESERVA`. Os comandos
 funcionam sempre, porque não usam o Gemini.
+
+## Se estiver lento
+
+A janela preta mostra quanto cada coisa demorou, em segundos: "Resposta" é o tempo até fazer
+o pedido, contando o que você levou para autorizar, e "Voz" é o tempo para gerar a fala.
+
+- **Na hora, sem o Gemini:** "abre o YouTube", "aumenta o volume", "coloca o volume em 30",
+  "pausa a música", "timer de 5 minutos" e "liga o modo foco", escritos ou falados. No
+  celular, diga também "no notebook" quando for abrir algo ou mudar o som dele.
+- **Um pedido por vez** é mais rápido: depois de abrir algo, mudar o som ou mexer no celular,
+  o Ultron diz só "Pronto." ou "Certo.", sem esperar o Gemini comentar.
+- **A voz do Gemini** leva de 2 a 3 segundos a mais em cada fala. A do Windows, como a do
+  Daniel, sai quase na hora.
+- Um modelo que demora mais de 4 segundos descansa por 10 minutos, e a reserva assume.
 
 ## Cópias de segurança
 

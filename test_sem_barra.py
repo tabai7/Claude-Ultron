@@ -82,6 +82,31 @@ CONVERSAS = (
 )
 
 
+# Jeitos de falar e o comando de cada um.
+JEITOS = {
+    "abre o YouTube": "abrir youtube",
+    "Ultron, abra o YouTube pra mim, por favor.": "abrir youtube",
+    "aumenta o volume": "som mais",
+    "abaixa o som em 20%": "som menos 20",
+    "Coloca o volume em 30": "som 30",
+    "volume no 50 por cento": "som 50",
+    "pausa a música": "som pausar",
+    "próxima música": "som proxima",
+    "cria um timer de 10 minutos": "timer 10",
+    "liga o modo estudo": "modo estudo",
+}
+CONVERSAS_PARECIDAS = (
+    "abre o youtube e o google",
+    "abre o word",
+    "abre o youtube no celular",
+    "aumenta o volume da tv",
+    "abaixa o volume depois",
+    "liga o modo avião",
+    "timer de 5 minutos para o bolo",
+    "pausa",
+)
+
+
 class TesteSemBarra(unittest.TestCase):
     def setUp(self):
         self.banco = banco.abrir(":memory:")
@@ -107,6 +132,24 @@ class TesteSemBarra(unittest.TestCase):
         for frase in CONVERSAS:
             with self.subTest(frase):
                 self.assertIsNone(sem_barra.achar(self.banco, frase))
+
+    def test_entende_jeitos_comuns_de_falar(self):
+        for frase, comando in JEITOS.items():
+            with self.subTest(frase):
+                self.assertEqual(sem_barra.traduzir(frase), (comando, False))
+                self.assertIsNotNone(sem_barra.achar(self.banco, comando))
+        for frase in CONVERSAS_PARECIDAS:
+            with self.subTest(frase):
+                self.assertIsNone(self.dizer(frase))
+                self.assertIsNone(self.dizer(frase, celular=True))
+
+    def test_no_celular_so_faz_no_notebook_se_a_frase_disser(self):
+        with mock.patch("atalhos.abrir", return_value="Abrindo: youtube") as abrir:
+            self.assertIsNone(self.dizer("abre o youtube", celular=True))
+            self.assertIsNone(self.dizer("aumenta o volume", celular=True))
+            abrir.assert_not_called()
+            feito = self.dizer("abre o youtube no notebook", celular=True)
+            self.assertEqual(feito, "Abrindo: youtube")
 
     def test_todo_comando_existe(self):
         for nome in sem_barra.FRASES:

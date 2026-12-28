@@ -57,6 +57,38 @@ OUTRA_CONVERSA = re.compile(
 )
 # O horário no fim de "modo estudo às 8h dias úteis".
 HORARIO = r" (sem hor[aá]rio|[àa]s \d{1,2}(:\d\d|h\d{0,2})(,? [^:\d]+)?)$"
+# Jeitos comuns de falar e o comando de cada um.
+QUANTO = r"(\d{1,3})(?:%| por cento)?"
+SOM = "o (?:volume|som)"
+JEITOS = {
+    r"(?:abre|abra|abrir) (?:[oa] )?(.+)": r"abrir \1",
+    rf"(?:aumenta|aumente|aumentar|sobe) {SOM}(?: em {QUANTO})?": r"som mais \1",
+    rf"(?:abaixa|abaixe|abaixar|baixa|diminui|diminua) {SOM}(?: em {QUANTO})?": (
+        r"som menos \1"
+    ),
+    rf"(?:(?:coloca|coloque|bota|poe|deixa) {SOM}|volume|som) (?:em|no|para|pra) {QUANTO}": (
+        r"som \1"
+    ),
+    "(?:pausa|pausar|pause) a musica": "som pausar",
+    "proxima musica|(?:pula|pular) a musica": "som proxima",
+    "volta a musica|musica anterior": "som anterior",
+    r"(?:(?:cria|crie|coloca|poe|bota|liga|faz) )?(?:um )?timer (?:de|para|pra) "
+    r"(\d{1,4}) ?min(?:utos?)?": r"timer \1",
+    "(?:ativa|ative|ativar|liga|ligue|inicia|inicie) o (modo .+)": r"\1",
+}
+JEITOS = {re.compile(frase): comando for frase, comando in JEITOS.items()}
+GENTILEZA = re.compile(r"(,? (por favor|pra mim|para mim|ai|agora))+$")
+NO_NOTEBOOK = re.compile(r" (no|do) (notebook|computador|pc)$")
+# Por voz, a resposta destes é curta e boa de ouvir. As listas ficam com o Gemini.
+FALADOS = (
+    "/abrir",
+    "/concluir",
+    "/notebook",
+    "/rotina",
+    "/som",
+    "/tarefa",
+    "/timer",
+)
 MUDAR = [
     "concluir",
     "reabrir",
@@ -75,6 +107,20 @@ def limpar(mensagem):
     """Tira o nome do Ultron do começo e a pontuação do fim."""
     texto = re.sub(r"^ultron\s*[,:]?\s+", "", mensagem.strip(), flags=re.IGNORECASE)
     return texto.rstrip(" .!").strip()
+
+
+def traduzir(mensagem):
+    """Troca "aumenta o volume, por favor" por "som mais".
+
+    Devolve também se a frase diz que é no notebook.
+    """
+    simples = GENTILEZA.sub("", atalhos.sem_acentos(limpar(mensagem)))
+    aqui = NO_NOTEBOOK.search(simples) is not None
+    simples = GENTILEZA.sub("", NO_NOTEBOOK.sub("", simples))
+    for frase, comando in JEITOS.items():
+        if partes := frase.fullmatch(simples):
+            return partes.expand(comando).strip(), aqui
+    return None, aqui
 
 
 def achar(banco, mensagem):
@@ -203,14 +249,23 @@ def cuidado(banco, nome, texto):
     return ""
 
 
-def executar(banco, mensagem, perguntar, celular=False):
+def executar(banco, mensagem, perguntar, celular=False, voz=False):
     """Faz o comando e devolve a resposta, ou None se a mensagem é para o Gemini."""
     achado = achar(banco, mensagem)
+    so_la = ("/abrir", "/timer")
+    aqui = False
+    if achado is None:
+        comando, aqui = traduzir(mensagem)
+        achado = achar(banco, comando) if comando else None
+        # "Aumenta o volume", dito no celular, pode ser o de lá.
+        so_la = ("/abrir", "/timer", "/som")
     # No celular, "abrir youtube" pode ser lá ou no notebook: o Gemini decide. E o timer
     # do relógio de lá toca mais alto.
-    if achado is None or (celular and achado[0] in ("/abrir", "/timer")):
+    if achado is None or (celular and not aqui and achado[0] in so_la):
         return None
     nome, texto = achado
+    if voz and nome not in FALADOS:
+        return None
     acao = cuidado(banco, nome, texto)
     detalhes = notebook.CUIDADO.get(texto.lower(), "") if nome == "/notebook" else ""
     if acao and not permissoes.pedir(banco, perguntar, acao, detalhes):

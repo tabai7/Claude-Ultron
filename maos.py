@@ -17,7 +17,7 @@ import seguranca
 from personalidade import NOME
 
 MAXIMO = 15  # passos por autorização
-ESPERA = 3  # segundos para você soltar o mouse depois de autorizar
+ESPERA = 1.5  # segundos para você soltar o mouse depois de autorizar
 PROCURAR_JANELA = 10  # segundos até uma janela aparecer
 FOLGA = 12  # quantos pontos o mouse pode tremer sem contar como "pare"
 
@@ -388,7 +388,7 @@ class Maos:
             try:
                 self.conferir("")
                 self.fazer(nome, alvo)
-                self.pausar(0.5)
+                self.pausar(0.3)
             except Parar as motivo:
                 feitos = numero - 1
                 return f"Parei no passo {numero} de {len(passos)}: {motivo}. " + (
