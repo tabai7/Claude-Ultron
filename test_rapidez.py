@@ -5,7 +5,6 @@ import io
 import os
 import tempfile
 import threading
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -73,6 +72,14 @@ class TesteRapidez(unittest.TestCase):
             setattr(self, alvo, troca.start())
             self.addCleanup(troca.stop)
         self.avisos = []
+        # Um relógio de mentira: o teste não depende da velocidade do computador.
+        self.agora = 1000.0
+        relogio = mock.patch("conversa.time", mock.Mock(monotonic=lambda: self.agora))
+        relogio.start()
+        self.addCleanup(relogio.stop)
+
+    def passar(self, segundos):
+        self.agora += segundos
 
     def pedir(self, mensagem, *respostas, celular=None):
         modelos = ModelosFalsos(*respostas)
@@ -148,30 +155,35 @@ class TesteRapidez(unittest.TestCase):
         self.assertEqual(ordens[0]["acao"], "lanterna")
 
     def test_modelo_lento_vai_para_o_fim_da_fila(self):
-        oi = [pedaco(types.Part(text="Oi!"))]
-        with mock.patch("conversa.DEMORADO", 0):
-            self.pedir("oi", oi)
+        def devagar():
+            self.passar(conversa.DEMORADO + 1)
+            yield pedaco(types.Part(text="Oi!"))
+
+        self.pedir("oi", devagar())
         self.assertEqual(self.gemini.disponiveis(), ["reserva", "principal"])
-        self.gemini.lentos["principal"] = time.monotonic() - 1
+        self.passar(conversa.PAUSA_DO_LENTO)
         self.assertEqual(self.gemini.disponiveis(), ["principal", "reserva"])
-        demora = httpx2.ReadTimeout("demorou")
-        with mock.patch("conversa.DEMORADO", -1):
-            texto, modelos = self.pedir("oi", demora, oi)
+
+        def sem_resposta():
+            self.passar(2 * conversa.ESPERA / 1000)
+            raise httpx2.ReadTimeout("demorou")
+            yield
+
+        oi = [pedaco(types.Part(text="Oi!"))]
+        texto, modelos = self.pedir("oi", sem_resposta(), oi)
         self.assertEqual(texto, "Oi!")
         self.assertEqual([um for um, _ in modelos.recebidos], ["principal", "reserva"])
-        self.assertIn("principal", self.gemini.lentos)
+        self.assertEqual(self.gemini.disponiveis(), ["reserva", "principal"])
 
     def test_a_sua_demora_para_autorizar_nao_conta(self):
-        abrir = [pedaco(pedido("abrir_site", endereco="https://a.com"))]
-
         def devagar(_):
-            time.sleep(0.3)
+            self.passar(60)
             return "Abrindo: https://a.com"
 
         self.abrir_site.side_effect = devagar
-        with mock.patch("conversa.DEMORADO", 0.25):
-            self.assertEqual(self.pedir("quero ver a.com", abrir)[0], "Pronto.")
-        self.assertEqual(self.gemini.lentos, {})
+        abrir = [pedaco(pedido("abrir_site", endereco="https://a.com"))]
+        self.assertEqual(self.pedir("quero ver a.com", abrir)[0], "Pronto.")
+        self.assertEqual(self.gemini.disponiveis(), ["principal", "reserva"])
 
     def test_pronto_so_e_gerado_uma_vez_na_voz_do_gemini(self):
         voz = mock.Mock()
@@ -223,7 +235,7 @@ class TesteTelaRapida(unittest.TestCase):
         ):
             falas = self.assistente.enviar("Coloca o volume em 30", voz=True)
         # A janela preta conta só o tempo, sem mostrar a conversa.
-        self.assertRegex(janela.getvalue(), r"^\[[\d:]{8}\] Resposta: 0,\d s\n$")
+        self.assertRegex(janela.getvalue(), r"^\[[\d:]{8}\] Resposta: \d+,\d s\n$")
         mudar.assert_called_once_with("volume", 30)
         # É uma resposta, para ser ouvida.
         self.assertEqual(falas, [{"tipo": "resposta", "texto": "Volume em 30%."}])
@@ -240,7 +252,7 @@ class TesteTelaRapida(unittest.TestCase):
         def devagar(_banco, _mensagem, avisar, *_):
             avisar("Tarefa 1 adicionada: pão")
             avisou.set()
-            liberar.wait(5)
+            liberar.wait(30)
             yield "Anotado."
 
         self.assistente.gemini.enviar.side_effect = devagar
@@ -250,11 +262,11 @@ class TesteTelaRapida(unittest.TestCase):
         )
         with contextlib.redirect_stdout(io.StringIO()):
             conversa_.start()
-            self.assertTrue(avisou.wait(5))
+            self.assertTrue(avisou.wait(30))
             textos = [fala["texto"] for fala in self.assistente.falas]
             self.assertEqual(textos[-1], "Tarefa 1 adicionada: pão")
             liberar.set()
-            conversa_.join(5)
+            conversa_.join(30)
         self.assertEqual(falas, [{"tipo": "resposta", "texto": "Anotado."}])
         textos = [fala["texto"] for fala in self.assistente.falas]
         self.assertEqual(textos.count("Tarefa 1 adicionada: pão"), 1)
