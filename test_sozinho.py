@@ -1,24 +1,20 @@
 """Testes do que o Ultron faz sozinho: avisos, pausas, Downloads, fotos, e dos gastos."""
 
 import ctypes
-import http.client
 import json
 import os
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 import agenda
 import alertas
 import automacoes
 import downloads
-import fotos
 import gastos
 import locutor
 import notebook
@@ -31,7 +27,6 @@ import tela
 import vigia
 from test_automacoes import Base
 
-FOTO = b"\xff\xd8\xff" + os.urandom(300_000)
 HOJE = date.today()
 
 
@@ -156,9 +151,9 @@ class TesteLigar(Pasta):
         self.pedidos.clear()
         self.dizer("ligar todas as automações")
         self.assertEqual(len(self.pedidos), 1)
-        self.assertEqual(self.dizer("automações").count("[ligada]"), 6)
+        self.assertEqual(self.dizer("automações").count("[ligada]"), 7)
         self.dizer("desligar todas as automações")
-        self.assertEqual(self.dizer("automações").count("[desligada]"), 6)
+        self.assertEqual(self.dizer("automações").count("[desligada]"), 7)
         self.assertEqual(len(self.pedidos), 1)  # desligar não precisa
 
     def test_nao_confunde_com_outros_pedidos(self):
@@ -495,94 +490,6 @@ class TesteWindows(unittest.TestCase):
         for pasta in (pastas.DOWNLOADS, pastas.IMAGENS):
             achada = pastas.achar(pasta)
             self.assertTrue(achada is None or achada.is_absolute(), achada)
-
-
-class TesteFotos(Pasta):
-    def setUp(self):
-        super().setUp()
-        self.trocar(notebook, "espaco_livre", lambda: 100)
-        troca = mock.patch.dict(os.environ, {"PASTA_FOTOS": str(self.pasta)})
-        troca.start()
-        self.addCleanup(troca.stop)
-
-    def guardar(self, nome="IMG_1.jpg", foto=FOTO, mes="2026-12"):
-        resto = memoryview(foto)
-
-        def ler(quanto):
-            nonlocal resto
-            parte, resto = bytes(resto[:quanto]), resto[quanto:]
-            return parte
-
-        return fotos.guardar(nome, mes, len(foto), ler)
-
-    def arquivos(self):
-        return sorted(um.name for um in self.pasta.rglob("*") if um.is_file())
-
-    def test_guarda_sem_repetir_nem_trocar(self):
-        self.assertTrue(self.guardar())
-        self.assertFalse(self.guardar())
-        self.assertTrue(self.guardar(foto=FOTO + b"outra"))
-        self.assertEqual(self.arquivos(), ["IMG_1 (2).jpg", "IMG_1.jpg"])
-        self.assertEqual((self.pasta / "2026-12/IMG_1.jpg").read_bytes(), FOTO)
-
-    def test_recusa_o_que_nao_e_foto(self):
-        for nome, foto, mes in (
-            ("virus.exe", FOTO, "2026-12"),
-            ("a.jpg", b"MZ" + FOTO, "2026-12"),
-            ("con.jpg", FOTO, "2026-12"),
-            ("a.jpg", FOTO, "../../x"),
-            ("a.jpg", FOTO, "2026-99x"),
-        ):
-            with self.assertRaises(ValueError, msg=nome):
-                self.guardar(nome, foto, mes)
-        self.guardar("..\\..\\..\\fora/../x.jpg")
-        self.assertEqual(self.arquivos(), [".._.._.._fora_.._x.jpg".strip(" .")])
-
-    def test_foto_pela_metade_nao_fica(self):
-        partes = [FOTO[:500], b""]
-        with self.assertRaises(ConnectionError):
-            fotos.guardar("a.jpg", "2026-12", 1000, lambda _: partes.pop(0))
-        self.assertEqual(self.arquivos(), [])
-
-    def test_disco_quase_cheio(self):
-        self.trocar(notebook, "espaco_livre", lambda: 2)
-        with self.assertRaises(fotos.SemLugar):
-            self.guardar()
-
-    def test_pela_conexao(self):
-        conta = mock.Mock()
-        atendente = type(
-            "Teste",
-            (tela.Atendente,),
-            {
-                "assistente": SimpleNamespace(contar_foto=conta),
-                "autorizado": lambda _: True,
-            },
-        )
-        servidor = tela.Servidor(("127.0.0.1", 0), atendente)
-        threading.Thread(target=servidor.serve_forever, daemon=True).start()
-        self.addCleanup(servidor.server_close)
-        self.addCleanup(servidor.shutdown)
-        conexao = http.client.HTTPConnection(*servidor.server_address, timeout=20)
-        self.addCleanup(conexao.close)
-
-        def enviar(nome, foto):
-            conexao.request(
-                "POST", "/api/guardar-foto", foto, {"X-Nome": nome, "X-Mes": "2026-12"}
-            )
-            resposta = conexao.getresponse()
-            return resposta.status, json.loads(resposta.read())
-
-        self.assertEqual(enviar("F%C3%A9rias.jpg", FOTO), (200, {"nova": True}))
-        ligacao = conexao.sock
-        # Uma recusada não pode derrubar a conexão nem travar as próximas.
-        self.assertEqual(enviar("a.gif", b"GIF89a" + FOTO * 9)[0], 400)
-        self.assertEqual(enviar("F%C3%A9rias.jpg", FOTO), (200, {"nova": False}))
-        self.assertIs(conexao.sock, ligacao)
-        self.assertEqual(conta.call_count, 1)
-        self.assertEqual(self.arquivos(), ["Férias.jpg"])
-        self.trocar(notebook, "espaco_livre", lambda: 1)
-        self.assertEqual(enviar("b.jpg", FOTO)[0], 507)
 
 
 if __name__ == "__main__":

@@ -289,6 +289,7 @@ class TestePDF(Base):
         ja_pedem |= {"abrir_com_o_windows", "acordar_nas_rotinas"}
         ja_pedem |= {"usar_mouse_e_teclado", "executar_codigo"}
         ja_pedem |= {"apagar_gasto", "ligar_automacao", "organizar_downloads"}
+        ja_pedem |= {"otimizar_notebook"}
         consultas = {
             "listar_tarefas",
             "ver_agenda",

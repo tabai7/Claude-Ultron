@@ -67,7 +67,6 @@ public class Principal extends Activity {
     private static final int PEDIU_FOTO = 2;
     private static final int PEDIU_LOCAL = 3;
     private static final int PEDIU_LOCAL_SEMPRE = 4;
-    private static final int PEDIU_GALERIA = 5;
 
     private WebView tela;
     private Voz voz;
@@ -243,17 +242,6 @@ public class Principal extends Activity {
         });
     }
 
-    /** Liga a cópia das fotos novas, pedindo antes a permissão do Android. */
-    private void copiarFotos() {
-        if (!Galeria.permitida(this)) {
-            requestPermissions(Galeria.permissoes(), PEDIU_GALERIA);
-            return;
-        }
-        Galeria.ligar(this, true);
-        contar("Pronto. A partir de agora, copio as fotos novas da câmera para o notebook, sempre que os dois "
-                + "estiverem no mesmo Wi-Fi.");
-    }
-
     /** Um aplicativo que o Android fecha para economizar bateria não consegue avisar. */
     private void liberarBateria() {
         try {
@@ -353,12 +341,6 @@ public class Principal extends Activity {
                     ? "Para isso, preciso da localização exata. Libere nas configurações do Android: Aplicativos, "
                     + "Ultron, Permissões."
                     : "Sem \"Permitir o tempo todo\", só percebo a chegada pelo Wi-Fi, com o notebook ligado.");
-            return;
-        }
-        if (pedido == PEDIU_GALERIA) {
-            if (permitiu) copiarFotos();
-            else contar("Para copiar as fotos novas, preciso que você escolha \"Permitir tudo\". Libere nas "
-                    + "configurações do Android: Aplicativos, Ultron, Permissões, Fotos.");
             return;
         }
         if (pedido != PEDIU_MICROFONE) return;
@@ -511,8 +493,6 @@ public class Principal extends Activity {
             jaProcurou = false;
             tela.clearHistory();
             if (dados.contains("identidade")) dados.edit().putString("endereco", endereco).apply();
-            String aqui = endereco;
-            if (Galeria.ligada(Principal.this)) new Thread(() -> Galeria.copiar(Principal.this, aqui)).start();
         }
 
         /** O sistema encerrou a tela para liberar memória: começa de novo. */
@@ -668,9 +648,6 @@ public class Principal extends Activity {
                         .put("ligacao", dados.getBoolean("ligacao", false))
                         .put("casa", Casa.definida(Principal.this))
                         .put("casaPermitida", Casa.permitida(Principal.this))
-                        .put("fotos", Galeria.ligada(Principal.this))
-                        .put("fotosPermitidas", Galeria.permitida(Principal.this))
-                        .put("notebook", Notebook.conhecido(Principal.this))
                         .put("chave", temChave())
                         .put("bateria", bateriaLiberada()).toString();
             } catch (JSONException impossivel) {
@@ -684,14 +661,6 @@ public class Principal extends Activity {
                 dados.edit().putBoolean("ligacao", ligar).apply();
                 if (ligar && !avisosLigados()) pedirAvisos();
                 Ligacao.ajustar(Principal.this);
-            });
-        }
-
-        @JavascriptInterface
-        public void copiarFotos(boolean ligar) {
-            runOnUiThread(() -> {
-                if (ligar) Principal.this.copiarFotos();
-                else Galeria.ligar(Principal.this, false);
             });
         }
 
@@ -878,7 +847,7 @@ public class Principal extends Activity {
                 // As tarefas continuam no celular. Só a ligação com o notebook é esquecida.
                 SharedPreferences.Editor mudar = dados.edit();
                 for (String um : new String[] {"endereco", "enderecos", "identidade", "senha", "marca", "ligacao",
-                        "saiu_em", "perguntou_em", "fotos", "foto_quando", "foto_numero"}) {
+                        "saiu_em", "perguntou_em"}) {
                     mudar.remove(um);
                 }
                 mudar.apply();

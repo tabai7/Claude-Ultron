@@ -62,17 +62,6 @@ const limites = (() => {
         fazer: () => (agora.chave ? app.apagarChave() : copiarChave()),
       },
     ];
-    // Um aplicativo antigo, ou sem notebook, não tem para onde copiar.
-    if (app.copiarFotos && agora.notebook) {
-      lista.push({
-        titulo: "Fotos no notebook",
-        texto: agora.fotos
-          ? (agora.fotosPermitidas ? "Ligado. Copia as fotos novas da câmera quando os dois estão no mesmo Wi-Fi." : "Falta permitir as fotos no Android.")
-          : "Copia as fotos novas da câmera para o notebook, só no mesmo Wi-Fi. As antigas ficam só aqui.",
-        botao: agora.fotos ? "Desligar" : "Ligar",
-        fazer: () => { if (!agora.fotos) painel.close(); app.copiarFotos(!agora.fotos); },
-      });
-    }
     if ((agora.ligacao || agora.casa) && !agora.bateria) {
       lista.push({
         titulo: "Não ser fechado pelo Android",

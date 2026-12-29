@@ -14,6 +14,7 @@ import downloads
 import gastos
 import memorias
 import notebook
+import otimizacao
 import permissoes
 import rotinas
 import som
@@ -27,6 +28,24 @@ FRASES = {
     "/agenda": ("agenda", "minha agenda", "ver agenda"),
     "/gastos": ("gastos", "meus gastos", "ver gastos"),
     "/automacoes": ("automacoes", "minhas automacoes", "ver automacoes"),
+    "/armazenamento": (
+        "armazenamento",
+        "ver armazenamento",
+        "avaliar armazenamento",
+        "avaliar o armazenamento",
+        "espaco no disco",
+        "avaliar os arquivos",
+    ),
+    "/otimizar": (
+        "otimizar",
+        "otimizar notebook",
+        "otimizar o notebook",
+        "otimize o notebook",
+        "limpar notebook",
+        "limpar o notebook",
+        "liberar espaco",
+        "liberar espaco no notebook",
+    ),
     "/downloads": (
         "organizar downloads",
         "organizar os downloads",
@@ -108,6 +127,7 @@ FALADOS = (
     "/gastos",
     "/ligar",
     "/notebook",
+    "/otimizar",
     "/rotina",
     "/som",
     "/tarefa",
@@ -331,6 +351,8 @@ def executar(banco, mensagem, perguntar, celular=False, voz=False):
         return None
     if voz and nome == "/gastos":
         texto = texto or "mes"  # a lista inteira cansaria quem está ouvindo
+    if nome == "/otimizar":
+        return otimizacao.otimizar(banco, perguntar)  # pede uma permissão por grupo
     acao = cuidado(banco, nome, texto)
     if acao and not permissoes.pedir(banco, perguntar, acao, detalhar(nome, texto)):
         return "Certo. Nada foi feito."

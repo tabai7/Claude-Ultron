@@ -38,7 +38,6 @@ import celular
 import comandos
 import conversa
 import copias
-import fotos
 import locutor
 import memorias
 import permissoes
@@ -58,7 +57,6 @@ ESPERA_PERMISSAO = 120  # segundos
 ESPERA_LONGA = 300  # para ler um pedido grande, como um código
 ESPERA_NOVIDADE = 240  # quanto o celular pode esperar, com a ligação aberta
 FILA_MAXIMA = 2_000_000  # letras, na entrega do que o celular fez sozinho
-ESPERA_FOTOS = 30  # segundos sem outra foto, para contar quantas chegaram
 TENTATIVAS = 5  # senhas erradas por minuto
 
 SOZINHO = "sozinho" in sys.argv  # aberto pelo Windows, sem ninguém pedir
@@ -107,8 +105,6 @@ class Assistente:
         # a resposta sai daqui, sem repetir a ação.
         self.feitas = deque(maxlen=50)
         self.enderecos = []
-        self.fotos_novas = 0
-        self.contagem = None
         # Muda cada vez que o programa abre: é o sinal para as páginas recarregarem.
         self.sessao = secrets.token_hex(8)
 
@@ -253,24 +249,6 @@ class Assistente:
             if "marca" in novidade or time.monotonic() >= limite:
                 return {**novidade, "recebidas": recebidas}
             time.sleep(1)
-
-    def contar_foto(self):
-        """Depois da última foto de uma leva, diz na conversa quantas chegaram."""
-        with self.registrando:
-            self.fotos_novas += 1
-            if self.contagem:
-                self.contagem.cancel()
-            self.contagem = threading.Timer(ESPERA_FOTOS, self.contar_fotos)
-            self.contagem.daemon = True
-            self.contagem.start()
-
-    def contar_fotos(self):
-        with self.registrando:
-            total, self.fotos_novas = self.fotos_novas, 0
-        if total:
-            quantas = "1 foto nova" if total == 1 else f"{total} fotos novas"
-            texto = f"O celular copiou {quantas} para {fotos.pasta()}"
-            self.registrar({"tipo": "aviso", "texto": texto})
 
     def entregar_chave(self):
         """Entrega a chave do Gemini ao celular, se você autorizar na tela."""
@@ -458,9 +436,6 @@ class Atendente(BaseHTTPRequestHandler):
             return
         if not self.autorizado():
             return
-        if self.path == "/api/guardar-foto":
-            self.guardar_foto()
-            return
         try:
             tamanho = int(self.headers.get("Content-Length", 0))
             com_foto = self.path == "/api/foto"
@@ -503,43 +478,6 @@ class Atendente(BaseHTTPRequestHandler):
                 self.responder(404, {"erro": "Não encontrado."})
         except (ValueError, KeyError, TypeError, AttributeError):
             self.responder(400, {"erro": "Pedido inválido."})
-
-    def guardar_foto(self):
-        """Recebe uma foto que o celular quer copiar para o notebook."""
-        falta = 0
-
-        def ler(quanto):
-            nonlocal falta
-            parte = self.rfile.read(quanto)
-            falta -= len(parte)
-            return parte
-
-        try:
-            tamanho = int(self.headers.get("Content-Length", 0))
-            if not 0 < tamanho <= fotos.MAXIMA:
-                raise ValueError
-            falta = tamanho
-            nova = fotos.guardar(
-                unquote(self.headers.get("X-Nome", "")),
-                self.headers.get("X-Mes", ""),
-                tamanho,
-                ler,
-            )
-        except ValueError:
-            # Sem receber o resto, o celular veria um erro de conexão e tentaria de novo.
-            while falta and ler(min(fotos.PARTE, falta)):
-                pass
-            self.leu_tudo = not falta
-            self.responder(400, {"erro": "Isto não é uma foto que eu saiba guardar."})
-            return
-        except (OSError, fotos.SemLugar) as erro:
-            print(f"Não consegui guardar uma foto do celular: {erro}")
-            self.responder(507, {"erro": "Não consegui guardar a foto."})
-            return
-        self.leu_tudo = True
-        if nova:
-            self.assistente.contar_foto()
-        self.responder(200, {"nova": nova})
 
     def enviar_chave(self):
         # Um pedido de permissão por vez, sem se misturar com os de uma conversa.

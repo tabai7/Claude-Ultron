@@ -18,6 +18,7 @@ import inicio
 import maos
 import memorias
 import notebook
+import otimizacao
 import permissoes
 import repositorios
 import resumo
@@ -376,6 +377,19 @@ def criar_ferramentas(
         if not autorizado("separar a pasta Downloads em pastas", downloads.descrever()):
             return RECUSADO
         return feito(downloads.arrumar(banco))
+
+    def otimizar_notebook() -> str:
+        """Avalia os arquivos e o disco e libera espaço. O programa pede permissão.
+
+        Ele mostra as listas ao usuário. Você só recebe o total, sem nomes de arquivos.
+        """
+        if not autorizado(
+            "avaliar os seus arquivos e otimizar o notebook",
+            "Ele olha as suas pastas e pergunta de novo antes de tirar qualquer coisa.",
+        ):
+            return RECUSADO
+        texto = feito(otimizacao.otimizar(banco, perguntar))
+        return texto.partition("\n")[0] + " Os detalhes já estão na tela."
 
     def definir_cidade(cidade: str) -> str:
         """Escolhe a cidade do clima que entra no resumo do dia. Vazio tira o clima."""
@@ -790,6 +804,7 @@ def criar_ferramentas(
         apagar_gasto,
         ligar_automacao,
         organizar_downloads,
+        otimizar_notebook,
         definir_cidade,
         ler_resumo_em_voz_alta,
         controlar_som,

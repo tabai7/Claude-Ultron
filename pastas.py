@@ -8,6 +8,10 @@ REGISTRO = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folde
 # O nome no registro do Windows e a pasta comum.
 DOWNLOADS = ("{374DE290-123F-4565-9164-39C4925E467B}", "Downloads")
 IMAGENS = ("My Pictures", "Pictures")
+MESA = ("Desktop", "Desktop")
+DOCUMENTOS = ("Personal", "Documents")
+VIDEOS = ("My Video", "Videos")
+MUSICAS = ("My Music", "Music")
 
 
 def achar(pasta):

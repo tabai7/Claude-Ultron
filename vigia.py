@@ -4,10 +4,11 @@ Enquanto a janela está aberta, ele começa as rotinas marcadas, toca os timers,
 resumo, mantém o clima em dia e avisa se o notebook tiver um problema.
 """
 
+import threading
 import time
 import traceback
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import alertas
 import banco
@@ -15,6 +16,7 @@ import downloads
 import inicio
 import locutor
 import notebook
+import otimizacao
 import resumo
 import rotinas
 import som
@@ -27,6 +29,7 @@ CARREGANDO, CHEIA = 90, 98  # % de bateria: começou abaixo de um e chegou ao ou
 DESCANSOU = 5 * 60  # segundos sem mexer no notebook que valem como pausa
 SEM_PAUSA = timedelta(hours=1)
 ESQUECIDO = 3600  # segundos parado
+TRANQUILO = 10 * 60  # segundos parado, para a otimização não atrapalhar você
 NOITE = (22, 6)  # das 22h às 6h
 
 
@@ -73,6 +76,7 @@ class Vigia:
                 self.conferir_notebook(dados, agora)
                 self.ver_se_foi_esquecido(dados, agora)
                 self.arrumar_downloads(dados, agora)
+                self.ver_se_otimiza(dados, agora)
                 resumo.clima_se_preciso(dados)
                 self.marcar_despertar(dados, agora)
 
@@ -115,6 +119,26 @@ class Vigia:
             alertas.criar(
                 dados, agora, "O notebook ficou ligado", texto, botao="suspender"
             )
+
+    def ver_se_otimiza(self, dados, agora):
+        """Uma vez por semana, de preferência com ninguém usando o notebook."""
+        if not resumo.automacao(dados, "otimização"):
+            return
+        ultima = resumo.ler_ajuste(dados, "otimizou")
+        dias = (agora.date() - date.fromisoformat(ultima)).days if ultima else 7
+        parado = notebook.parado()
+        # Quem fecha a tampa ao sair nunca deixa o notebook parado: no dia seguinte, vai.
+        if dias < 7 or (dias == 7 and (parado is None or parado < TRANQUILO)):
+            return
+        resumo.guardar_ajuste(dados, "otimizou", agora.date().isoformat())
+        # Demora alguns minutos: à parte, para os timers e as rotinas não esperarem.
+        threading.Thread(target=self.otimizar, daemon=True).start()
+
+    def otimizar(self):
+        texto, curto = otimizacao.semanal()
+        self.registrar({"tipo": "aviso", "texto": texto})
+        with closing(banco.abrir()) as dados:
+            alertas.criar(dados, datetime.now(), "Otimização da semana", curto)
 
     def arrumar_downloads(self, dados, agora):
         """Uma vez por dia, separa o que está há mais de um dia na pasta Downloads."""

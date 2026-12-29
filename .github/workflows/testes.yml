@@ -88,6 +88,53 @@ jobs:
           assert all(apertada(tecla) & 1 for tecla in teclas), "o Windows não recebeu"
           assert not any(apertada(tecla) & 0x8000 for tecla in teclas), "ficou presa"
           FIM
+      - name: Usar a Lixeira e avaliar o disco de verdade
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe - <<'FIM'
+          import os, time
+          from pathlib import Path
+          import lixeira, otimizacao, pastas
+
+          print("Lixeira:", lixeira.pasta(), "funciona:", lixeira.funciona())
+          assert lixeira.funciona()
+          downloads = pastas.achar(pastas.DOWNLOADS)
+          assert downloads, "sem a pasta Downloads"
+          alvo = downloads / "teste da lixeira ção.exe"
+          alvo.write_bytes(b"x" * 5000)
+          inicio = time.time()
+          assert lixeira.guardar(alvo) and not alvo.exists()
+          assert lixeira.chegou(alvo, inicio), lixeira.listar()
+          (item,) = [um for um in lixeira.listar() if um[3] == alvo]
+          print(item)
+          assert item[1] == 5000 and abs(item[2] - inicio) < 60
+          assert not lixeira.guardar(downloads / "nao existe.exe")
+          assert lixeira.apagar(item[0])
+          assert not [um for um in lixeira.listar() if um[3] == alvo]
+
+          # Uma pasta com um arquivo aberto não pode sair da pasta temporária.
+          temp = otimizacao.pasta_temporaria()
+          print("Temporária:", temp)
+          for nome in ("ultron_livre", "ultron_aberta"):
+              (temp / nome).mkdir()
+              (temp / nome / "a.dat").write_bytes(b"x" * 2_000_000)
+          with open(temp / "ultron_aberta" / "a.dat", "rb"):
+              lista = [(2_000_000, temp / um) for um in ("ultron_livre", "ultron_aberta")]
+              assert otimizacao.limpar_temporarios(lista) == 2_000_000
+          assert (temp / "ultron_aberta" / "a.dat").exists()
+          assert not (temp / "ultron_livre").exists()
+
+          antes = downloads / "a.pdf", downloads / "b.pdf"
+          for um in antes:
+              um.write_bytes(os.urandom(1) * 3_000_000)
+          antes[1].write_bytes(antes[0].read_bytes())
+          inicio = time.time()
+          avaliacao = otimizacao.avaliar()
+          print(otimizacao.contar(avaliacao))
+          print(f"em {time.time() - inicio:.1f} s")
+          assert [um[0] for um in avaliacao.repetidos] == [3_000_000]
+          assert all(um.exists() for um in antes)
+          FIM
       - name: Controlar o notebook de verdade
         shell: bash
         run: |

@@ -23,7 +23,6 @@ RAIZ = Path(__file__).resolve().parent.parent
 FOTOS = RAIZ / "android" / "pronto" / "fotos"
 SENHA = "senha-de-teste-123"
 FORA_DE_CASA = "100.101.102.103"  # criado em .github/workflows/android.yml
-COPIADAS = RAIZ / "android" / "pronto" / "copiadas"
 VOZ_DO_GOOGLE = (
     "com.google.android.tts/com.google.android.apps.speech.tts.googletts.service"
     ".GoogleTTSRecognitionService"
@@ -176,7 +175,6 @@ def ligar_notebook():
         "GEMINI_API_KEY": "chave-falsa",
         "CELULAR_SENHA": SENHA,
         "BROWSER": "true",
-        "PASTA_FOTOS": str(COPIADAS),
     }
     processo = subprocess.Popen(
         [sys.executable, "android/teste/notebook.py"], cwd=RAIZ, env=ambiente
@@ -528,99 +526,6 @@ def testar_ligacao():
     tocar(esperar("Fechar", tipo="Button"))
     esperar_que(lambda: not aviso_na_tela("Ligado ao notebook"), "não desligou")
     print("ok: a ligação desliga quando você pede")
-
-
-def criar_foto(caminho, cor):
-    """Põe uma foto no celular, como se fosse da câmera, e devolve os bytes dela."""
-
-    def parte(tipo, dados):
-        conta = zlib.crc32(tipo + dados)
-        return struct.pack(">I", len(dados)) + tipo + dados + struct.pack(">I", conta)
-
-    linha = b"\0" + bytes(cor) * 64
-    dados = (
-        b"\x89PNG\r\n\x1a\n"
-        + parte(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0))
-        + parte(b"IDAT", zlib.compress(linha * 64))
-        + parte(b"IEND", b"")
-    )
-    local = RAIZ / "android" / "pronto" / Path(caminho).name
-    local.write_bytes(dados)
-    adb("shell", "mkdir", "-p", str(Path(caminho).parent))
-    adb("push", str(local), caminho)
-    pedido = "content call --uri content://media --method scan_volume"
-    adb("shell", f"su 0 {pedido} --arg external_primary")
-    consulta = "content query --uri content://media/external/images/media"
-    nome = local.name.encode()
-    esperar_que(
-        lambda: nome in adb("shell", f"su 0 {consulta} --projection _display_name"),
-        f"a galeria não viu {local.name}",
-    )
-    return dados
-
-
-def achar_por_id(parte):
-    """Acha um botão do Android sem depender do idioma."""
-    for _ in range(20):
-        for no in elementos():
-            if parte in (no.get("resource-id") or ""):
-                return no
-        time.sleep(1)
-    return esperar(f"botão {parte}", segundos=1)
-
-
-def botao_abaixo_de(titulo):
-    """O botão de um item do painel, mesmo que outros tenham o mesmo nome."""
-    esperar(titulo)
-    for _ in range(4):
-        nos = elementos()
-        lugar = [n for n, no in enumerate(nos) if titulo in (no.get("text") or "")]
-        for no in nos[lugar[0] :] if lugar else ():
-            _, topo, _, base = map(int, re.findall(r"\d+", no.get("bounds")))
-            if no.get("class", "").endswith("Button") and base - topo > 20:
-                return no
-        adb("shell", "input", "swipe", "360", "1000", "360", "700", "300")
-        time.sleep(1)
-    return esperar(f"botão abaixo de {titulo}", segundos=1)
-
-
-def testar_copia_das_fotos():
-    """Só as fotos novas da câmera vão para o notebook, com o aplicativo fechado."""
-    criar_foto("/sdcard/DCIM/Camera/antiga.png", (200, 0, 0))
-    time.sleep(2)
-    abrir_limites()
-    tocar(botao_abaixo_de("Fotos no notebook"))
-    foto("5-permitir-fotos")
-    tocar(achar_por_id("allow_all_button"))
-    esperar("copio as fotos novas")
-    assert guardado("fotos") == "true"
-    time.sleep(2)
-    criar_foto("/sdcard/DCIM/Screenshots/captura.png", (0, 200, 0))
-    nova = criar_foto("/sdcard/DCIM/Camera/nova.png", (0, 0, 200))
-    adb("shell", "input", "keyevent", "HOME")
-    esperar_que(app_fechado, "o aplicativo não fechou")
-    vigiar_agora()
-    esperar_que(lambda: list(COPIADAS.rglob("nova.png")), "a foto não chegou")
-    (copia,) = COPIADAS.rglob("nova.png")
-    assert copia.read_bytes() == nova
-    vigiar_agora()
-    time.sleep(8)
-    chegaram = [um.name for um in COPIADAS.rglob("*") if um.is_file()]
-    assert chegaram == ["nova.png"], chegaram
-    print(f"ok: copiou só a foto nova, para {copia.parent.name}")
-    esperar_que(
-        lambda: any("copiou 1 foto nova" in f["texto"] for f in falas_do_notebook()),
-        "o notebook não contou que a foto chegou",
-        50,
-    )
-    abrir_app()
-    esperar("Em espera")
-    abrir_limites()
-    esperar("Copia as fotos novas da câmera quando")
-    foto("5-fotos-ligado")
-    tocar(botao_abaixo_de("Fotos no notebook"))
-    esperar_que(lambda: guardado("fotos") == "false", "não desligou as fotos")
-    tocar(esperar("Fechar", tipo="Button"))
 
 
 def testar_botao_suspender():
@@ -1020,7 +925,6 @@ def main():
 
         testar_automacoes()
         testar_ligacao()
-        testar_copia_das_fotos()
         testar_botao_suspender()
 
         horario = datetime.now() + timedelta(minutes=3)

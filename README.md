@@ -160,10 +160,6 @@ Para desfazer, use `não abrir com o windows` e `não acordar nas rotinas`.
   mais bateria, e o Android exige um aviso fixo.
 - **Chegada em casa:** toque em "Estou em casa" quando estiver lá e permita a localização "o
   tempo todo". O lugar da casa fica só no celular. O notebook pode estar desligado.
-- **Fotos no notebook:** copia as fotos novas da câmera para `Imagens\Fotos do celular`, em
-  uma pasta por mês. Só acontece quando os dois estão no mesmo Wi-Fi. As fotos antigas, os
-  vídeos e as capturas de tela ficam de fora. Nada é apagado nem mudado no celular. O Android
-  vai pedir a permissão das fotos: escolha "Permitir tudo".
 - **Conversar sem o notebook:** guarda a chave do Gemini no celular, criptografada pelo
   Android. Dá para copiar do notebook, com a sua autorização, ou colar.
 - **Não ser fechado pelo Android:** pede ao sistema para não encerrar o Ultron.
@@ -467,6 +463,7 @@ pausas` liga uma, `ligar todas as automações` liga todas, e `desligar pausas` 
 | `pausas` | Depois de 1 hora seguida no notebook, ele fala para você descansar. 5 minutos sem mexer contam como pausa |
 | `downloads` | Uma vez por dia, separa em pastas o que está há mais de um dia em Downloads |
 | `notebook esquecido` | Das 22h às 6h, com o notebook parado há 1 hora e sem vídeo tocando, o celular pergunta se pode suspender. Ele nunca suspende sem o seu toque |
+| `otimização` | Uma vez por semana, avalia os seus arquivos e o disco. Veja "Otimizar o notebook" |
 | `bateria cheia` | Avisa quando a bateria chega a 98%, se começou a carregar abaixo de 90%. Fica quieto das 23h às 7h |
 
 A chuva e os compromissos funcionam com o notebook desligado, com a última previsão e a
@@ -479,6 +476,28 @@ para desistir, com `notebook cancelar`. Para passar só algumas tarefas, use `ad
 **Downloads em ordem:** `organizar downloads` faz na hora, com a sua autorização, e `desfazer
 downloads` traz tudo de volta. Nada é apagado nem trocado. As pastas que já estão lá, os
 arquivos que ele não conhece e os que ainda estão baixando ficam onde estão.
+
+## Otimizar o notebook
+
+`armazenamento` mostra como está o disco, sem mudar nada. `otimizar notebook` faz a mesma
+avaliação e pergunta, um grupo de cada vez, o que pode sair. Com `ligar otimização`, ela
+acontece sozinha uma vez por semana, de preferência com o notebook parado.
+
+| O que ele encontra | O que acontece |
+|---|---|
+| Sobra temporária dos programas, sem uso há mais de 7 dias | Sai sozinha na otimização da semana |
+| Cópias repetidas em Downloads | Com o seu "sim", vão para a Lixeira. A outra cópia fica |
+| Instaladores com mais de 30 dias em Downloads | Com o seu "sim", vão para a Lixeira |
+| O que está na Lixeira há mais de 30 dias | Com o seu "sim", é apagado de vez |
+
+**Arquivos importantes** são documentos, fotos, vídeos, chaves e bancos de dados. Eles sempre
+aparecem pelo nome. Os da Lixeira têm uma pergunta só deles. Repetidos em outras pastas ou no
+OneDrive e documentos esquecidos na pasta temporária são só avisados: ele não mexe.
+
+Antes de tirar uma cópia, ele compara as duas de novo, byte por byte. Cada "sim" vale só para a
+lista que apareceu, de até 40 arquivos. Ele olha Downloads, Área de trabalho, Documentos,
+Imagens, Vídeos, Músicas, a pasta temporária e a Lixeira. Não mexe no Windows nem nos programas
+instalados. Ele também mostra quais programas abrem com o Windows e ocupam memória.
 
 ## Gastos
 
@@ -613,4 +632,4 @@ conversar sem o notebook, no cofre do Android.
 - [x] 20. Celular que funciona sem o notebook, avisos em segundos, chegada pela localização,
   notebook que abre e acorda sozinho
 - [x] 21. Mouse, teclado e códigos no notebook, sempre com autorização
-- [x] 22. Automações que ele faz sozinho, boa noite, gastos e fotos do celular no notebook
+- [x] 22. Automações que ele faz sozinho, boa noite, gastos e otimização do notebook

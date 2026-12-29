@@ -23,6 +23,7 @@ import gastos
 import inicio
 import memorias
 import notebook
+import otimizacao
 import permissoes
 import ponte_claude
 import resumo
@@ -57,6 +58,8 @@ apagar gasto 1          apaga o gasto 1 de vez
 automações              mostra o que ele pode fazer sozinho: aviso de chuva e de
                         compromissos, pausas, Downloads em ordem e outras
 ligar pausas            liga uma automação (desligar pausas desfaz)
+armazenamento           avalia o disco e os seus arquivos, sem mudar nada
+otimizar notebook       faz a mesma avaliação e pergunta o que pode sair
 organizar downloads     separa a pasta Downloads (desfazer downloads traz de volta)
 agenda                  mostra os compromissos dos próximos 7 dias
 abrir youtube           abre um site ou programa da lista
@@ -222,6 +225,10 @@ def arrumar_downloads(banco, texto):
     return (
         downloads.desfazer(banco) if texto == "desfazer" else downloads.arrumar(banco)
     )
+
+
+def armazenamento(banco, texto):
+    return otimizacao.relatorio()
 
 
 def ver_resumo(banco, texto):
@@ -425,6 +432,9 @@ COMANDOS = {
     "/ligar": ligar,
     "/desligar": desligar,
     "/downloads": arrumar_downloads,
+    "/armazenamento": armazenamento,
+    # Com a barra, não há como perguntar: ele só avalia.
+    "/otimizar": armazenamento,
     "/agenda": ver_agenda,
     "/abrir": abrir,
     "/atalhos": abrir,

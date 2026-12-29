@@ -24,6 +24,8 @@ LISTA = {
     "Downloads",
     "notebook esquecido": "à noite, com o notebook parado há 1 hora, pergunta no celular "
     "se pode suspender",
+    "otimização": "uma vez por semana, avalia os seus arquivos e o disco, limpa a sobra "
+    "temporária dos programas e conta o que é importante",
     "bateria cheia": "avisa quando a bateria do notebook termina de carregar",
 }
 TODAS = ("tudo", "todas", "todas as automacoes", "as automacoes", "automacoes")
@@ -38,8 +40,9 @@ def achar(nome):
     nome = atalhos.sem_acentos(nome)
     if nome in TODAS:
         return list(LISTA)
-    nome = ENFEITE.sub("", nome)
-    return [um for um in LISTA if nome in (um, um.removesuffix("s"))]
+    nome = ENFEITE.sub("", nome).removesuffix(" semanal").removesuffix(" da semana")
+    nomes = {um: atalhos.sem_acentos(um) for um in LISTA}
+    return [um for um, puro in nomes.items() if nome in (puro, puro.removesuffix("s"))]
 
 
 def falta(nome):
@@ -61,7 +64,6 @@ def descrever(banco):
             *linhas,
             "",
             "Para mudar: ligar pausas, desligar pausas ou ligar todas as automações.",
-            "As fotos do celular são ligadas nele, em Sem limites.",
         ]
     )
 
