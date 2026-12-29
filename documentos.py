@@ -22,9 +22,7 @@ def ler(caminho, maximo):
                 if len(texto) + len(linha) > maximo:
                     return f"{texto}\n[O resto não coube.]"
                 texto += f"{linha}\n"
-    except (OSError, ValueError, KeyError, IndexError, zipfile.BadZipFile):
-        return DEFEITO
-    except (ElementTree.ParseError, RuntimeError, NotImplementedError):
+    except Exception:  # noqa: BLE001 - um arquivo com defeito pode causar qualquer erro
         return DEFEITO
     return texto.strip() or "Este documento não tem texto."
 
@@ -41,7 +39,17 @@ def simples(elemento):
 
 
 def dentro(elemento, nome):
-    return (um for um in elemento.iter() if simples(um) == nome)
+    """Acha os elementos com esse nome, em ordem, sem procurar outros dentro deles.
+
+    Uma caixa de texto do Word é um parágrafo dentro de outro: o de fora já traz tudo.
+    """
+    fila = [elemento]
+    while fila:
+        um = fila.pop()
+        if simples(um) == nome:
+            yield um
+        else:
+            fila.extend(reversed(um))
 
 
 def juntar(elemento):

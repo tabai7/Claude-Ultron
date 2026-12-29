@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -303,6 +304,23 @@ class TesteArquivos(unittest.TestCase):
         criar("outro.docx", {"x": "y"})
         for nome in ("ruim.docx", "outro.docx"):
             self.assertIn("Não consegui ler", arquivos.ler(self.casa / nome))
+
+    def test_documento_estragado_ou_feito_para_travar(self):
+        parte, ruim = "word/document.xml", self.casa / "ruim.docx"
+        with zipfile.ZipFile(ruim, "w", zipfile.ZIP_DEFLATED) as pacote:
+            pacote.writestr(parte, "<d>" + "<p><t>oi</t></p>" * 500 + "</d>")
+        inteiro = ruim.read_bytes()
+        comeco = 30 + len(parte)  # onde começa a parte comprimida
+        ruim.write_bytes(inteiro[:comeco] + b"\xff" * 9 + inteiro[comeco + 9 :])
+        self.assertIn("Não consegui ler", arquivos.ler(ruim))
+
+        # Um parágrafo dentro do outro: o texto sai uma vez só, e sem demorar.
+        fundo = 20_000
+        with zipfile.ZipFile(ruim, "w") as pacote:
+            pacote.writestr(parte, f"<d>{'<p>' * fundo}<t>oi</t>{'</p>' * fundo}</d>")
+        inicio = time.monotonic()
+        self.assertEqual(arquivos.ler(ruim), "oi")
+        self.assertLess(time.monotonic() - inicio, 5)
 
     def test_imagem_so_vai_ao_gemini_com_permissao(self):
         (self.casa / "gato.jpg").write_bytes(b"foto")
