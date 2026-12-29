@@ -498,8 +498,10 @@ def criar_ferramentas(
             f'enviar ao {leitor} os nomes de arquivos com "{parte_do_nome}"'
         ):
             return RECUSADO
-        encontrados = arquivos.procurar(pasta, parte_do_nome)
+        encontrados, viu_tudo = arquivos.procurar(pasta, parte_do_nome)
         nomes = [str(caminho.relative_to(pasta)) for caminho in encontrados]
+        if not viu_tudo:
+            nomes.append(arquivos.FALTOU)
         return "\n".join(nomes) or "Nenhum arquivo encontrado."
 
     def ler_arquivo(nome: str, pagina: int = 1) -> str:

@@ -236,10 +236,14 @@ class TesteArquivos(unittest.TestCase):
     def test_sem_escolher_vale_a_sua_pasta_menos_o_escondido(self):
         pasta = arquivos.pasta_escolhida()
         self.assertEqual(pasta, self.casa)
-        achados = arquivos.procurar(pasta, "conta")
+        achados, viu_tudo = arquivos.procurar(pasta, "conta")
+        self.assertTrue(viu_tudo)
         self.assertEqual(achados, [self.casa / "Downloads" / "conta.pdf"])
         # Nem escolhendo a pasta do Ultron, que guarda as chaves.
-        self.assertEqual(arquivos.procurar(self.casa / "Ultron", "conta"), [])
+        self.assertEqual(arquivos.procurar(self.casa / "Ultron", "conta")[0], [])
+        with mock.patch("arquivos.PACIENCIA", -1):
+            self.assertEqual(arquivos.procurar(pasta, "conta"), ([], False))
+            self.assertIn("não olhei tudo", comandos.procurar(None, "conta"))
         self.assertIsNotNone(arquivos.localizar(pasta, "Downloads/conta.pdf"))
         for nome in (
             "AppData/conta secreta.txt",

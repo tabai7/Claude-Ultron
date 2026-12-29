@@ -5,10 +5,13 @@ onde os programas guardam senhas, e a do próprio Ultron. Nada aqui apaga de vez
 o que está escrito em um arquivo.
 """
 
+import contextlib
 import logging
 import os
 import re
 import sys
+import time
+from collections import deque
 from pathlib import Path
 
 import atalhos
@@ -17,6 +20,9 @@ import lixeira
 import pastas
 
 LIMITE = 20
+JUNCAO = 0xA0000003  # como o Windows marca uma pasta que só aponta para outra
+PACIENCIA = 12  # segundos procurando
+FALTOU = "Parei depois de um tempo e não olhei tudo. O arquivo pode estar em uma pasta mais funda."
 TAMANHO_MAXIMO = 20_000
 PDF_MAXIMO = 50 * 1024 * 1024
 TIPOS_DE_TEXTO = (".txt", ".md", ".csv", ".pdf", *documentos.TIPOS)
@@ -74,27 +80,41 @@ def reservado(pasta, caminho):
     return ULTRON.is_relative_to(pasta) and caminho.is_relative_to(ULTRON)
 
 
+def desvio(item):
+    """Diz se a pasta é só um atalho antigo do Windows para outra."""
+    ligacao = getattr(item.stat(follow_symlinks=False), "st_reparse_tag", 0)
+    return ligacao == JUNCAO
+
+
 def procurar(pasta, texto):
-    """Devolve até LIMITE arquivos cujo nome contém o texto."""
-    encontrados = []
-    texto = texto.lower()
-    # A pasta de cima já foi conferida: basta olhar o nome de cada uma de dentro. Conferir
-    # o caminho inteiro de todas levava mais de meio minuto.
+    """Devolve até LIMITE arquivos cujo nome contém o texto, e se deu para olhar tudo.
+
+    Começa pelas pastas de cima, como Downloads e Documentos, e desce aos poucos: assim o
+    que você guardou aparece logo. Uma pasta enorme pode passar de meio minuto.
+    """
+    encontrados, texto = [], texto.lower()
     ultron = os.path.normcase(ULTRON)
-    # os.walk percorre as subpastas e pula as que não tiver permissão de abrir.
-    for atual, dentro, nomes in os.walk(os.path.realpath(pasta)):
+    fila = deque([os.path.realpath(pasta)])
+    fim = time.monotonic() + PACIENCIA
+    while fila:
+        if time.monotonic() > fim:
+            return encontrados, False
+        atual = fila.popleft()
         if os.path.normcase(atual) == ultron:
-            dentro.clear()
             continue
-        dentro[:] = sorted(
-            um for um in dentro if not um.startswith(".") and um.lower() != "appdata"
-        )
-        for nome in sorted(nomes):
-            if texto in nome.lower():
-                encontrados.append(Path(atual, nome))
-                if len(encontrados) == LIMITE:
-                    return encontrados
-    return encontrados
+        # Há pastas que o Windows não deixa abrir.
+        with contextlib.suppress(OSError), os.scandir(atual) as itens:
+            for item in sorted(itens, key=lambda um: um.name):
+                nome = item.name.lower()
+                if item.is_dir(follow_symlinks=False):
+                    # Um atalho do Windows para outra pasta poderia dar voltas sem fim.
+                    if not (nome.startswith(".") or nome == "appdata" or desvio(item)):
+                        fila.append(item.path)
+                elif texto in nome:
+                    encontrados.append(Path(item.path))
+                    if len(encontrados) == LIMITE:
+                        return encontrados, True
+    return encontrados, True
 
 
 def achar(pasta, nome):

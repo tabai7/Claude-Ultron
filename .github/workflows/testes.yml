@@ -284,8 +284,9 @@ jobs:
           alvo.parent.mkdir(exist_ok=True)
           alvo.write_text("oi")
           inicio = time.time()
-          assert alvo in arquivos.procurar(casa, "prova do ultron")
+          assert alvo in arquivos.procurar(casa, "prova do ultron")[0]
           print(f"procurou em {casa} em {time.time() - inicio:.1f} s")
+          assert time.time() - inicio < 15
           assert arquivos.abrir(arquivos.achar_para_abrir(casa, "Downloads/prova do ultron.txt"))
           time.sleep(4)
           print(janelas.relatorio())

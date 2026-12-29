@@ -360,9 +360,12 @@ def procurar(banco, texto):
     texto = re.sub(r"^arquivos? ", "", texto, flags=re.IGNORECASE)
     if not texto:
         return "Informe parte do nome. Exemplo: procurar arquivo contrato"
-    encontrados = [str(caminho) for caminho in arquivos.procurar(pasta, texto)]
+    achados, viu_tudo = arquivos.procurar(pasta, texto)
+    encontrados = [str(caminho) for caminho in achados]
     if len(encontrados) == arquivos.LIMITE:
         encontrados.append(f"Mostrando só os primeiros {arquivos.LIMITE}.")
+    if not viu_tudo:
+        encontrados.append(arquivos.FALTOU)
     return "\n".join(encontrados) or "Nenhum arquivo encontrado."
 
 

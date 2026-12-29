@@ -170,8 +170,8 @@ class TesteAssistente(unittest.TestCase):
             Path(pasta, "sub", "Contrato Casa.pdf").touch()
             for i in range(30):
                 Path(pasta, f"foto{i}.jpg").touch()
-            self.assertEqual(len(arquivos.procurar(pasta, "contrato")), 1)
-            self.assertEqual(len(arquivos.procurar(pasta, "foto")), arquivos.LIMITE)
+            self.assertEqual(len(arquivos.procurar(pasta, "contrato")[0]), 1)
+            self.assertEqual(len(arquivos.procurar(pasta, "foto")[0]), arquivos.LIMITE)
             with mock.patch.dict(os.environ, {"PASTA_ARQUIVOS": pasta}):
                 self.assertIn("Contrato Casa.pdf", self.comando("/procurar contrato"))
 
