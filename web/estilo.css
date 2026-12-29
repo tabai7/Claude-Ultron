@@ -38,8 +38,6 @@ textarea { resize: none; field-sizing: content; max-height: 8.5rem; }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .falas, #tarefas, pre { scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
 
-/* Os recortes (mask) aparecem duas vezes: um Android mais antigo só conhece o -webkit-. */
-
 /* ------------------------------------------------- o holograma, os anéis e os fios */
 
 /* Camadas: holograma no fundo, depois os fios, os anéis e, na frente, os textos. */
@@ -98,7 +96,7 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
 #data, #vazio, #guardado, .nota, .entrada label { color: var(--fraco); }
 #total { color: var(--tom); font-weight: 600; }
 
-.falas { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .8rem; padding-bottom: 1.6rem; -webkit-mask-image: linear-gradient(transparent, #000 3rem); mask-image: linear-gradient(transparent, #000 3rem); }
+.falas { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .8rem; padding-bottom: 1.6rem; mask-image: linear-gradient(transparent, #000 3rem); }
 .falas::before { content: ""; margin-top: auto; min-height: 3rem; }
 .fala { white-space: pre-wrap; overflow-wrap: anywhere; }
 .minha { color: var(--fraco); margin-top: 1.9rem; }
@@ -177,7 +175,7 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
   [data-lugar=inicio] .minha { flex: none; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   [data-lugar=inicio] #formulario { grid-template-columns: 1fr auto; }
   #formulario, #nova { margin-bottom: 1.1rem; }
-  [data-lugar=inicio] .falas { -webkit-mask-image: linear-gradient(transparent, #000 .8rem); mask-image: linear-gradient(transparent, #000 .8rem); gap: .4rem; padding-bottom: .8rem; }
+  [data-lugar=inicio] .falas { mask-image: linear-gradient(transparent, #000 .8rem); gap: .4rem; padding-bottom: .8rem; }
   [data-lugar=inicio] :is(.falas::before, #vago::before) { min-height: 0; }
 
   /* Conversa: o globo sobe e dá todo o espaço ao texto. */
@@ -224,11 +222,14 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
   #recado .desfazer { flex: none; margin: 0; color: var(--tom); }
 
   /* O disco: a beirada de uma roda enorme. O centro dela fica bem abaixo da tela. */
-  #disco { grid-area: 3 / 1; position: relative; margin: 0 calc(-1 * var(--margem)); overflow: hidden; touch-action: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 22% 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22% 78%, transparent); }
+  #disco { grid-area: 3 / 1; position: relative; margin: 0 calc(-1 * var(--margem)); overflow: hidden; touch-action: none; }
+  /* As beiradas somem cobertas pela cor do fundo. Recortar (mask) uma roda deste tamanho,
+     a cada quadro da animação, travaria um celular simples. */
+  #disco::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--fundo), transparent 22% 78%, var(--fundo)); }
   #disco::before { content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 1.15rem; background: var(--tom); z-index: 1; }
   #roda { --raio: 30rem; position: absolute; left: 50%; top: .55rem; width: calc(2 * var(--raio)); height: calc(2 * var(--raio)); margin-left: calc(-1 * var(--raio)); rotate: var(--volta, 0deg); transition: rotate .55s cubic-bezier(.2, .8, .3, 1); }
   .puxando #roda { transition: none; }
-  #roda::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from -.05deg, rgb(243 238 232 / .42) 0 .1deg, transparent 0 1.3deg); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); }
+  #roda::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, var(--fundo) calc(100% - 9px), transparent calc(100% - 8px)), repeating-conic-gradient(from -.05deg, rgb(243 238 232 / .42) 0 .1deg, transparent 0 1.3deg); }
   #roda button { position: absolute; left: 50%; top: 50%; min-height: 3.4rem; padding: 0 .7rem; white-space: nowrap; transform: translate(-50%, -50%) rotate(var(--angulo)) translateY(calc(2.9rem - var(--raio))); }
   #roda button[aria-current] { color: var(--texto); font-size: 1.15rem; }
 }
@@ -317,8 +318,8 @@ body:has(.entrada:not([hidden])) :is(#aneis, #leituras) { display: none; }
 @keyframes chegar { from { opacity: 0; } }
 /* O texto é projetado de cima para baixo, com a borda macia. */
 @keyframes revelar {
-  from { -webkit-mask: linear-gradient(#000 60%, transparent) top / 100% 0 no-repeat; mask: linear-gradient(#000 60%, transparent) top / 100% 0 no-repeat; }
-  to { -webkit-mask: linear-gradient(#000 60%, transparent) top / 100% 170% no-repeat; mask: linear-gradient(#000 60%, transparent) top / 100% 170% no-repeat; }
+  from { mask: linear-gradient(#000 60%, transparent) top / 100% 0 no-repeat; }
+  to { mask: linear-gradient(#000 60%, transparent) top / 100% 170% no-repeat; }
 }
 @keyframes puxar { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes esticar { from { transform: scaleX(0); } }
