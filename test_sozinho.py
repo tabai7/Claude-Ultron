@@ -248,6 +248,15 @@ class TesteVigiaSozinho(Pasta):
     def titulos(self):
         return [um[0] for um in self.banco.execute("SELECT titulo FROM alertas")]
 
+    def test_um_erro_nao_para_as_outras_conferencias(self):
+        inicio = self.comecar(10)
+        depois = mock.patch.object(self.vigia, "marcar_despertar")
+        estragado = mock.patch.object(notebook, "bateria", side_effect=OSError)
+        registro = mock.patch.object(vigia.traceback, "print_exc")
+        with depois as marcar, estragado, registro as escrito:
+            self.olhar(inicio, 1)
+        self.assertEqual((marcar.call_count, escrito.call_count), (2, 2))
+
     def test_pausas(self):
         inicio = self.comecar(10)
         with mock.patch.object(locutor, "falar") as fala:

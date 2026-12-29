@@ -79,13 +79,24 @@ class Vigia:
             self.anterior = agora
             if agora >= self.proxima_conferencia:
                 self.proxima_conferencia = agora + timedelta(minutes=1)
-                self.conferir_notebook(dados, agora)
-                self.ver_se_foi_esquecido(dados, agora)
-                self.arrumar_downloads(dados, agora)
-                self.ver_se_otimiza(dados, agora)
-                self.aliviar_a_partida(dados, agora)
-                resumo.clima_se_preciso(dados)
-                self.marcar_despertar(dados, agora)
+                self.conferir_tudo(dados, agora)
+
+    def conferir_tudo(self, dados, agora):
+        """Uma vez por minuto. Se uma parte der erro, as outras continuam."""
+        for parte in (
+            self.conferir_notebook,
+            self.ver_se_foi_esquecido,
+            self.arrumar_downloads,
+            self.ver_se_otimiza,
+            self.aliviar_a_partida,
+            lambda dados, _: resumo.clima_se_preciso(dados),
+            self.marcar_despertar,
+        ):
+            try:
+                parte(dados, agora)
+            except Exception:  # noqa: BLE001
+                dados.rollback()  # não deixa uma mudança pela metade
+                traceback.print_exc()
 
     def ver_se_carregou(self, dados, agora, resta, na_tomada):
         """Avisa uma vez por carga. Quem deixa sempre na tomada não é incomodado."""
