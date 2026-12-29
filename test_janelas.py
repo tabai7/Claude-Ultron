@@ -238,6 +238,8 @@ class TesteArquivos(unittest.TestCase):
         self.assertEqual(pasta, self.casa)
         achados = arquivos.procurar(pasta, "conta")
         self.assertEqual(achados, [self.casa / "Downloads" / "conta.pdf"])
+        # Nem escolhendo a pasta do Ultron, que guarda as chaves.
+        self.assertEqual(arquivos.procurar(self.casa / "Ultron", "conta"), [])
         self.assertIsNotNone(arquivos.localizar(pasta, "Downloads/conta.pdf"))
         for nome in (
             "AppData/conta secreta.txt",

@@ -112,7 +112,8 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
 #sugestoes { padding-top: 1rem; }
 #sugestoes button { display: block; }
 
-#formulario { flex: none; display: grid; grid-template-columns: 1fr auto auto; gap: 1.2rem; align-items: end; }
+#formulario { flex: none; display: grid; grid-template-columns: 1fr auto auto; gap: .5rem; align-items: end; }
+#formulario > button { min-width: 48px; text-align: right; }
 #anexo { grid-column: 1 / -1; display: flex; align-items: center; gap: 1rem; color: var(--fraco); font-size: .95rem; line-height: 1.3; }
 #anexo p { flex: 1; }
 #anexo canvas { height: 64px; border-left: 2px solid var(--tom); }
@@ -142,9 +143,14 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
   #nova:focus-within button { opacity: 1; }
   #conversa { grid-area: 2 / 3 / 4; display: flex; flex-direction: column; min-height: 0; }
   #ajustes { grid-area: 3 / 1 / 4 / 3; display: flex; align-items: baseline; gap: 1.6rem; font-size: .92rem; }
-  #ajustes button { min-height: 0; }
+  #ajustes button { min-height: 36px; min-width: 36px; }
   #ajustes b { font-weight: 400; }
   #ajustes small, #acoes, #disco { display: none; }
+  /* Numa janela estreita, o globo encolhe para as medidas não encostarem na conversa. */
+  @media (max-width: 1240px) {
+    .app { grid-template-columns: 12.5rem minmax(0, 1fr) minmax(16rem, 28vw); }
+    #palco { left: 38%; width: min(34vw, 74vh); }
+  }
   /* O holograma encolhe um pouco para a contagem não passar atrás do texto. */
   [data-estado=permissao] #palco { width: min(40vw, 78vh); }
 }
@@ -169,7 +175,7 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
   [data-lugar=inicio] .minha { flex: none; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   [data-lugar=inicio] #formulario { grid-template-columns: 1fr auto; }
   #formulario, #nova { margin-bottom: 1.1rem; }
-  [data-lugar=inicio] .falas { mask-image: none; gap: .4rem; padding-bottom: .8rem; }
+  [data-lugar=inicio] .falas { mask-image: linear-gradient(transparent, #000 .8rem); gap: .4rem; padding-bottom: .8rem; }
   [data-lugar=inicio] :is(.falas::before, #vago::before) { min-height: 0; }
 
   /* Conversa: o globo sobe e dá todo o espaço ao texto. */
@@ -184,8 +190,14 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
   #nova { margin-top: auto; padding-top: 1rem; }
 
   /* Notebook: ele vai para a esquerda, e as medidas ficam em volta. */
-  [data-lugar=notebook] #acoes { display: flex; padding-top: 52vh; }
-  [data-lugar=notebook] #palco { left: -8%; top: 36%; width: min(100vw, 54vh); --apaga: .5 .62 0 1; }
+  [data-lugar=notebook] #acoes { display: flex; justify-content: flex-end; padding-bottom: 1rem; }
+  [data-lugar=notebook] #palco { left: -8%; top: 35%; width: min(100vw, 52vh); --apaga: .5 .62 0 1; }
+  @media (max-height: 700px) {
+    [data-lugar=notebook] #palco { top: 30%; width: 44vh; }
+    [data-lugar=notebook] :is(#atualizar, #avisos) { display: none; }
+    [data-lugar=notebook] #leituras b { font-size: 1.9rem; }
+  }
+  @media (max-height: 600px) { [data-lugar=notebook] #leituras b { font-size: 1.5rem; } }
 
   /* Ajustes: ele fica embaixo, longe da lista. */
   [data-lugar=ajustes] #ajustes { display: flex; padding-top: 3.4rem; }
@@ -225,6 +237,18 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
 /* O pedido de permissão: o holograma vira um alvo com a contagem em volta. */
 dialog { position: fixed; inset: 0 var(--margem) 0 auto; margin: auto 0; width: min(27rem, 34vw); height: fit-content; max-height: none; padding: 1.4rem 0 0; overflow: visible; border: 0; background: none; color: var(--texto); --tom: var(--alerta); }
 dialog::before { content: ""; position: absolute; top: 0; right: 0; left: -7vw; height: 1px; background: var(--alerta); transform-origin: left; }
+/* Numa janela baixa, quem encolhe e rola é o texto: os botões ficam sempre à vista. */
+#permissao { max-height: calc(100% - 2 * var(--margem)); }
+#permissao[open] { display: flex; flex-direction: column; }
+#permissao > * { flex: none; }
+#permissao .pedido { flex: 0 2 auto; min-height: 3.6rem; overflow-y: auto; }
+#permissao pre { flex: 0 1 auto; min-height: 3rem; }
+@media (max-height: 640px) {
+  #permissao { max-height: calc(100% - 1.2rem); padding-top: .6rem; }
+  #permissao .pedido { font-size: 1.3rem; margin: .3rem 0 .5rem; }
+  #permissao .botoes { margin-top: .6rem; }
+}
+@media (max-width: 1000px) and (max-height: 520px) { [data-estado=permissao] header { opacity: 0; } }
 dialog::backdrop { background: none; }
 dialog[open] { animation: chegar .35s both; }
 dialog[open]::before { animation: esticar .45s both; }
@@ -277,6 +301,7 @@ body:has(.entrada:not([hidden])) :is(#aneis, #leituras) { display: none; }
   /* Estas páginas ocupam a tela toda, com espaço para cada item. */
   #limites[open], #painel-voz[open] { inset: 0; width: 100%; max-width: none; height: 100%; padding: calc(var(--margem) + .2rem) var(--margem) var(--margem); display: flex; flex-direction: column; background: rgb(6 6 8 / .88); }
   :is(#limites, #painel-voz)::before { display: none; }
+  body:has(:is(#limites, #painel-voz)[open]) .app { opacity: 0; }
   :is(#limites, #painel-voz) h2 { font-size: 1.7rem; font-weight: 300; line-height: 1; padding-bottom: .8rem; }
   :is(#lista-limites, #painel-voz .rolar) { flex: 1; max-height: none; }
   :is(#limites, #painel-voz) > button { flex: none; color: var(--texto); }

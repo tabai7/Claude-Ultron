@@ -77,11 +77,20 @@ def reservado(pasta, caminho):
 def procurar(pasta, texto):
     """Devolve até LIMITE arquivos cujo nome contém o texto."""
     encontrados = []
+    texto = texto.lower()
+    # A pasta de cima já foi conferida: basta olhar o nome de cada uma de dentro. Conferir
+    # o caminho inteiro de todas levava mais de meio minuto.
+    ultron = os.path.normcase(ULTRON)
     # os.walk percorre as subpastas e pula as que não tiver permissão de abrir.
-    for atual, dentro, nomes in os.walk(pasta):
-        dentro[:] = sorted(um for um in dentro if not reservado(pasta, Path(atual, um)))
+    for atual, dentro, nomes in os.walk(os.path.realpath(pasta)):
+        if os.path.normcase(atual) == ultron:
+            dentro.clear()
+            continue
+        dentro[:] = sorted(
+            um for um in dentro if not um.startswith(".") and um.lower() != "appdata"
+        )
         for nome in sorted(nomes):
-            if texto.lower() in nome.lower():
+            if texto in nome.lower():
                 encontrados.append(Path(atual, nome))
                 if len(encontrados) == LIMITE:
                     return encontrados

@@ -418,10 +418,13 @@ function desenharFios() {
 }
 
 // Um código ou uma lista grande não cabe inteira. Sem isto, daria para autorizar sem ver.
+// A frase da ação também rola, em uma tela baixa: valem as duas, uma de cada vez.
+const porLer = new Set();
 function conferirLeitura() {
-  const texto = $("detalhes");
-  const leu = texto.scrollHeight - texto.scrollTop - texto.clientHeight < 8;
-  if (leu) $("autorizar").disabled = false;
+  for (const texto of porLer) {
+    if (texto.scrollHeight - texto.scrollTop - texto.clientHeight < 8) porLer.delete(texto);
+  }
+  $("autorizar").disabled = porLer.size > 0;
   $("falta-ler").hidden = !$("autorizar").disabled;
 }
 
@@ -441,8 +444,12 @@ function mostrarPedido(pedido) {
     $("detalhes").textContent = pedido.detalhes;
     $("detalhes").hidden = !pedido.detalhes;
     if (!janela.open) janela.showModal();
-    $("detalhes").scrollTop = 0;
-    $("autorizar").disabled = true;
+    // O aviso ocupa lugar: precisa estar na tela na hora de medir o que coube.
+    $("falta-ler").hidden = false;
+    for (const texto of [$("frase"), $("detalhes")]) {
+      texto.scrollTop = 0;
+      porLer.add(texto);
+    }
     conferirLeitura();
     // Avisa em voz alta, mas a autorização é sempre no botão.
     if (porVoz) dizer(`Preciso da sua autorização para ${pedido.acao}`);
@@ -747,7 +754,7 @@ $("entrada").onsubmit = async (evento) => {
   $("erro-senha").textContent = entrou ? "" : "Não entrou. Confira a senha; após 5 erros, espere 1 minuto.";
 };
 
-$("detalhes").onscroll = conferirLeitura;
+$("frase").onscroll = $("detalhes").onscroll = conferirLeitura;
 $("autorizar").onclick = () => responderPedido(true);
 $("recusar").onclick = () => responderPedido(false);
 $("permissao").oncancel = () => responderPedido(false);
