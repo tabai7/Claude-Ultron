@@ -500,7 +500,7 @@ const nucleo = (() => {
     gl.clearColor(0.0235, 0.0235, 0.0314, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     desenharFormas(tempo, 1);
-    if (!capricho) return;
+    if (capricho <= 0) return;
     gl.uniform1f(passar(somarLuz, clarao.lados[0].imagem).ganho, 0.7);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
