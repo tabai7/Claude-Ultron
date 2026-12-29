@@ -503,7 +503,7 @@ def criar_ferramentas(
         return "\n".join(nomes) or "Nenhum arquivo encontrado."
 
     def ler_arquivo(nome: str, pagina: int = 1) -> str:
-        """Lê um arquivo .txt, .md, .csv ou .pdf da pasta do usuário, com permissão.
+        """Lê um arquivo de texto, PDF, Word, Excel ou PowerPoint, com permissão.
 
         Use o nome exato devolvido por procurar_arquivos. Um PDF longo vem em partes: em
         pagina, diga por qual página começar.
@@ -520,6 +520,24 @@ def criar_ferramentas(
         if seguranca.tem_chave(texto):
             return feito(seguranca.BLOQUEADO)
         return recebido(texto)
+
+    def ver_imagem(nome: str, pergunta: str) -> str:
+        """Olha uma foto ou imagem que está no notebook e responde a uma pergunta.
+
+        Use o nome devolvido por procurar_arquivos. O programa pede permissão.
+        """
+        pasta = arquivos.pasta_escolhida()
+        if pasta is None:
+            return SEM_PASTA
+        caminho = arquivos.achar(pasta, nome)
+        tipo = caminho and arquivos.IMAGENS.get(caminho.suffix.lower())
+        if not tipo or not caminho.is_file():
+            return "Não encontrei essa imagem. Só vejo JPG, PNG e WEBP."
+        if caminho.stat().st_size > arquivos.IMAGEM_MAXIMA:
+            return "Essa imagem é grande demais para enviar."
+        if not autorizado(f"enviar ao {leitor} a imagem {caminho}"):
+            return RECUSADO
+        return recebido(olhar(caminho.read_bytes(), pergunta, tipo))
 
     def criar_nota(nome: str, texto: str) -> str:
         """Cria um arquivo .txt novo na pasta do usuário. O programa pede permissão."""
@@ -903,6 +921,7 @@ def criar_ferramentas(
 
     if foto:
         return [guardar_tarefas_da_foto, listar_tarefas, criar_nota]
+    so_com_o_gemini = [ver_tela, ver_imagem, usar_mouse_e_teclado, executar_codigo]
     return [
         adicionar_tarefa,
         listar_tarefas,
@@ -954,6 +973,6 @@ def criar_ferramentas(
         controlar_notebook,
         abrir_com_o_windows,
         acordar_nas_rotinas,
-        *([ver_tela, usar_mouse_e_teclado, executar_codigo] if olhar else []),
+        *(so_com_o_gemini if olhar else []),
         usar_celular if celular else criar_timer,
     ]

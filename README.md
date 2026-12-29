@@ -163,6 +163,12 @@ Para desfazer, use `não abrir com o windows` e `não acordar nas rotinas`.
 - **Conversar sem o notebook:** guarda a chave do Gemini no celular, criptografada pelo
   Android. Dá para copiar do notebook, com a sua autorização, ou colar.
 - **Não ser fechado pelo Android:** pede ao sistema para não encerrar o Ultron.
+- **Volume e Não perturbe**, **Brilho e tela** e **Suas fotos:** o Android mostra a tela dele, e
+  você libera. Para desligar, é na mesma tela.
+- **Mensagens dos aplicativos:** instala um segundo aplicativo, o Ultron Mensagens, pequeno e
+  sem acesso à internet. Ele lê as notificações que chegarem depois de você liberar. Se o
+  Android impedir, abra as informações do Ultron Mensagens, toque no menu ⋮ e em "Permitir
+  configurações restritas".
 
 Sem o notebook, o celular cuida das tarefas, dos lembretes, da memória, das fotos e da
 previsão do tempo. Com a chave guardada, também conversa. Arquivos, sites, modos, agenda,
@@ -325,6 +331,11 @@ Só no Windows. Na conversa, cada um destes pedidos mostra antes o que vai acont
   segundos para desistir de desligar. Os programas abertos são fechados: salve antes.
 - **Tela:** "tem um erro na minha tela, o que é?". A foto sai 5 segundos depois de você
   autorizar, vai para o Gemini e não fica guardada. Feche antes o que for particular.
+- **Janelas:** `programas abertos` lista o que está mesmo aberto, com os títulos. `fechar chrome`
+  fecha como o botão X e confere se fechou. Se algo não foi salvo, a pergunta do programa
+  aparece na tela. "Minimiza tudo" e "mostra o Word" também funcionam.
+- **Ajustes:** "brilho do notebook em 40", "tema escuro", "desliga o Bluetooth do notebook" ou
+  "abre as configurações de som".
 - **Arquivos:** "coloca o contrato na pasta casa". Veja "Arquivos".
 
 Pelo comando, `notebook bloquear` (ou `suspender`, `desligar`, `reiniciar`, `cancelar`)
@@ -363,9 +374,22 @@ Pelo aplicativo, a partir da versão 8, peça por texto ou voz:
 | "manda no WhatsApp: chego às 8" | Deixa a mensagem pronta. **Você** escolhe e envia |
 | "como chego no parque?" | Abre o mapa |
 | "abre o Instagram" | Abre um aplicativo instalado |
+| `volume do toque em 50` | Muda o volume da mídia, do toque, do alarme, das notificações ou das ligações |
+| `celular no silencioso` | Silencioso, vibrar, normal e Não perturbe |
+| `brilho do celular em 40` | Muda o brilho, o giro da tela e quando ela apaga |
+| "pausa a música do celular" | Toca, pausa, próxima ou anterior |
+| `bateria do celular` | Diz a carga |
+| `mensagens da Ana` | Mostra o que chegou nas notificações |
+| "o que tem na minha última foto?" | Pega a foto. **Você** toca em enviar |
+| "abre o Wi-Fi do celular" | Abre a tela certa das configurações |
 
-O Ultron não vê os seus contatos nem as suas mensagens, e nunca liga ou envia sozinho. Os
-pedidos valem para o celular de onde você está falando.
+O Ultron nunca liga nem envia mensagens sozinho. As mensagens lidas aparecem só na tela do
+celular: não vão para o notebook nem para o Gemini. Ele só conhece o que chegou como
+notificação, guarda por até 24 horas e esquece ao reiniciar o celular: conversas antigas não
+aparecem. Os pedidos valem para o celular de onde você está falando.
+
+O Android não deixa nenhum aplicativo comum ligar ou desligar o Wi-Fi, o Bluetooth, os dados
+móveis ou o modo avião. Nesses casos, o Ultron abre a tela certa, e falta só o seu toque.
 
 ## Previsão do tempo
 
@@ -569,18 +593,24 @@ Quem tiver esse endereço vê a sua agenda toda: não o envie a ninguém. Se ele
 
 ## Arquivos
 
-Escolha uma pasta em `PASTA_ARQUIVOS`, no `.env`. O Ultron só trabalha dentro dela.
+O Ultron alcança a sua pasta de usuário inteira: Documentos, Downloads, Imagens, Área de
+Trabalho e as outras. Ficam de fora as pastas escondidas, as dos programas e a dele. Para
+limitar a uma só, escreva o caminho dela em `PASTA_ARQUIVOS`, no `.env`.
 
 - `procurar arquivo contrato` busca pelo nome, sem enviar nada ao Gemini.
-- Na conversa, você pode pedir para procurar, ler um arquivo (`.pdf`, `.txt`,
-  `.md` ou `.csv`) ou criar uma nota nova. Isso pede a sua permissão.
+- Na conversa, você pode pedir para procurar, abrir, ler um arquivo (PDF, Word, Excel,
+  PowerPoint, `.txt`, `.md` ou `.csv`), ver uma foto ou criar uma nota nova. Isso pede a sua
+  permissão.
 - Um PDF longo é lido em partes. Um PDF digitalizado, que é só foto das páginas, ou com
   senha não pode ser lido.
 
 - "Coloca o contrato na pasta casa" muda um arquivo de lugar ou de nome, com a sua
   permissão. Ele nunca fica por cima de outro.
 
-O Ultron nunca apaga um arquivo nem muda o que está escrito nele.
+- "Apaga o contrato antigo" manda o arquivo para a Lixeira, com a sua permissão. Dá para
+  recuperar de lá.
+
+O Ultron nunca muda o que está escrito em um arquivo.
 
 ## GitHub
 
@@ -610,8 +640,8 @@ Antes de uma ação delicada, o Ultron para e mostra o que quer fazer:
 
 Só a palavra `sim` autoriza, e ela vale para uma única ação. Veja o histórico com
 `permissões`. Pedem permissão, na conversa: apagar tarefas e fatos, guardar o que leu em uma foto,
-criar rotinas e marcar horários, abrir com o Windows, acordar o notebook, copiar a chave para o celular, abrir sites e programas fora da lista, procurar, ler, criar ou mover
-arquivos, ver a agenda ou a tela, usar o mouse e o teclado, rodar códigos, mexer na energia do notebook, usar as conexões e tudo do
+criar rotinas e marcar horários, abrir com o Windows, acordar o notebook, copiar a chave para o celular, abrir sites e programas fora da lista, procurar, abrir, ler, criar, mover ou
+apagar arquivos, fechar programas, ver a agenda ou a tela, usar o mouse e o teclado, rodar códigos, mexer na energia do notebook, usar as conexões e tudo do
 GitHub. Ao autorizar a leitura, o conteúdo é enviado ao Gemini.
 
 Um arquivo, um convite ou uma foto podem trazer ordens escritas por outra pessoa. Por isso,
@@ -656,3 +686,5 @@ conversar sem o notebook, no cofre do Android.
 - [x] 21. Mouse, teclado e códigos no notebook, sempre com autorização
 - [x] 22. Automações que ele faz sozinho, boa noite, gastos e otimização do notebook
 - [x] 23. Partida leve: menos programas em segundo plano e mais memória livre
+- [x] 24. Janelas, ajustes e todos os arquivos do notebook; volume, brilho, fotos e mensagens
+  do celular

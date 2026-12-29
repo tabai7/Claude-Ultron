@@ -3,6 +3,7 @@
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -256,6 +257,62 @@ class TesteArquivos(unittest.TestCase):
         self.assertIsNotNone(arquivos.achar_para_abrir(pasta, "Downloads/conta.pdf"))
         self.assertIsNotNone(arquivos.achar_para_abrir(pasta, "Downloads"))
         self.assertIsNone(arquivos.achar_para_abrir(pasta, "Downloads/jogo.exe"))
+
+    def test_le_word_excel_e_powerpoint(self):
+        def criar(nome, partes):
+            with zipfile.ZipFile(self.casa / nome, "w") as pacote:
+                for parte, texto in partes.items():
+                    pacote.writestr(parte, texto)
+
+        def paragrafos(raiz, *textos):
+            linhas = "".join(f"<p><r><t>{um}</t></r></p>" for um in textos)
+            return f"<{raiz} xmlns='x'>{linhas}</{raiz}>"
+
+        criar("a.docx", {"word/document.xml": paragrafos("d", "Olá, mãe", "Tchau")})
+        self.assertEqual(arquivos.ler(self.casa / "a.docx"), "Olá, mãe\nTchau")
+        criar(
+            "a.pptx",
+            {
+                "ppt/slides/slide10.xml": paragrafos("s", "último"),
+                "ppt/slides/slide2.xml": paragrafos("s", "primeiro"),
+            },
+        )
+        self.assertEqual(
+            arquivos.ler(self.casa / "a.pptx"), "[Slide 1]\nprimeiro\n[Slide 2]\núltimo"
+        )
+        criar(
+            "a.xlsx",
+            {
+                "xl/sharedStrings.xml": "<sst><si><t>Luz</t></si></sst>",
+                "xl/worksheets/sheet1.xml": "<w><row><c r='A1' t='s'><v>0</v></c>"
+                "<c r='C1'><v>120.5</v></c></row><row><c r='A2'/></row></w>",
+            },
+        )
+        self.assertEqual(
+            arquivos.ler(self.casa / "a.xlsx"), "[Planilha 1]\nA1: Luz | C1: 120.5"
+        )
+        criar("longo.docx", {"word/document.xml": paragrafos("d", *["x" * 999] * 50)})
+        self.assertIn("não coube", arquivos.ler(self.casa / "longo.docx"))
+        (self.casa / "ruim.docx").write_bytes(b"nada")
+        criar("outro.docx", {"x": "y"})
+        for nome in ("ruim.docx", "outro.docx"):
+            self.assertIn("Não consegui ler", arquivos.ler(self.casa / nome))
+
+    def test_imagem_so_vai_ao_gemini_com_permissao(self):
+        (self.casa / "gato.jpg").write_bytes(b"foto")
+        dados = banco.abrir(":memory:")
+        self.addCleanup(dados.close)
+        for autoriza in (False, True):
+            olhar = mock.Mock(return_value="Um gato.")
+            lista = ferramentas.criar_ferramentas(
+                dados, lambda _: None, lambda *_, sim=autoriza: sim, olhar=olhar
+            )
+            ver = next(um for um in lista if um.__name__ == "ver_imagem")
+            texto = ver("gato.jpg", "o que é?")
+            self.assertEqual(texto == "Um gato.", autoriza)
+            self.assertEqual(olhar.called, autoriza)
+        self.assertEqual(olhar.call_args.args, (b"foto", "o que é?", "image/jpeg"))
+        self.assertIn("Não encontrei", ver("Downloads/conta.pdf", "?"))
 
     def test_apagar_pede_permissao_e_so_usa_a_lixeira(self):
         dados = banco.abrir(":memory:")

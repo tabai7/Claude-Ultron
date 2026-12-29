@@ -12,13 +12,21 @@ import sys
 from pathlib import Path
 
 import atalhos
+import documentos
 import lixeira
 import pastas
 
 LIMITE = 20
 TAMANHO_MAXIMO = 20_000
 PDF_MAXIMO = 50 * 1024 * 1024
-TIPOS_DE_TEXTO = (".txt", ".md", ".csv", ".pdf")
+TIPOS_DE_TEXTO = (".txt", ".md", ".csv", ".pdf", *documentos.TIPOS)
+IMAGENS = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+IMAGEM_MAXIMA = 12 * 1024 * 1024
 # O Windows usa estes nomes para aparelhos: o texto da nota se perderia.
 RESERVADOS = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)", re.IGNORECASE)
 
@@ -131,6 +139,8 @@ def ler(caminho, pagina=1):
     """
     if caminho.suffix.lower() == ".pdf":
         return ler_pdf(caminho, pagina)
+    if caminho.suffix.lower() in documentos.TIPOS:
+        return documentos.ler(caminho, TAMANHO_MAXIMO)
     try:
         with open(caminho, encoding="utf-8-sig") as arquivo:
             return arquivo.read(TAMANHO_MAXIMO)
