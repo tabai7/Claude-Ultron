@@ -81,6 +81,7 @@ const PASSO = 12.5; // graus do disco entre um lugar e o outro
 
 function irPara(lugar) {
   document.body.dataset.lugar = lugar;
+  $("recado").hidden = true;
   Object.keys(LUGARES).forEach((nome, i) => {
     if (nome === lugar) {
       $("roda").style.setProperty("--volta", `${-i * PASSO}deg`);
@@ -267,7 +268,22 @@ function falar(tipo, texto) {
   // No início só cabe pouco texto: para uma resposta longa, o globo abre espaço.
   const cheio = $("falas").scrollHeight > $("falas").clientHeight + 2;
   if (cheio && ESTREITA.matches && document.body.dataset.lugar === "inicio") irPara("conversa");
+  if (["aviso", "resposta"].includes(tipo)) deixarRecado(tipo, texto);
   return fala;
+}
+
+// Em Tarefas, Notebook e Ajustes, a conversa não aparece: o que ele disse passa por ali.
+function deixarRecado(tipo, texto) {
+  if (!ESTREITA.matches || ["inicio", "conversa"].includes(document.body.dataset.lugar)) return;
+  const recado = $("recado");
+  const ler = document.createElement("button");
+  ler.textContent = texto;
+  ler.onclick = () => irPara("conversa");
+  recado.replaceChildren(ler);
+  if (tipo === "aviso") oferecerDesfazer(recado, texto);
+  recado.hidden = false;
+  clearTimeout(deixarRecado.fim);
+  deixarRecado.fim = setTimeout(() => { recado.hidden = true; }, 8000);
 }
 
 // Concluir é um toque só, fácil de errar. O texto vem de tarefas.py.
