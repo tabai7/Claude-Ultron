@@ -10,6 +10,9 @@ copias/
 # Os códigos que o Ultron rodou, para você conferir depois
 codigos/
 
+# As frases fixas, já lidas pela voz do Gemini
+falas/
+
 # Guardada pelo atualizar.py, para poder voltar atrás
 versao_anterior/
 

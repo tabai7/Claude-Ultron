@@ -104,6 +104,7 @@ BASTA = {
     "abrir_atalho": "Abrindo:",
     "abrir_programa": "Abrindo:",
     "abrir_site": "Abrindo:",
+    "anotar_gasto": "Gasto anotado",
     "controlar_som": ("Volume", "Apertei"),
     "criar_timer": "Timer",
     "usar_celular": "Pedido enviado",

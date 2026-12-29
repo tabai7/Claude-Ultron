@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 
 import agenda
 import alertas
+import gastos
 import memorias
 import resumo
 import tarefas
@@ -43,7 +44,12 @@ def espelho(banco):
     (feitas,) = banco.execute(contar_feitas).fetchone()
     hoje = date.today()
     guardado = json.loads(resumo.ler_ajuste(banco, "clima") or "{}")
+    # O SQLite guarda aqui o último número usado em cada tabela, mesmo se foi apagado.
+    ultimos = dict(banco.execute("SELECT name, seq FROM sqlite_sequence"))
     return {
+        "ultimos": {
+            nome: ultimos.get(nome, 0) for nome in ("tarefas", "memorias", "gastos")
+        },
         "tarefas": [
             dict(zip(("numero", *campos.split(", ")[1:]), tarefa, strict=True))
             for tarefa in banco.execute(f"SELECT {campos} FROM tarefas ORDER BY id")
@@ -61,6 +67,13 @@ def espelho(banco):
         ],
         "clima": guardado.get("dias", {}),
         "alertas": alertas.proximos(banco),
+        "avisa": {
+            nome: resumo.automacao(banco, nome) for nome in ("chuva", "compromissos")
+        },
+        "gastos": [
+            dict(zip(("numero", "dia", "valor", "descricao"), gasto, strict=True))
+            for gasto in gastos.entre(banco, gastos.desde(), hoje)
+        ],
     }
 
 
@@ -171,6 +184,15 @@ def fazer(banco, mudanca):
         )
         anotar(banco, mudanca["codigo"], cursor.lastrowid)
         return ""
+    if tipo == "gasto":
+        valor, dia = mudanca["valor"], date.fromisoformat(mudanca["dia"])
+        if type(valor) is not int or not 0 < valor < gastos.MAIOR:
+            raise ValueError
+        if dia.year not in tarefas.ANOS:
+            raise ValueError
+        numero = gastos.anotar(banco, valor, texto_de(mudanca["descricao"]), dia)
+        anotar(banco, mudanca["codigo"], numero)
+        return ""
     if tipo == "resumo":
         hora = mudanca["hora"]
         if hora is not None and tarefas.ler_hora(hora) != hora:
@@ -179,6 +201,11 @@ def fazer(banco, mudanca):
         return ""
 
     numero, nome = achar(banco, mudanca["alvo"]), str(mudanca["alvo"].get("nome"))[:200]
+    if tipo == "apagar-gasto":
+        gasto = gastos.buscar(banco, numero) if numero else None
+        if gasto and gasto[3][:200] == nome:
+            gastos.apagar(banco, numero)
+        return ""
     if tipo == "esquecer":
         if dict(memorias.listar(banco)).get(numero) == nome:
             memorias.esquecer(banco, numero)

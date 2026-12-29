@@ -15,6 +15,10 @@ const cerebro = (() => {
   const CONCLUIDAS_VISIVEIS = 10;
   const LINHAS_DO_RESUMO = 10;
   const ESPERA_PERMISSAO = 120; // segundos
+  // Os mesmos de resumo.py.
+  const HORA_DA_CHUVA = "07:00";
+  const DEVE_CHOVER = 60;
+  const MAIS_COMPROMISSOS = 20;
   const RECUSADO = "O usuário não autorizou. Nada foi feito. Não insista.";
   // Os mesmos de conversa.py, na mesma ordem.
   const MODELOS = ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3-flash-preview"];
@@ -76,7 +80,7 @@ const cerebro = (() => {
   }
 
   // ---------------------------------------------------------------- o que fica guardado
-  const VAZIO = { tarefas: [], antigas: 0, memorias: [], resumo: "08:00", agenda: [], clima: {}, alertas: [] };
+  const VAZIO = { tarefas: [], antigas: 0, memorias: [], resumo: "08:00", agenda: [], clima: {}, alertas: [], avisa: {}, gastos: [], ultimos: {} };
   const novoCodigo = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (um) => um.toString(16).padStart(2, "0")).join("");
 
   /** A cópia das tarefas e a fila. O aplicativo as guarda e as troca pelas do notebook. */
@@ -101,7 +105,12 @@ const cerebro = (() => {
 
   // ---------------------------------------------------------------- tarefas
   const achar = (espelho, numero) => espelho.tarefas.find((t) => t.numero === numero);
-  const seguinte = (lista) => Math.max(0, ...lista.map((um) => um.numero)) + 1;
+  /** Como no notebook, o número de algo apagado não volta a ser usado. */
+  function seguinte(espelho, lista) {
+    const numero = Math.max(espelho.ultimos[lista] || 0, ...espelho[lista].map((um) => um.numero)) + 1;
+    espelho.ultimos = { ...espelho.ultimos, [lista]: numero };
+    return numero;
+  }
   /** Uma tarefa criada aqui ainda não tem o número do notebook: vale o código dela. */
   const alvo = (um) => (um.codigo
     ? { codigo: um.codigo, nome: (um.descricao ?? um.texto).slice(0, 200) }
@@ -125,7 +134,7 @@ const cerebro = (() => {
   function adicionar(descricao, prazo = null, hora = null, repete = null) {
     return mudar((espelho, anotar) => {
       const nova = {
-        numero: seguinte(espelho.tarefas),
+        numero: seguinte(espelho, "tarefas"),
         descricao: marcarEmCasa(descricao),
         concluida: 0,
         prazo: prazo || (hora ? diaPara(hora) : null),
@@ -153,7 +162,7 @@ const cerebro = (() => {
     }
     const nova = {
       ...tarefa,
-      numero: seguinte(espelho.tarefas),
+      numero: seguinte(espelho, "tarefas"),
       concluida: 0,
       prazo: proximaData(tarefa.prazo, tarefa.repete, hoje()),
       proxima: null,
@@ -291,6 +300,41 @@ const cerebro = (() => {
     return linhas.join("\n");
   }
 
+  /** Os avisos de chuva e de compromissos, com os mesmos números de resumo.py. */
+  const desde2020 = (dia) => diferenca(dia, "2020-01-01");
+  function avisosDeChuva(espelho) {
+    if (!espelho.avisa.chuva) return [];
+    return Object.entries(espelho.clima).sort((a, b) => (a[0] < b[0] ? -1 : 1))
+      .filter(([dia, escrito]) => Number(/(\d+)% de chance/.exec(escrito)?.[1] || 0) >= DEVE_CHOVER
+        && momento(dia, HORA_DA_CHUVA) >= agora(-60))
+      .map(([dia, escrito]) => ({
+        numero: -(90_000_000 + desde2020(dia)), titulo: "Leve o guarda-chuva", texto: escrito,
+        quando: momento(dia, HORA_DA_CHUVA), marcado: true,
+      }));
+  }
+  function avisosDaAgenda(espelho) {
+    if (!espelho.avisa.compromissos) return [];
+    const juntos = new Map();
+    for (const [dia, hora, titulo] of espelho.agenda) {
+      if (!hora || momento(dia, hora) <= agora()) continue;
+      const quando = momento(dia, hora);
+      juntos.set(quando, [...(juntos.get(quando) || []), titulo]);
+    }
+    return [...juntos].slice(0, MAIS_COMPROMISSOS).map(([quando, titulos]) => {
+      const [dia, hora] = quando.split("T");
+      const minutos = Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3));
+      const antes = minutos - 30;
+      return {
+        numero: -(100_000_000 + desde2020(dia) * 1440 + minutos),
+        titulo: `Compromisso às ${hora}`,
+        texto: titulos.join("\n"),
+        quando: antes >= 0 ? momento(dia, relogio(antes)) : momento(somar(dia, -1), relogio(antes + 1440)),
+        marcado: true,
+      };
+    });
+  }
+  const relogio = (minutos) => `${dois(Math.floor(minutos / 60))}:${dois(minutos % 60)}`;
+
   function comLembretes(espelho) {
     const resumos = [];
     for (let depois = 0; espelho.resumo && depois < 7; depois++) {
@@ -303,6 +347,8 @@ const cerebro = (() => {
     return [
       ...resumos,
       ...espelho.alertas.filter((um) => um.quando >= agora(-60)),
+      ...avisosDeChuva(espelho),
+      ...avisosDaAgenda(espelho),
       ...lembretesDasTarefas(espelho).filter((um) => um.marcado || !dias.includes(um.quando.slice(0, 10))),
     ];
   }
@@ -327,9 +373,131 @@ const cerebro = (() => {
     return hora ? `O resumo do dia vai chegar às ${hora}.` : "O resumo do dia está desligado.";
   }
 
+  // ---------------------------------------------------------------- boa noite e adiar
+  /** O dia que está acabando. Até as 5 da manhã, ainda é o de ontem. */
+  const noiteDe = () => agora(-5 * 60).slice(0, 10);
+  const ficaram = (espelho) => pendentes(espelho).filter((t) => t.prazo && t.prazo <= noiteDe() && !t.repete
+    && !(t.hora && momento(t.prazo, t.hora) > agora()));
+
+  function adiar(numeros) {
+    const amanha = somar(noiteDe(), 1);
+    const quais = numeros.length ? [...new Set(numeros)] : ficaram(ler().espelho).map((t) => t.numero);
+    if (!quais.length) return "Nada ficou pendente.";
+    const linhas = [];
+    const feitas = [];
+    for (const numero of quais) {
+      const tarefa = achar(ler().espelho, numero);
+      if (tarefa && !tarefa.concluida && tarefa.repete) {
+        linhas.push(`A tarefa ${numero} se repete, então não mudei o dia dela.`);
+        continue;
+      }
+      const resposta = definirPrazo(numero, amanha);
+      if (tarefa && !tarefa.concluida) feitas.push(tarefa.descricao);
+      else linhas.push(resposta);
+    }
+    if (feitas.length) linhas.unshift(`Para ${DIAS[diaDaSemana(amanha)]}, ${comum(amanha).slice(0, 5)}: ${feitas.join("; ")}.`);
+    return linhas.join("\n");
+  }
+
+  async function boaNoite() {
+    const linhas = ["Boa noite."];
+    const lista = ficaram(ler().espelho);
+    if (lista.length) {
+      const dica = `${lista.map((t) => `${t.numero}. ${t.descricao}`).join("\n")}\n\nPara passar só algumas, recuse e escreva: adiar ${lista[0].numero}`;
+      linhas.push(await autorizado("passar para amanhã o que ficou pendente", dica)
+        ? adiar([]) : `Ficou pendente: ${lista.map((t) => t.descricao).join("; ")}.`);
+    }
+    linhas.push(`Amanhã:\n${doDia(ler().espelho, somar(noiteDe(), 1)) || "Nada marcado."}`);
+    return linhas.join("\n");
+  }
+
+  // ---------------------------------------------------------------- gastos
+  // As mesmas regras de gastos.py. Os valores são em centavos.
+  const VALOR = "\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d{1,7}(?:[.,]\\d{1,2})?";
+  const GASTO = new RegExp(`^(?:gastei|paguei) (?:(hoje|ontem) )?(r\\$ ?)?(${VALOR})`
+    + "( reais| real| conto| contos)?(?: e (\\d{1,2})(?: centavos)?)?"
+    + "((?:,? (?:no|na|nos|nas|com|em|de|do|da|pro|pra|para) (?:(?:o|a|os|as) )?)([^\\d?]+?))?"
+    + "(?:,? (hoje|ontem))?$");
+  const PERIODOS = { hoje: "Hoje", ontem: "Ontem", semana: "Nesta semana", mes: "Neste mês", "mes passado": "No mês passado" };
+  const QUANTO_GASTEI = /^(?:quanto (?:eu )?(?:ja )?gastei|gastos|meus gastos) (?:de |da |do |no |na |esta |este |essa |esse |nesta |neste |nessa |nesse )?(hoje|ontem|semana|mes|mes passado)\??$/;
+  const SEM_NOME = "sem descrição";
+
+  function lerGasto(escrita) {
+    const frase = escrita.trim().replace(/\s+/g, " ");
+    const simples = semAcentos(frase);
+    const p = simples.length === frase.length ? GASTO.exec(simples) : null;
+    if (!p) return null;
+    let numero = p[3];
+    if (/\.\d{3}(?!\d)/.test(numero)) numero = numero.replaceAll(".", "");
+    const [reais, centavos = ""] = numero.replace(",", ".").split(".");
+    let valor = Number(reais) * 100 + Number(centavos.padEnd(2, "0"));
+    if (p[5]) valor = valor % 100 ? 0 : valor + Number(p[5]);
+    if (!(valor > 0 && valor < 100_000_000)) return null;
+    // A descrição continua como foi escrita, com os acentos.
+    const fim = frase.length - (p[8] ? /,? (hoje|ontem)$/.exec(simples)[0].length : 0);
+    const descricao = p[7] ? frase.slice(fim - p[7].length, fim) : SEM_NOME;
+    return { valor, descricao, dia: somar(hoje(), [p[1], p[8]].includes("ontem") ? -1 : 0) };
+  }
+  const dinheiro = (centavos) => `R$ ${String(Math.floor(centavos / 100)).replace(/\B(?=(\d{3})+$)/g, ".")},${dois(centavos % 100)}`;
+  const total = (lista) => lista.reduce((soma, um) => soma + um.valor, 0);
+  function gastosDe(espelho, nome) {
+    const dia = hoje();
+    const mes = `${dia.slice(0, 8)}01`;
+    const fimPassado = somar(mes, -1);
+    const [inicio, fim] = {
+      hoje: [dia, dia],
+      ontem: [somar(dia, -1), somar(dia, -1)],
+      semana: [somar(dia, -diaDaSemana(dia)), dia],
+      mes: [mes, dia],
+      "mes passado": [`${fimPassado.slice(0, 8)}01`, fimPassado],
+    }[nome];
+    return espelho.gastos.filter((um) => um.dia >= inicio && um.dia <= fim);
+  }
+  function porDescricao(lista) {
+    const totais = new Map();
+    for (const { descricao, valor } of lista) {
+      const [nome, soma] = totais.get(semAcentos(descricao)) || [descricao, 0];
+      totais.set(semAcentos(descricao), [nome, soma + valor]);
+    }
+    return [...totais.values()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  }
+
+  const anotarGasto = ({ valor, descricao, dia }) => mudar((espelho, anotar) => {
+    const novo = { numero: seguinte(espelho, "gastos"), dia, valor, descricao };
+    novo.codigo = anotar("gasto", { valor, descricao, dia });
+    espelho.gastos.push(novo);
+    const quando = dia === hoje() ? "" : ` em ${comum(dia).slice(0, 5)}`;
+    return `Gasto anotado: ${dinheiro(valor)}, ${descricao}${quando}. Nesta semana: ${dinheiro(total(gastosDe(espelho, "semana")))}.`;
+  });
+  const acharGasto = (numero) => ler().espelho.gastos.find((um) => um.numero === numero);
+  const apagarGasto = (numero) => mudar((espelho, anotar) => {
+    const gasto = espelho.gastos.find((um) => um.numero === numero);
+    if (!gasto) return `Não encontrei o gasto ${numero}.`;
+    espelho.gastos.splice(espelho.gastos.indexOf(gasto), 1);
+    anotar("apagar-gasto", { alvo: alvo(gasto) });
+    return `Gasto ${numero} apagado.`;
+  });
+
+  function contarGastos(espelho, nome) {
+    const lista = gastosDe(espelho, nome);
+    if (!lista.length) return `${PERIODOS[nome]}, nenhum gasto anotado.`;
+    const maiores = porDescricao(lista);
+    return `${PERIODOS[nome]}, você gastou ${dinheiro(total(lista))}.`
+      + (maiores.length > 1 ? ` O maior foi ${maiores[0][0]}, com ${dinheiro(maiores[0][1])}.` : "");
+  }
+  function relatorioDeGastos(espelho) {
+    const ultimos = [...espelho.gastos].sort((a, b) => b.numero - a.numero).slice(0, 5);
+    if (!ultimos.length) return "Nenhum gasto anotado. Exemplo: gastei 30 no mercado";
+    const linhas = ["hoje", "semana", "mes"].map((nome) => `${PERIODOS[nome]}: ${dinheiro(total(gastosDe(espelho, nome)))}`);
+    const maiores = porDescricao(gastosDe(espelho, "mes")).slice(0, 5);
+    if (maiores.length) linhas.push("", "Neste mês, por nome:", ...maiores.map(([nome, soma]) => `${nome}: ${dinheiro(soma)}`));
+    linhas.push("", "Últimos:", ...ultimos.map((um) => `${um.numero}. ${comum(um.dia).slice(0, 5)} ${um.descricao}: ${dinheiro(um.valor)}`));
+    return [...linhas, "", `Para apagar um: apagar gasto ${ultimos[0].numero}`].join("\n");
+  }
+
   // ---------------------------------------------------------------- memórias
   const lembrar = (fato) => mudar((espelho, anotar) => {
-    const nova = { numero: seguinte(espelho.memorias), texto: fato };
+    const nova = { numero: seguinte(espelho, "memorias"), texto: fato };
     nova.codigo = anotar("lembrar", { texto: fato });
     espelho.memorias.push(nova);
     return `Memória ${nova.numero} guardada: ${fato}`;
@@ -442,17 +610,20 @@ prazo 1 27/12/2026, hora 1 15:30, repetir 1 mensal
 resumo, resumo 07:30, bom dia, agenda
 lembrar: gosto de café, memórias, esquecer 1
 timer 25, tempo em Recife
+boa noite, adiar 3, gastei 30 no mercado, gastos, gastos da semana
 
 Com a chave do Gemini guardada em "Sem limites", você também pode conversar do seu jeito, por voz e com fotos.
 
 Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O que você mudar aqui vai para ele sozinho.`;
   const SO_NO_NOTEBOOK = ["abrir", "atalhos", "rotina", "rotinas", "modo", "modos", "cidade", "som", "procurar", "permissoes",
-    "copia", "notebook", "conexoes", "conectar", "desconectar", "claude", "sem-limites", "abrir-com-o-windows", "acordar-nas-rotinas"];
+    "copia", "notebook", "conexoes", "conectar", "desconectar", "claude", "sem-limites", "automacoes", "ligar", "desligar", "downloads", "abrir-com-o-windows", "acordar-nas-rotinas"];
   const INTEIRAS = {
     ajuda: "ajuda", comandos: "ajuda", "ver comandos": "ajuda", "lista de comandos": "ajuda",
     tarefas: "tarefas", "minhas tarefas": "tarefas", "ver tarefas": "tarefas", "lista de tarefas": "tarefas",
     resumo: "resumo", "resumo do dia": "resumo", "resumo de hoje": "resumo", "meu dia": "resumo",
     agenda: "agenda", "minha agenda": "agenda", "ver agenda": "agenda",
+    gastos: "gastos", "meus gastos": "gastos", "ver gastos": "gastos",
+    automacoes: "automacoes", "minhas automacoes": "automacoes", "ver automacoes": "automacoes",
     memorias: "memorias", "minhas memorias": "memorias", "ver memorias": "memorias",
   };
   const NUMERO = "(?:(?:a )?(?:tarefa|memoria) )?(\\d{1,9})";
@@ -471,7 +642,12 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     const simples = semAcentos(limpa);
     if (simples.length !== limpa.length) return null;
     if (Object.hasOwn(INTEIRAS, simples)) return [INTEIRAS[simples], ""];
-    let p = new RegExp(`^(concluir|reabrir|apagar|esquecer) ${NUMERO}$`).exec(simples);
+    if (lerGasto(limpa)) return ["gasto", limpa.slice(limpa.indexOf(" ") + 1)];
+    if (QUANTO_GASTEI.test(simples)) return ["gastos", QUANTO_GASTEI.exec(simples)[1]];
+    if (/^adiar (tudo|todas|\d{1,9}((, ?| e | )\d{1,9})*)$/.test(simples)) return ["adiar", simples.slice(6)];
+    let p = /^apagar (?:o )?gasto (\d{1,9})$/.exec(simples);
+    if (p) return ["apagar-gasto", p[1]];
+    p = new RegExp(`^(concluir|reabrir|apagar|esquecer) ${NUMERO}$`).exec(simples);
     if (p) return [p[1], p[2]];
     p = new RegExp(`^(prazo|hora|repetir) (?:da )?${NUMERO} (\\S+)$`).exec(simples);
     if (p) {
@@ -501,6 +677,20 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     const [primeiro, ...outros] = escrito.split(" ");
     const numero = numeroDe(primeiro);
     const resto = outros.join(" ").trim();
+    if (nome === "gasto") {
+      const lido = lerGasto(`gastei ${escrito}`);
+      return lido ? anotarGasto(lido) : "Diga o valor e onde foi. Exemplo: gastei 30 no mercado";
+    }
+    if (nome === "gastos") {
+      const quando = semAcentos(escrito).replace(/^(d[aeo]|n[ao]|est[ea]|neste|nesta) /, "");
+      if (!quando) return relatorioDeGastos(espelho);
+      return Object.hasOwn(PERIODOS, quando) ? contarGastos(espelho, quando)
+        : `Use um destes: ${Object.keys(PERIODOS).join(", ")}. Exemplo: gastos semana`;
+    }
+    if (nome === "adiar") {
+      const quais = ["", "tudo", "todas"].includes(semAcentos(escrito)) ? [] : escrito.split(/[ ,e]+/).filter(Boolean).map(numeroDe);
+      return quais.includes(null) ? "Informe os números. Exemplo: adiar 3 5" : adiar(quais);
+    }
     const semNumero = `Informe o número. Exemplo: ${nome} 1`;
     switch (nome) {
       case "ajuda": return AJUDA;
@@ -516,6 +706,7 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
       case "concluir": return numero === null ? semNumero : concluir(numero);
       case "reabrir": return numero === null ? semNumero : reabrir(numero);
       case "apagar": return numero === null ? semNumero : apagar(numero);
+      case "apagar-gasto": return numero === null ? "Informe o número do gasto. Exemplo: apagar gasto 1" : apagarGasto(numero);
       case "esquecer": return numero === null ? semNumero : esquecer(numero);
       case "prazo": {
         const dia = lerData(resto);
@@ -557,6 +748,10 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     if (nome === "apagar") {
       const tarefa = achar(ler().espelho, Number(escrito));
       return tarefa ? `apagar a tarefa ${escrito}: ${tarefa.descricao}` : "";
+    }
+    if (nome === "apagar-gasto") {
+      const gasto = acharGasto(Number(escrito));
+      return gasto ? `apagar o gasto ${escrito}: ${dinheiro(gasto.valor)}, ${gasto.descricao}` : "";
     }
     if (nome === "esquecer") {
       const memoria = acharMemoria(Number(escrito));
@@ -619,6 +814,9 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     guardar_memoria: ferramenta("Guarda um fato sobre o usuário.", { texto: TEXTO }),
     esquecer_memoria: ferramenta("Apaga uma memória. O programa pede permissão.", { numero: INTEIRO }),
     ver_agenda: ferramenta("Mostra os compromissos dos próximos dias, copiados do notebook na última vez.", {}),
+    anotar_gasto: ferramenta("Anota um dinheiro que o usuário gastou, em reais. A descrição é curta, como mercado. O dia usa "
+      + "DD/MM/AAAA; vazio é hoje. Para mais de um gasto, use uma vez para cada um.",
+    { valor: { type: "NUMBER" }, descricao: TEXTO, dia: TEXTO }, ["valor", "descricao"]),
     previsao_do_tempo: ferramenta("Consulta o tempo agora e nos próximos dias em uma cidade.", { cidade: TEXTO }),
     usar_celular: ferramenta("Faz algo no celular. Ações: alarme (valor: HH:MM), timer (valor: minutos), lanterna (valor: ligar "
       + "ou desligar), ligar (valor: telefone; abre o discador), whatsapp (valor: telefone ou vazio; texto: a mensagem, que o "
@@ -716,6 +914,13 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
       ver_agenda() {
         leuDeFora = true;
         return verAgenda(ler().espelho);
+      },
+      anotar_gasto({ valor, descricao, dia }) {
+        const quando = dia ? lerData(dia) : hoje();
+        const centavos = Math.round(valor * 100);
+        if (!quando || !(centavos > 0 && centavos < 100_000_000)) return "Nada foi salvo: valor ou dia inválido. Use DD/MM/AAAA.";
+        return comLicenca(`anotar um gasto: ${dinheiro(centavos)}, ${descricao}`,
+          () => anotarGasto({ valor: centavos, descricao: descricao || SEM_NOME, dia: quando }));
       },
       previsao_do_tempo: ({ cidade }) => previsao(cidade),
       async usar_celular({ acao, valor, texto: mensagem }) {
@@ -847,20 +1052,24 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     if (CHAVES.test(mensagem)) return [{ tipo: "aviso", texto: BLOQUEADO }];
     const aviso = (resultado) => [typeof resultado === "string"
       ? { tipo: "aviso", texto: resultado } : { tipo: "ordem", texto: "", ordem: resultado }];
+    const ola = foto ? "" : semAcentos(mensagem.replace(/[,.!]/g, "").replace(/^\s*ultron\s+/i, "")).replace(/^\//, "").replace(/ ultron$/, "");
+    if (ola === "bom dia") return [{ tipo: "resposta", texto: bomDia(ler().espelho) }];
+    if (ola === "boa noite") return [{ tipo: "resposta", texto: await boaNoite() }];
     if (mensagem.startsWith("/") && !foto) {
       const [nome, ...resto] = mensagem.slice(1).split(/\s+/);
       return aviso(await comando(semAcentos(nome), resto.join(" ")));
     }
-    if (!foto && ["bom dia", "bom dia ultron"].includes(semAcentos(mensagem.replace(/[,.!]/g, "")))) {
-      return [{ tipo: "resposta", texto: bomDia(ler().espelho) }];
-    }
     // Por voz, a resposta também é falada, e só o Gemini a monta. Sem ele, valem os comandos.
     const temGemini = Aparelho.temChave();
-    const achado = !foto && (!voz || !temGemini) ? acharComando(mensagem) : null;
+    let achado = foto ? null : acharComando(mensagem);
+    // Estes têm uma resposta curta, boa de ouvir, e não precisam esperar o Gemini.
+    const falado = voz && achado && (["gasto", "adiar"].includes(achado[0]) || (achado[0] === "gastos" && achado[1]));
+    if (voz && temGemini && !falado) achado = null;
     if (achado) {
       const acao = cuidado(...achado);
       if (acao && !(await autorizado(acao))) return aviso("Certo. Nada foi feito.");
-      return aviso(await comando(...achado));
+      const resultado = await comando(...achado);
+      return falado ? [{ tipo: "resposta", texto: resultado }] : aviso(resultado);
     }
     if (!temGemini) {
       return aviso("Para conversar sem o notebook, guarde a chave do Gemini em \"Sem limites\". Os comandos já funcionam: escreva ajuda.");
@@ -914,7 +1123,7 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     return { falas: novas };
   }
 
-  return { chamar, doGemini, estado, ler, formatar, listar, comLembretes, doDia, acharComando, montarOrdem };
+  return { chamar, doGemini, estado, ler, formatar, listar, comLembretes, doDia, acharComando, montarOrdem, lerGasto };
 })();
 
 if (typeof module !== "undefined") module.exports = cerebro;

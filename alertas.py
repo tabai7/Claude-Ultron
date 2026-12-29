@@ -16,20 +16,27 @@ def criar_tabela(banco):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             quando TEXT NOT NULL,
             titulo TEXT NOT NULL,
-            texto TEXT NOT NULL
+            texto TEXT NOT NULL,
+            botao TEXT
         )
         """
     )
+    # Bancos criados em etapas anteriores ainda não têm esta coluna.
+    if "botao" not in [um[1] for um in banco.execute("PRAGMA table_info(alertas)")]:
+        banco.execute("ALTER TABLE alertas ADD COLUMN botao TEXT")
 
 
-def criar(banco, quando, titulo, texto):
-    """Guarda um alerta para a hora marcada e joga fora os antigos."""
+def criar(banco, quando, titulo, texto, botao=None):
+    """Guarda um alerta para a hora marcada e joga fora os antigos.
+
+    "botao" é uma ação que o celular oferece no próprio aviso. Só existe "suspender".
+    """
     ontem = (datetime.now() - timedelta(days=1)).isoformat()
     with banco:
         banco.execute("DELETE FROM alertas WHERE quando < ?", (ontem,))
         banco.execute(
-            "INSERT INTO alertas (quando, titulo, texto) VALUES (?, ?, ?)",
-            (quando.isoformat(timespec="seconds"), titulo, texto),
+            "INSERT INTO alertas (quando, titulo, texto, botao) VALUES (?, ?, ?, ?)",
+            (quando.isoformat(timespec="seconds"), titulo, texto, botao),
         )
 
 
@@ -54,7 +61,7 @@ def entre(banco, inicio, fim):
 def proximos(banco):
     """Devolve os alertas da última hora em diante, no formato dos lembretes."""
     inicio = (datetime.now() - timedelta(hours=1)).isoformat()
-    consulta = "SELECT id, quando, titulo, texto FROM alertas WHERE quando >= ?"
+    consulta = "SELECT id, quando, titulo, texto, botao FROM alertas WHERE quando >= ?"
     return [
         # O número negativo não se confunde com o de uma tarefa.
         {
@@ -63,6 +70,7 @@ def proximos(banco):
             "texto": texto,
             "quando": quando,
             "marcado": True,
+            **({"botao": botao} if botao else {}),
         }
-        for numero, quando, titulo, texto in banco.execute(consulta, (inicio,))
+        for numero, quando, titulo, texto, botao in banco.execute(consulta, (inicio,))
     ]

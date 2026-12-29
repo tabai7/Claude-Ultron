@@ -7,8 +7,11 @@ usar o Gemini, e "a tarefa do pão já foi" continua sendo uma conversa com ele.
 import re
 
 import atalhos
+import automacoes
 import comandos
 import conexoes
+import downloads
+import gastos
 import memorias
 import notebook
 import permissoes
@@ -22,6 +25,14 @@ FRASES = {
     "/tarefas": ("tarefas", "minhas tarefas", "ver tarefas", "lista de tarefas"),
     "/resumo": ("resumo", "resumo do dia", "resumo de hoje", "meu dia"),
     "/agenda": ("agenda", "minha agenda", "ver agenda"),
+    "/gastos": ("gastos", "meus gastos", "ver gastos"),
+    "/automacoes": ("automacoes", "minhas automacoes", "ver automacoes"),
+    "/downloads": (
+        "organizar downloads",
+        "organizar os downloads",
+        "arrumar downloads",
+        "arrumar os downloads",
+    ),
     "/atalhos": ("atalhos", "meus atalhos"),
     "/rotinas": ("rotinas", "minhas rotinas", "ver rotinas", "modos", "meus modos"),
     "/memorias": ("memorias", "minhas memorias", "ver memorias"),
@@ -44,6 +55,7 @@ INTEIRAS = {frase: nome for nome, frases in FRASES.items() for frase in frases}
 
 NUMERO = r"(?:(?:a )?(?:tarefa|memoria) )?(\d{1,9})"
 COM_NUMERO = re.compile(rf"(concluir|reabrir|apagar|esquecer) {NUMERO}")
+ADIAR = re.compile(r"adiar (tudo|todas|\d{1,9}(?:(?:, ?| e | )\d{1,9})*)")
 COM_VALOR = re.compile(rf"(prazo|hora|repetir) (?:da )?{NUMERO} (\S+)")
 
 # Em "tarefa comprar pão", o que vem depois é uma ação. Estas palavras mostram que a
@@ -75,6 +87,12 @@ JEITOS = {
     r"(?:(?:cria|crie|coloca|poe|bota|liga|faz) )?(?:um )?timer (?:de|para|pra) "
     r"(\d{1,4}) ?min(?:utos?)?": r"timer \1",
     "(?:ativa|ative|ativar|liga|ligue|inicia|inicie) o (modo .+)": r"\1",
+    "(?:organiza|organize|arruma|arrume) (?:os |a pasta |minha pasta )?downloads": (
+        "organizar downloads"
+    ),
+    "(?:quanto (?:eu )?(?:ja )?gastei|gastos|meus gastos) "
+    "(?:de |da |do |no |na |esta |este |essa |esse |nesta |neste |nessa |nesse )?"
+    r"(hoje|ontem|semana|mes|mes passado)\??": r"gastos \1",
 }
 JEITOS = {re.compile(frase): comando for frase, comando in JEITOS.items()}
 GENTILEZA = re.compile(r"(,? (por favor|pra mim|para mim|ai|agora))+$")
@@ -82,7 +100,13 @@ NO_NOTEBOOK = re.compile(r" (no|do) (notebook|computador|pc)$")
 # Por voz, a resposta destes é curta e boa de ouvir. As listas ficam com o Gemini.
 FALADOS = (
     "/abrir",
+    "/adiar",
     "/concluir",
+    "/desligar",
+    "/downloads",
+    "/gasto",
+    "/gastos",
+    "/ligar",
     "/notebook",
     "/rotina",
     "/som",
@@ -138,6 +162,14 @@ def achar(banco, mensagem):
         return nome, "nunca"
     if partes := COM_NUMERO.fullmatch(simples):
         return f"/{partes[1]}", partes[2]
+    if partes := re.fullmatch(r"apagar (?:o )?gasto (\d{1,9})", simples):
+        return "/apagar-gasto", partes[1]
+    if partes := ADIAR.fullmatch(simples):
+        return "/adiar", partes[1]
+    if simples in ("desfazer downloads", "desfazer os downloads"):
+        return "/downloads", "desfazer"
+    if gastos.ler(texto):
+        return "/gasto", texto.partition(" ")[2]
     if partes := COM_VALOR.fullmatch(simples):
         return com_valor(*partes.groups())
     if partes := re.fullmatch(r"(?:a )?minha cidade e (.{2,40})", simples):
@@ -155,12 +187,17 @@ def achar(banco, mensagem):
         return None
     if nome == "modo":
         nome = "rotina"
+    # "Liga o aviso de chuva" vale tanto quanto "ligar chuva".
+    nome = {"liga": "ligar", "desliga": "desligar"}.get(nome, nome)
     return com_nome(banco, nome, resto, simples_resto)
 
 
-def e_bom_dia(mensagem):
-    frase = atalhos.sem_acentos(re.sub(r"[,.!]", "", mensagem))
-    return frase.removesuffix(" ultron") in ("bom dia", "/bom dia")
+def saudacao(mensagem):
+    """Devolve "bom dia" ou "boa noite", se a mensagem for só isso."""
+    frase = re.sub(r"[,.!]", "", limpar(mensagem))
+    frase = atalhos.sem_acentos(frase).removeprefix("/")
+    frase = frase.removesuffix(" ultron")
+    return frase if frase in ("bom dia", "boa noite") else ""
 
 
 def com_valor(nome, numero, valor):
@@ -200,6 +237,13 @@ def com_nome(banco, nome, resto, simples):
         # Só cria com itens que podem ser abertos: "rotina de treino: me ajuda" é conversa.
         criar = dois_pontos and not rotinas.problema(novo.strip(), itens)
         serve = atalhos.sem_acentos(antes) in minhas or apagar or criar
+    elif nome in ("ligar", "desligar"):
+        # "Desligar tudo" pode ser outra coisa: precisa dizer que são as automações.
+        serve = simples not in ("tudo", "todas") and automacoes.achar(resto)
+    elif nome == "gasto":
+        serve = gastos.ler(f"gastei {resto}")
+    elif nome == "gastos":
+        serve = simples in gastos.PERIODOS
     elif nome == "timer":
         serve = re.fullmatch(r"\d{1,4}( ?min(utos?)?)?", simples)
     elif nome == "som":
@@ -244,8 +288,27 @@ def cuidado(banco, nome, texto):
             "/abrir-com-o-windows": "abrir sozinho quando você entrar no Windows",
             "/acordar-nas-rotinas": "acordar o notebook na hora das rotinas",
         }[nome]
+    if nome == "/apagar-gasto" and (gasto := gastos.buscar(banco, int(texto))):
+        return f"apagar o gasto {texto}: {gastos.dinheiro(gasto[2])}, {gasto[3]}"
+    if nome == "/downloads" and not texto:
+        return "separar a pasta Downloads em pastas"
+    if nome == "/ligar":
+        return f"fazer sozinho: {', '.join(automacoes.achar(texto))}"
     if nome == "/claude":
         return "deixar o aplicativo do Claude usar o Ultron neste notebook"
+    return ""
+
+
+def detalhar(nome, texto):
+    """O que mostrar embaixo do pedido de permissão."""
+    if nome == "/notebook":
+        return notebook.CUIDADO.get(texto.lower(), "")
+    if nome == "/downloads":
+        return f"{downloads.descrever()}\n\nNada é apagado, e dá para desfazer."
+    if nome == "/ligar":
+        return "\n".join(
+            f"{um}: {automacoes.LISTA[um]}" for um in automacoes.achar(texto)
+        )
     return ""
 
 
@@ -266,8 +329,9 @@ def executar(banco, mensagem, perguntar, celular=False, voz=False):
     nome, texto = achado
     if voz and nome not in FALADOS:
         return None
+    if voz and nome == "/gastos":
+        texto = texto or "mes"  # a lista inteira cansaria quem está ouvindo
     acao = cuidado(banco, nome, texto)
-    detalhes = notebook.CUIDADO.get(texto.lower(), "") if nome == "/notebook" else ""
-    if acao and not permissoes.pedir(banco, perguntar, acao, detalhes):
+    if acao and not permissoes.pedir(banco, perguntar, acao, detalhar(nome, texto)):
         return "Certo. Nada foi feito."
     return comandos.COMANDOS[nome](banco, texto)

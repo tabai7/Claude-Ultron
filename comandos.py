@@ -14,9 +14,12 @@ import agenda
 import alertas
 import arquivos
 import atalhos
+import automacoes
 import clima
 import conexoes
 import copias
+import downloads
+import gastos
 import inicio
 import memorias
 import notebook
@@ -45,6 +48,16 @@ resumo 07:30            muda a hora do aviso com o resumo (resumo nunca desliga)
 resumo falado           o notebook lê o resumo na hora dele (resumo mudo desliga)
 minha cidade é Recife   põe o clima no resumo (cidade: nunca tira)
 bom dia                 conta o seu dia; pelo botão Falar, em voz alta
+boa noite               passa o que ficou para amanhã e suspende o notebook,
+                        se você autorizar
+adiar 3                 passa a tarefa 3 para amanhã (adiar tudo passa todas)
+gastei 30 no mercado    anota um gasto (vale ontem no fim da frase)
+gastos                  mostra os totais (gastos da semana, do mês, de hoje)
+apagar gasto 1          apaga o gasto 1 de vez
+automações              mostra o que ele pode fazer sozinho: aviso de chuva e de
+                        compromissos, pausas, Downloads em ordem e outras
+ligar pausas            liga uma automação (desligar pausas desfaz)
+organizar downloads     separa a pasta Downloads (desfazer downloads traz de volta)
 agenda                  mostra os compromissos dos próximos 7 dias
 abrir youtube           abre um site ou programa da lista
 atalhos                 mostra a lista do que pode ser aberto
@@ -155,6 +168,60 @@ def apagar(banco, texto):
     if tarefas.apagar(banco, numero):
         return f"Tarefa {numero} apagada."
     return f"Não encontrei a tarefa {numero}."
+
+
+def adiar(banco, texto):
+    if atalhos.sem_acentos(texto) in ("", "tudo", "todas"):
+        return automacoes.adiar(banco, [])
+    numeros = [ler_numero(um) for um in re.split(r"[ ,e]+", texto) if um]
+    if None in numeros:
+        return "Informe os números. Exemplo: adiar 3 5"
+    return automacoes.adiar(banco, numeros)
+
+
+def gasto(banco, texto):
+    lido = gastos.ler(f"gastei {texto}")
+    if lido is None:
+        return "Diga o valor e onde foi. Exemplo: gastei 30 no mercado"
+    return gastos.confirmar(banco, gastos.anotar(banco, *lido))
+
+
+def ver_gastos(banco, texto):
+    nome = re.sub(
+        r"^(d[aeo]|n[ao]|est[ea]|neste|nesta) ", "", atalhos.sem_acentos(texto)
+    )
+    if not nome:
+        return gastos.relatorio(banco)
+    if nome not in gastos.PERIODOS:
+        return f"Use um destes: {', '.join(gastos.PERIODOS)}. Exemplo: gastos semana"
+    return gastos.contar(banco, nome)
+
+
+def apagar_gasto(banco, texto):
+    numero = ler_numero(texto)
+    if numero is None:
+        return "Informe o número do gasto. Exemplo: apagar gasto 1"
+    if gastos.apagar(banco, numero):
+        return f"Gasto {numero} apagado."
+    return f"Não encontrei o gasto {numero}."
+
+
+def ver_automacoes(banco, texto):
+    return automacoes.descrever(banco)
+
+
+def ligar(banco, texto):
+    return automacoes.ligar(banco, texto)
+
+
+def desligar(banco, texto):
+    return automacoes.ligar(banco, texto, sim=False)
+
+
+def arrumar_downloads(banco, texto):
+    return (
+        downloads.desfazer(banco) if texto == "desfazer" else downloads.arrumar(banco)
+    )
 
 
 def ver_resumo(banco, texto):
@@ -350,6 +417,14 @@ COMANDOS = {
     "/repetir": repetir,
     "/apagar": apagar,
     "/resumo": ver_resumo,
+    "/adiar": adiar,
+    "/gasto": gasto,
+    "/gastos": ver_gastos,
+    "/apagar-gasto": apagar_gasto,
+    "/automacoes": ver_automacoes,
+    "/ligar": ligar,
+    "/desligar": desligar,
+    "/downloads": arrumar_downloads,
     "/agenda": ver_agenda,
     "/abrir": abrir,
     "/atalhos": abrir,

@@ -168,9 +168,11 @@ public class Ligacao extends Service {
             // A primeira resposta é na hora: ela mostra que este caminho funciona.
             if (!Notebook.sincronizar(this, um, 0)) continue;
             mostrar("Ligado ao notebook");
-            while (conversa == Thread.currentThread() && Notebook.sincronizar(this, um, ESPERA)) {
+            do {
+                // À parte, para as fotos não atrasarem os avisos.
+                if (Galeria.ligada(this)) new Thread(() -> Galeria.copiar(this, um)).start();
                 acordado.acquire(5_000);
-            }
+            } while (conversa == Thread.currentThread() && Notebook.sincronizar(this, um, ESPERA));
             return true;
         }
         return false;

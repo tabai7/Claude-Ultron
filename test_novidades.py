@@ -258,6 +258,7 @@ class TestePDF(Base):
             "abrir_atalho": ("google",),
             "abrir_rotina": ("estudo",),
             "definir_cidade": ("Recife",),
+            "anotar_gasto": (30.0, "mercado"),
             "ler_resumo_em_voz_alta": (True,),
             "controlar_som": ("mudo",),
             "guardar_memoria": ("x",),
@@ -287,7 +288,14 @@ class TestePDF(Base):
         ja_pedem |= {"controlar_notebook", "ver_tela"}
         ja_pedem |= {"abrir_com_o_windows", "acordar_nas_rotinas"}
         ja_pedem |= {"usar_mouse_e_teclado", "executar_codigo"}
-        consultas = {"listar_tarefas", "ver_agenda", "procurar_arquivos", "ler_arquivo"}
+        ja_pedem |= {"apagar_gasto", "ligar_automacao", "organizar_downloads"}
+        consultas = {
+            "listar_tarefas",
+            "ver_agenda",
+            "ver_gastos",
+            "procurar_arquivos",
+            "ler_arquivo",
+        }
         consultas |= {"listar_repositorios", "ver_repositorio", "ver_problemas"}
         self.assertEqual(set(funcoes) - set(acoes), ja_pedem | consultas)
 

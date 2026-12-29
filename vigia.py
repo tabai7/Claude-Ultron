@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 import alertas
 import banco
+import downloads
 import inicio
 import locutor
 import notebook
@@ -22,6 +23,11 @@ PASSO = 10  # segundos entre uma olhada e outra
 NIVEIS = (20, 10)  # % de bateria que merecem um aviso
 RECUPEROU = 30  # só avisa de novo depois de passar daqui
 DISCO_MINIMO = 5  # GB
+CARREGANDO, CHEIA = 90, 98  # % de bateria: começou abaixo de um e chegou ao outro
+DESCANSOU = 5 * 60  # segundos sem mexer no notebook que valem como pausa
+SEM_PAUSA = timedelta(hours=1)
+ESQUECIDO = 3600  # segundos parado
+NOITE = (22, 6)  # das 22h às 6h
 
 
 class Vigia:
@@ -33,6 +39,10 @@ class Vigia:
         self.avisou_bateria = 101  # o menor nível que já virou aviso
         self.avisou_disco = None
         self.proximo_despertar = self.anterior
+        self.carregando = False
+        self.em_uso_desde = self.anterior
+        self.avisou_esquecido = None  # a noite em que já perguntou
+        self.arrumou = None  # o dia em que já olhou a pasta Downloads
 
     def vigiar(self):
         while True:
@@ -56,12 +66,63 @@ class Vigia:
             if inicio.acorda(dados) and inicio.perto_de_uma_rotina(dados, agora):
                 # Depois de acordar sozinho, o Windows voltaria a suspender em 2 minutos.
                 notebook.ficar_acordado()
+            self.cuidar_das_pausas(dados, agora)
             self.anterior = agora
             if agora >= self.proxima_conferencia:
                 self.proxima_conferencia = agora + timedelta(minutes=1)
                 self.conferir_notebook(dados, agora)
+                self.ver_se_foi_esquecido(dados, agora)
+                self.arrumar_downloads(dados, agora)
                 resumo.clima_se_preciso(dados)
                 self.marcar_despertar(dados, agora)
+
+    def ver_se_carregou(self, dados, agora, resta, na_tomada):
+        """Avisa uma vez por carga. Quem deixa sempre na tomada não é incomodado."""
+        if not na_tomada or resta < CARREGANDO:
+            self.carregando = na_tomada
+        elif self.carregando and resta >= CHEIA:
+            self.carregando = False
+            # De madrugada, a carga cheia não vale acordar ninguém.
+            if resumo.automacao(dados, "bateria cheia") and 7 <= agora.hour < 23:
+                texto = f"Chegou a {resta}%. Já dá para tirar o notebook da tomada."
+                alertas.criar(dados, agora, "Bateria do notebook cheia", texto)
+
+    def cuidar_das_pausas(self, dados, agora):
+        """Depois de uma hora de uso sem intervalo, lembra você de descansar."""
+        parado = notebook.parado()
+        # Um salto no relógio quer dizer que o notebook estava suspenso.
+        dormiu = agora - self.anterior > timedelta(seconds=DESCANSOU)
+        if parado is None or parado >= DESCANSOU or dormiu:
+            self.em_uso_desde = agora
+        elif agora - self.em_uso_desde >= SEM_PAUSA:
+            self.em_uso_desde = agora
+            if resumo.automacao(dados, "pausas"):
+                self.registrar({"tipo": "aviso", "texto": locutor.PAUSA})
+                locutor.falar(dados, locutor.PAUSA)
+
+    def ver_se_foi_esquecido(self, dados, agora):
+        """À noite, pergunta uma vez se pode suspender. Nunca suspende por conta própria."""
+        comeco, fim = NOITE
+        noite = (agora - timedelta(hours=fim)).date()
+        if fim <= agora.hour < comeco or self.avisou_esquecido == noite:
+            return
+        parado = notebook.parado()
+        if parado is None or parado < ESQUECIDO or notebook.ocupado():
+            return
+        if resumo.automacao(dados, "notebook esquecido"):
+            self.avisou_esquecido = noite
+            texto = "Ninguém mexe nele há 1 hora. Posso suspender? Nada é fechado."
+            alertas.criar(
+                dados, agora, "O notebook ficou ligado", texto, botao="suspender"
+            )
+
+    def arrumar_downloads(self, dados, agora):
+        """Uma vez por dia, separa o que está há mais de um dia na pasta Downloads."""
+        if self.arrumou == agora.date() or not resumo.automacao(dados, "downloads"):
+            return
+        self.arrumou = agora.date()
+        if texto := downloads.arrumar(dados, sozinho=True):
+            self.registrar({"tipo": "aviso", "texto": texto})
 
     def marcar_despertar(self, dados, agora):
         """Mantém no Windows os horários de acordar. Se ele recusar, espera uma hora."""
@@ -90,6 +151,7 @@ class Vigia:
                 self.avisou_bateria = nivel
                 texto = f"Restam {resta}%. Ligue o notebook na tomada."
                 alertas.criar(dados, agora, "Bateria do notebook fraca", texto)
+            self.ver_se_carregou(dados, agora, resta, na_tomada)
         livre = notebook.espaco_livre()
         if livre < DISCO_MINIMO and self.avisou_disco != agora.date():
             self.avisou_disco = agora.date()

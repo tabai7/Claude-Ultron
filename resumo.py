@@ -6,6 +6,7 @@ notebook desligado.
 
 import contextlib
 import json
+import re
 from datetime import date, datetime, timedelta
 
 import agenda
@@ -17,6 +18,10 @@ HORA_PADRAO = "08:00"
 DIAS = 7
 VALIDADE_CLIMA = timedelta(hours=3)
 LINHAS = 10
+HORA_DA_CHUVA = "07:00"
+DEVE_CHOVER = 60  # % de chance
+ANTES_DO_COMPROMISSO = 30  # minutos
+MAIS_COMPROMISSOS = 20  # quantos o celular marca de uma vez
 
 
 def criar_tabela(banco):
@@ -137,6 +142,67 @@ def do_dia(banco, dia):
     return "\n".join(linhas)
 
 
+def automacao(banco, nome):
+    """Diz se você ligou esta automação. A lista delas está em automacoes.py."""
+    return ler_ajuste(banco, f"automacao {nome}") is not None
+
+
+def avisos_de_chuva(banco):
+    """Um aviso de manhã em cada dia em que deve chover."""
+    if not automacao(banco, "chuva"):
+        return []
+    inicio = datetime.now() - timedelta(hours=1)
+    dias = json.loads(ler_ajuste(banco, "clima") or "{}").get("dias", {})
+    lista = []
+    for dia, texto in sorted(dias.items()):
+        chance = re.search(r"(\d+)% de chance", texto)
+        if (
+            chance
+            and int(chance[1]) >= DEVE_CHOVER
+            and tarefas.momento(dia, HORA_DA_CHUVA) >= inicio
+        ):
+            lista.append(
+                {
+                    # Cada aviso tem um número só dele, sempre o mesmo e abaixo de zero.
+                    "numero": -(90_000_000 + dias_ate(dia)),
+                    "titulo": "Leve o guarda-chuva",
+                    "texto": texto,
+                    "quando": f"{dia}T{HORA_DA_CHUVA}",
+                    "marcado": True,
+                }
+            )
+    return lista
+
+
+def avisos_da_agenda(banco):
+    """Um aviso antes de cada compromisso com hora."""
+    if not automacao(banco, "compromissos"):
+        return []
+    hoje = date.today()
+    juntos = {}
+    for dia, hora, titulo in agenda.guardados(hoje, hoje + timedelta(days=DIAS)):
+        if hora and tarefas.momento(dia, hora) > datetime.now():
+            juntos.setdefault((dia.isoformat(), hora), []).append(titulo)
+    lista = []
+    for (dia, hora), titulos in list(juntos.items())[:MAIS_COMPROMISSOS]:
+        quando = tarefas.momento(dia, hora) - timedelta(minutes=ANTES_DO_COMPROMISSO)
+        minutos = dias_ate(dia) * 1440 + int(hora[:2]) * 60 + int(hora[3:])
+        lista.append(
+            {
+                "numero": -(100_000_000 + minutos),
+                "titulo": f"Compromisso às {hora}",
+                "texto": "\n".join(titulos),
+                "quando": quando.isoformat(timespec="minutes"),
+                "marcado": True,
+            }
+        )
+    return lista
+
+
+def dias_ate(dia):
+    return (date.fromisoformat(dia) - date(2020, 1, 1)).days
+
+
 def com_lembretes(banco):
     """Junta os resumos, os alertas e os lembretes das tarefas, para o celular marcar."""
     resumos = avisos(banco)
@@ -145,6 +211,8 @@ def com_lembretes(banco):
     return (
         resumos
         + alertas.proximos(banco)
+        + avisos_de_chuva(banco)
+        + avisos_da_agenda(banco)
         + [
             um
             for um in tarefas.lembretes(banco)

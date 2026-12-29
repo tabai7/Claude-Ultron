@@ -26,6 +26,7 @@ import java.util.Set;
  */
 public class Lembretes extends BroadcastReceiver {
     private static final String AVISAR = "app.ultron.AVISAR";
+    private static final String SUSPENDER = "app.ultron.SUSPENDER";
     private static final String CANAL = "lembretes";
     private static final int LIMITE = 100;
     private static final int EM_CASA = Integer.MIN_VALUE;
@@ -48,6 +49,7 @@ public class Lembretes extends BroadcastReceiver {
                     aviso.putExtra("texto", lembrete.getString("texto"));
                     aviso.putExtra("numero", lembrete.getInt("numero"));
                     aviso.putExtra("quando", lembrete.getString("quando"));
+                    aviso.putExtra("botao", lembrete.optString("botao"));
                 }
                 PendingIntent marcado = PendingIntent.getBroadcast(contexto, i, aviso,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -76,6 +78,8 @@ public class Lembretes extends BroadcastReceiver {
     public void onReceive(Context contexto, Intent aviso) {
         if (AVISAR.equals(aviso.getAction())) {
             mostrar(contexto, aviso);
+        } else if (SUSPENDER.equals(aviso.getAction())) {
+            suspender(contexto, aviso.getIntExtra("numero", 0));
         } else {
             // O celular reiniciou, mudou de horário ou o aplicativo foi atualizado: nesses
             // casos o Android esquece os avisos, e é preciso marcar de novo.
@@ -84,6 +88,20 @@ public class Lembretes extends BroadcastReceiver {
             Vigia.ligar(contexto);
             Ligacao.ajustar(contexto);
         }
+    }
+
+    /** Você tocou em "Suspender" no aviso de que o notebook ficou ligado. */
+    private void suspender(Context contexto, int numero) {
+        PendingResult fim = goAsync();
+        new Thread(() -> {
+            try {
+                boolean foi = Notebook.mandar(contexto, "/notebook suspender");
+                mostrar(contexto, foi ? "O notebook vai suspender" : "O notebook não respondeu",
+                        foi ? "Boa noite." : "Ele pode já estar suspenso ou longe da internet.", numero, "");
+            } finally {
+                fim.finish();
+            }
+        }).start();
     }
 
     /** Mostra cada aviso uma vez só, mesmo que o notebook o envie de novo. */
@@ -99,15 +117,16 @@ public class Lembretes extends BroadcastReceiver {
             vistos.removeIf(um -> um.compareTo(ontem) < 0);
             dados.edit().putStringSet("vistos", vistos).apply();
         }
-        mostrar(contexto, aviso.getStringExtra("titulo"), aviso.getStringExtra("texto"), numero);
+        mostrar(contexto, aviso.getStringExtra("titulo"), aviso.getStringExtra("texto"), numero,
+                aviso.getStringExtra("botao"));
     }
 
     static void chegouEmCasa(Context contexto, String texto) {
-        mostrar(contexto, "Você chegou em casa", texto, EM_CASA);
+        mostrar(contexto, "Você chegou em casa", texto, EM_CASA, "");
     }
 
     /** Uma tarefa não tem título. Os outros têm, e o texto deles ocupa várias linhas. */
-    private static void mostrar(Context contexto, String titulo, String texto, int numero) {
+    private static void mostrar(Context contexto, String titulo, String texto, int numero, String botao) {
         boolean comTitulo = titulo != null && !titulo.isEmpty();
         NotificationManager avisos = contexto.getSystemService(NotificationManager.class);
         avisos.createNotificationChannel(new NotificationChannel(
@@ -129,6 +148,12 @@ public class Lembretes extends BroadcastReceiver {
                     new Intent(contexto, Leitura.class).putExtra("texto", texto),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             aviso.addAction(new Notification.Action.Builder(null, "Ouvir", ouvir).build());
+        }
+        if ("suspender".equals(botao)) {
+            PendingIntent suspender = PendingIntent.getBroadcast(contexto, numero,
+                    new Intent(contexto, Lembretes.class).setAction(SUSPENDER).putExtra("numero", numero),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            aviso.addAction(new Notification.Action.Builder(null, "Suspender", suspender).build());
         }
         avisos.notify(numero, aviso.build());
     }

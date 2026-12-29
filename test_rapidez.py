@@ -19,6 +19,7 @@ import locutor
 import som
 import tarefas
 import tela
+import test_locutor
 
 
 def pedaco(*partes, fim=True):
@@ -187,16 +188,32 @@ class TesteRapidez(unittest.TestCase):
 
     def test_pronto_so_e_gerado_uma_vez_na_voz_do_gemini(self):
         voz = mock.Mock()
-        voz.ler.return_value = b"som"
+        som = test_locutor.montar_wav([0] * 100, 24000)
+        voz.ler.return_value = som
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        falas = Path(pasta.name, "falas")
         with (
+            mock.patch.object(locutor, "PASTA_REPETIDAS", falas),
             mock.patch.object(locutor, "gemini", voz),
             mock.patch.object(locutor, "vozes_do_gemini", {"gemini:Orus": "Orus"}),
             mock.patch.object(locutor, "guardados", {}),
             mock.patch.object(locutor, "metalizar", lambda som, _: som),
         ):
             for texto in ("Pronto.", "Pronto.", "Olá!", "Olá!"):
-                self.assertEqual(locutor.gerar(texto, "gemini:Orus"), (b"som", False))
-        self.assertEqual(voz.ler.call_count, 3)
+                self.assertEqual(locutor.gerar(texto, "gemini:Orus"), (som, False))
+            self.assertEqual(voz.ler.call_count, 3)
+            # Depois de fechar e abrir o Ultron, a frase vem do disco.
+            locutor.guardados.clear()
+            locutor.gerar("Pronto.", "gemini:Orus")
+            self.assertEqual(voz.ler.call_count, 3)
+            # Um arquivo estragado é feito de novo, e outra voz tem o próprio arquivo.
+            (guardada,) = falas.iterdir()
+            guardada.write_bytes(b"x")
+            locutor.guardados.clear()
+            self.assertEqual(locutor.gerar("Pronto.", "gemini:Orus")[0], som)
+            self.assertEqual(voz.ler.call_count, 4)
+            self.assertEqual(guardada.read_bytes(), som)
 
 
 class Conversinha:

@@ -1,10 +1,12 @@
 """O assistente no terminal. Para abrir com botões e janela, use tela.py."""
 
+import automacoes
 import banco
 import comandos
 import conversa
 import copias
 import permissoes
+import resumo
 import seguranca
 import sem_barra
 import tarefas
@@ -15,6 +17,11 @@ def responder(gemini, dados, mensagem):
     """Executa um comando ou mostra a resposta do Gemini, conforme ela chega."""
     if seguranca.tem_chave(mensagem):
         print(f"[{seguranca.BLOQUEADO}]\n")
+    elif sem_barra.saudacao(mensagem) == "bom dia":
+        print(resumo.bom_dia(dados) + "\n")
+    elif sem_barra.saudacao(mensagem) == "boa noite":
+        texto = automacoes.boa_noite(dados, permissoes.perguntar_no_terminal)
+        print(texto + "\n")
     elif mensagem.startswith("/"):
         print(comandos.executar(dados, mensagem) + "\n")
     elif (

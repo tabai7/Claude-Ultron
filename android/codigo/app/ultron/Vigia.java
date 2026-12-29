@@ -92,6 +92,7 @@ public class Vigia extends JobService {
                 for (String um : enderecos) {
                     if (!um.startsWith("100.") && Notebook.sincronizar(this, um, 0)) {
                         chegou(dados, agora);
+                        Galeria.copiar(this, um);
                         return;
                     }
                 }

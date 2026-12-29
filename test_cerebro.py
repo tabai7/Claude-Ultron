@@ -16,8 +16,10 @@ from unittest import mock
 
 import agenda
 import alertas
+import automacoes
 import banco
 import comandos
+import gastos
 import memorias
 import resumo
 import sem_barra
@@ -113,8 +115,19 @@ class TesteCerebro(unittest.TestCase):
                 tarefas.concluir(self.banco, numero + 1)
         memorias.guardar(self.banco, "gosto de café")
         alertas.timer(self.banco, 30)
-        tempo = {"quando": "2020-01-01", "dias": {f"{date.today()}": "20 a 30 graus"}}
+        dias = {
+            f"{date.today() + timedelta(days=n)}": "20 a 30 graus"
+            + sorteio.choice(["", ", chuva, 60% de chance", ", 59% de chance"])
+            for n in range(7)
+        }
+        tempo = {"quando": "2020-01-01", "dias": dias}
         resumo.guardar_ajuste(self.banco, "clima", json.dumps(tempo))
+        automacoes.ligar(self.banco, "todas as automações", sorteio.random() < 0.7)
+        for _ in range(sorteio.randrange(9)):
+            # O celular só leva os gastos deste mês e do passado.
+            dia = date.today() - timedelta(days=sorteio.randrange(28))
+            nome = sorteio.choice(["pão", "Pao", "luz"])
+            gastos.anotar(self.banco, sorteio.randrange(1, 2_000_000), nome, dia)
 
     def sortear_comando(self, sorteio):
         numero = sorteio.randrange(1, 32)
@@ -132,6 +145,12 @@ class TesteCerebro(unittest.TestCase):
                 f"/hora {numero} {hora}",
                 f"/hora {numero} nunca",
                 f"/repetir {numero} {sorteio.choice([*tarefas.FREQUENCIAS, 'nunca'])}",
+                f"/adiar {numero} {numero + 1}",
+                "/adiar tudo",
+                f"/gasto {numero},50 no mercado{sorteio.choice(['', ' ontem'])}",
+                f"/gasto {sorteio.choice(['1.234,05', '7 reais e 5', 'x'])} em Pão",
+                f"/apagar-gasto {numero % 9}",
+                f"/gastos {sorteio.choice([*gastos.PERIODOS, 'do mês', 'x'])}",
                 "/tarefas",
                 "/resumo",
                 f"/resumo {hora}",
@@ -144,11 +163,18 @@ class TesteCerebro(unittest.TestCase):
         lembretes = [
             {**um, "numero": min(um["numero"], 1)} for um in resumo.com_lembretes(dados)
         ]
-        return sorted((um[0][:3], um[1]) for um in lista), lembretes
+        dinheiro = sorted(um[1:] for um in gastos.entre(dados, date.min, date.today()))
+        return sorted((um[0][:3], um[1]) for um in lista), lembretes, dinheiro
 
     def test_faz_as_mesmas_contas_que_o_notebook(self):
         amanha = date.today() + timedelta(days=1)
-        reuniao = [(date.today(), "10:00", "Reunião"), (amanha, "", "Feriado")]
+        reuniao = [
+            (date.today(), "10:00", "Reunião"),
+            (date.today(), "23:59", "Ceia"),
+            (date.today(), "23:59", "Brinde"),
+            (amanha, "", "Feriado"),
+            (amanha, "00:10", "Voo"),
+        ]
         for semente in range(12):
             sorteio = random.Random(semente)
             self.banco = self.abrir(f"{semente}.db")
@@ -256,12 +282,72 @@ class TesteCerebro(unittest.TestCase):
             "tempo bom hoje",
             "oi",
             "resumo",
+            "gastos",
+            "gastei 30 no mercado",
+            "Gastei R$ 1.200,50 com o Aluguel ontem",
+            "gastei ontem 20 reais no Açougue",
+            "paguei 12 reais e 50 centavos pro João",
+            "gastei 2 horas no trânsito",
+            "gastei 30 no mercado e 20 na farmácia",
+            "gastei 45",
+            "apagar o gasto 3",
+            "adiar 3, 5 e 7",
+            "adiar tudo",
+            "adiar a reunião",
         ]
         achados = self.celular([], frases=frases)["achados"]
         for frase, dele in zip(frases, achados, strict=True):
             nosso = sem_barra.achar(self.banco, frase)
             nosso = [nosso[0][1:], nosso[1]] if nosso else None
             self.assertEqual(dele, nosso, frase)
+
+    def test_le_os_gastos_do_mesmo_jeito(self):
+        frases = [
+            "gastei 30 no mercado",
+            "Gastei R$ 1.200,50 com o Aluguel ontem",
+            "gastei ontem 20 reais no Açougue",
+            "paguei 12 reais e 50 centavos pro João",
+            "gastei 0,5",
+            "gastei 1.500 com a viagem",
+            "gastei 12,50 e 30 com lanche",
+            "gastei 0 no pão",
+        ]
+        for frase in frases:
+            copia = self.abrir(f"{len(frase)}{frase[-3:]}.db")
+            lido = gastos.ler(frase)
+            dele = self.celular(
+                [frase] if lido else [], espelho=sincronia.espelho(copia)
+            )
+            if lido:
+                nossa = gastos.confirmar(copia, gastos.anotar(copia, *lido))
+                self.assertEqual(dele["respostas"], [nossa], frase)
+            else:
+                achado = self.celular([], frases=[frase])["achados"][0]
+                self.assertIsNone(achado, frase)
+
+    def test_quanto_gastei(self):
+        gastos.anotar(self.banco, 1234, "pão")
+        for frase in ("quanto gastei esta semana?", "gastos do mês", "gastos"):
+            nossa = sem_barra.executar(self.banco, frase, lambda *_: False)
+            self.assertIn("12,34", nossa)
+            self.assertEqual(self.celular([frase])["respostas"], [nossa], frase)
+
+    def test_boa_noite(self):
+        tarefas.adicionar(self.banco, "luz", date.today() - timedelta(days=9))
+        tarefas.adicionar(self.banco, "viagem", date.today() + timedelta(days=1))
+        dele = self.celular(["Boa noite, Ultron!"])
+        nossa = automacoes.boa_noite(self.banco, lambda *_: True)
+        self.assertEqual(
+            dele["respostas"], ["passar para amanhã o que ficou pendente", nossa]
+        )
+        self.assertIn("luz", nossa)
+        dele = self.celular(["/boa noite"], autorizo=False)
+        self.assertIn("Amanhã:", dele["respostas"][-1])
+
+    def test_so_o_notebook_muda_as_automacoes(self):
+        for frase in ("automações", "ligar pausas", "organizar downloads"):
+            (texto,) = self.celular([frase])["respostas"]
+            self.assertIn("notebook", texto, frase)
 
     def test_pede_permissao_e_explica_o_que_falta(self):
         tarefas.adicionar(self.banco, "pão")

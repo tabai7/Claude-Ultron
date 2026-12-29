@@ -8,9 +8,12 @@ import alertas
 import aparelho
 import arquivos
 import atalhos
+import automacoes
 import clima
 import codigos
 import conexoes
+import downloads
+import gastos
 import inicio
 import maos
 import memorias
@@ -305,6 +308,74 @@ def criar_ferramentas(
         if not permitido(f"ligar um timer de {minutos} min"):
             return RECUSADO
         return feito(alertas.timer(banco, minutos, nome))
+
+    def anotar_gasto(valor: float, descricao: str, dia: str = "") -> str:
+        """Anota um dinheiro que o usuário gastou. O valor é em reais.
+
+        A descrição é curta, como mercado ou luz. O dia usa DD/MM/AAAA; vazio é hoje.
+        Para mais de um gasto, use uma vez para cada um.
+        """
+        data = tarefas.ler_data(dia) if dia else date.today()
+        centavos = round(valor * 100)
+        if data is None or not 0 < centavos < gastos.MAIOR:
+            return "Nada foi salvo: valor ou dia inválido. Use DD/MM/AAAA."
+        if not permitido(f"anotar um gasto: {gastos.dinheiro(centavos)}, {descricao}"):
+            return RECUSADO
+        numero = gastos.anotar(banco, centavos, descricao or gastos.SEM_NOME, data)
+        return feito(gastos.confirmar(banco, numero))
+
+    def ver_gastos(inicio: str, fim: str) -> str:
+        """Mostra os gastos anotados entre duas datas, DD/MM/AAAA. Pede permissão."""
+        primeira, ultima = tarefas.ler_data(inicio), tarefas.ler_data(fim)
+        if primeira is None or ultima is None:
+            return "Datas inválidas. Use DD/MM/AAAA."
+        if not autorizado(f"enviar ao {leitor} seus gastos de {inicio} a {fim}"):
+            return RECUSADO
+        lista = gastos.entre(banco, primeira, ultima)
+        linhas = [
+            f"{numero}. {gastos.por_extenso(quando)} {nome}: {gastos.dinheiro(valor)}"
+            for numero, quando, valor, nome in lista
+        ]
+        # O programa faz a soma: o Gemini pode errar a conta.
+        total = f"TOTAL: {gastos.dinheiro(gastos.somar(lista))}"
+        somas = [
+            f"SOMA {nome}: {gastos.dinheiro(valor)}"
+            for nome, valor in gastos.por_descricao(lista)
+        ]
+        return "\n".join([total, *somas, *linhas]) if lista else "Nenhum gasto."
+
+    def apagar_gasto(numero: int) -> str:
+        """Apaga de vez o gasto com este número. O programa pede permissão."""
+        gasto = gastos.buscar(banco, numero)
+        if gasto is None:
+            return f"O gasto {numero} não existe."
+        nome = f"{gastos.dinheiro(gasto[2])}, {gasto[3]}"
+        if not autorizado(f"apagar o gasto {numero}: {nome}"):
+            return RECUSADO
+        gastos.apagar(banco, numero)
+        return feito(f"Gasto {numero} apagado: {nome}")
+
+    def ligar_automacao(nome: str, ligar: bool) -> str:
+        """Liga ou desliga algo que o programa faz sozinho. Pede permissão.
+
+        Nomes: chuva (avisa de manhã), compromissos (avisa 30 minutos antes), pausas
+        (lembra de descansar), downloads (separa a pasta), notebook esquecido (pergunta à
+        noite se suspende), bateria cheia (avisa) ou tudo.
+        """
+        nomes = automacoes.achar(nome)
+        if not nomes:
+            return f"Nome inválido. Use um destes: {', '.join(automacoes.LISTA)}."
+        detalhes = "\n".join(f"{um}: {automacoes.LISTA[um]}" for um in nomes)
+        verbo = "fazer" if ligar else "não fazer mais"
+        if not autorizado(f"{verbo} sozinho: {', '.join(nomes)}", detalhes):
+            return RECUSADO
+        return feito(automacoes.ligar(banco, nome, ligar))
+
+    def organizar_downloads() -> str:
+        """Separa a pasta Downloads em pastas por tipo, sem apagar. Pede permissão."""
+        if not autorizado("separar a pasta Downloads em pastas", downloads.descrever()):
+            return RECUSADO
+        return feito(downloads.arrumar(banco))
 
     def definir_cidade(cidade: str) -> str:
         """Escolhe a cidade do clima que entra no resumo do dia. Vazio tira o clima."""
@@ -714,6 +785,11 @@ def criar_ferramentas(
         abrir_rotina,
         criar_rotina,
         marcar_rotina,
+        anotar_gasto,
+        ver_gastos,
+        apagar_gasto,
+        ligar_automacao,
+        organizar_downloads,
         definir_cidade,
         ler_resumo_em_voz_alta,
         controlar_som,

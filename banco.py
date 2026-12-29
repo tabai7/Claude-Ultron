@@ -5,6 +5,7 @@ from pathlib import Path
 
 import alertas
 import conexoes
+import gastos
 import memorias
 import permissoes
 import resumo
@@ -23,6 +24,7 @@ MODULOS = (
     resumo,
     rotinas,
     conexoes,
+    gastos,
     alertas,
     sincronia,
 )

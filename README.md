@@ -160,6 +160,10 @@ Para desfazer, use `não abrir com o windows` e `não acordar nas rotinas`.
   mais bateria, e o Android exige um aviso fixo.
 - **Chegada em casa:** toque em "Estou em casa" quando estiver lá e permita a localização "o
   tempo todo". O lugar da casa fica só no celular. O notebook pode estar desligado.
+- **Fotos no notebook:** copia as fotos novas da câmera para `Imagens\Fotos do celular`, em
+  uma pasta por mês. Só acontece quando os dois estão no mesmo Wi-Fi. As fotos antigas, os
+  vídeos e as capturas de tela ficam de fora. Nada é apagado nem mudado no celular. O Android
+  vai pedir a permissão das fotos: escolha "Permitir tudo".
 - **Conversar sem o notebook:** guarda a chave do Gemini no celular, criptografada pelo
   Android. Dá para copiar do notebook, com a sua autorização, ou colar.
 - **Não ser fechado pelo Android:** pede ao sistema para não encerrar o Ultron.
@@ -451,6 +455,39 @@ Ultron e acordar sozinho, veja "Sem limites".
 notebook quando olha as novidades, a cada 15 minutos mais ou menos: um timer curto pode
 chegar atrasado lá, a não ser com os "Avisos em segundos" ligados. No aplicativo, "timer de 5 minutos" usa o relógio do próprio Android.
 
+## O que ele faz sozinho
+
+Tudo começa desligado. Escreva `automações` para ver a lista e o que está ligado. `ligar
+pausas` liga uma, `ligar todas as automações` liga todas, e `desligar pausas` desfaz.
+
+| Automação | O que acontece |
+|---|---|
+| `chuva` | Às 07:00, avisa no celular se a chance de chuva do dia for de 60% ou mais. Precisa da sua cidade |
+| `compromissos` | Avisa no celular 30 minutos antes de cada compromisso com hora. Precisa da agenda |
+| `pausas` | Depois de 1 hora seguida no notebook, ele fala para você descansar. 5 minutos sem mexer contam como pausa |
+| `downloads` | Uma vez por dia, separa em pastas o que está há mais de um dia em Downloads |
+| `notebook esquecido` | Das 22h às 6h, com o notebook parado há 1 hora e sem vídeo tocando, o celular pergunta se pode suspender. Ele nunca suspende sem o seu toque |
+| `bateria cheia` | Avisa quando a bateria chega a 98%, se começou a carregar abaixo de 90%. Fica quieto das 23h às 7h |
+
+A chuva e os compromissos funcionam com o notebook desligado, com a última previsão e a
+última agenda que ele leu. As outras precisam da janela do Ultron aberta no notebook.
+
+**Boa noite:** diga ou escreva `boa noite`. Ele pergunta se passa para amanhã o que ficou
+pendente, conta o que você tem amanhã e pergunta se suspende o notebook. Você tem 30 segundos
+para desistir, com `notebook cancelar`. Para passar só algumas tarefas, use `adiar 3 5`.
+
+**Downloads em ordem:** `organizar downloads` faz na hora, com a sua autorização, e `desfazer
+downloads` traz tudo de volta. Nada é apagado nem trocado. As pastas que já estão lá, os
+arquivos que ele não conhece e os que ainda estão baixando ficam onde estão.
+
+## Gastos
+
+Diga ou escreva `gastei 30 no mercado` ou `gastei 12,50 com lanche ontem`. Para ver, use
+`gastos`, `quanto gastei esta semana?`, `gastos do mês` ou `gastos do mês passado`. `apagar
+gasto 3` pede permissão. Funciona também no celular sem o notebook, com os gastos deste mês e
+do passado. Os gastos só vão para o Gemini se você perguntar sobre eles de outro jeito e
+autorizar.
+
 ## Avisos do notebook
 
 Com a janela aberta, o Ultron avisa no notebook e no celular quando a bateria chega a 20% e a
@@ -576,3 +613,4 @@ conversar sem o notebook, no cofre do Android.
 - [x] 20. Celular que funciona sem o notebook, avisos em segundos, chegada pela localização,
   notebook que abre e acorda sozinho
 - [x] 21. Mouse, teclado e códigos no notebook, sempre com autorização
+- [x] 22. Automações que ele faz sozinho, boa noite, gastos e fotos do celular no notebook

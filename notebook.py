@@ -152,6 +152,30 @@ def ficar_acordado():
         ctypes.windll.kernel32.SetThreadExecutionState(1)
 
 
+def parado():
+    """Devolve há quantos segundos ninguém mexe no mouse ou no teclado, ou None."""
+    if sys.platform != "win32":
+        return None
+    dados = (ctypes.c_uint32 * 2)(8, 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(dados)):
+        return None
+    # O relógio do Windows volta a zero a cada 49 dias. O "&" faz a conta dar certo.
+    agora = ctypes.windll.kernel32.GetTickCount()
+    return ((agora - dados[1]) & 0xFFFFFFFF) / 1000
+
+
+def ocupado():
+    """Diz se um programa pediu ao Windows para não suspender, como em um filme."""
+    if sys.platform != "win32":
+        return False
+    estado = ctypes.c_uint32()
+    # 16 é o estado de execução: 1 é "não suspenda" e 2 é "não apague a tela".
+    falhou = ctypes.windll.powrprof.CallNtPowerInformation(
+        16, None, 0, ctypes.byref(estado), 4
+    )
+    return not falhou and bool(estado.value & 3)
+
+
 def bateria():
     """Devolve quanto resta de bateria, em %, e se está na tomada. None se não souber."""
     if sys.platform != "win32":

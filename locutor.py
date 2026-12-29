@@ -9,12 +9,14 @@ as mesmas contas em Metal.java.
 import array
 import base64
 import contextlib
+import hashlib
 import io
 import re
 import subprocess
 import sys
 import threading
 import wave
+from pathlib import Path
 
 import resumo
 import seguranca
@@ -28,7 +30,11 @@ VOLUME = 0.9
 TETO = 30000  # o som mais alto possível é 32767
 
 # O Ultron diz isto o tempo todo: depois da primeira vez, sai na hora.
-REPETIDAS = ("Pronto.", "Certo.")
+PAUSA = (
+    "Você está há uma hora no notebook. Beba água, olhe para longe e estique as pernas."
+)
+REPETIDAS = ("Pronto.", "Certo.", "Certo. Nada foi feito.", PAUSA)
+PASTA_REPETIDAS = Path(__file__).parent / "falas"
 guardados = {}
 
 PEDACO = 220  # letras lidas de cada vez, para começar a falar logo
@@ -278,11 +284,22 @@ def ler(dados, texto):
 
 
 def ler_no_gemini(texto, voz):
+    if texto not in REPETIDAS:
+        return metalizar(gemini.ler(texto, voz.partition(":")[2]), GRAVE_DO_GEMINI)
     if (texto, voz) in guardados:
         return guardados[texto, voz]
-    som = metalizar(gemini.ler(texto, voz.partition(":")[2]), GRAVE_DO_GEMINI)
-    if texto in REPETIDAS:
-        guardados[texto, voz] = som
+    # No disco, a frase sai na hora e não gasta o limite do dia, nem depois de reabrir.
+    marca = hashlib.sha256(f"{voz}|{GRAVE_DO_GEMINI}|{texto}".encode()).hexdigest()
+    arquivo = PASTA_REPETIDAS / f"{marca[:20]}.wav"
+    try:
+        som = arquivo.read_bytes()
+        wave.open(io.BytesIO(som)).close()
+    except (OSError, wave.Error, EOFError):
+        som = metalizar(gemini.ler(texto, voz.partition(":")[2]), GRAVE_DO_GEMINI)
+        with contextlib.suppress(OSError):
+            PASTA_REPETIDAS.mkdir(exist_ok=True)
+            arquivo.write_bytes(som)
+    guardados[texto, voz] = som
     return som
 
 

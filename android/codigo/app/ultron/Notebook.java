@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.UUID;
 
 import javax.net.ssl.HttpsURLConnection;
 
@@ -92,18 +93,10 @@ class Notebook {
         // Com mudanças a entregar, a cópia daqui já é outra: pede a do notebook inteira.
         String marca = fila.length() > 0 ? "" : dados.getString("marca", "");
         JSONObject pedido = new JSONObject().put("mudancas", fila).put("marca", marca).put("espera", segundos);
-        HttpsURLConnection conexao = (HttpsURLConnection) new URL(
-                "https://" + endereco + ":" + Principal.PORTA + "/api/sincronizar").openConnection();
+        HttpsURLConnection conexao = conexao(contexto, endereco, "/api/sincronizar");
         try {
             if (segundos > 0) esperando = conexao;
-            conexao.setSSLSocketFactory(Caminhos.seguranca(dados.getString("identidade", "")).getSocketFactory());
-            // O nome não importa: quem prova que é o notebook é a identidade.
-            conexao.setHostnameVerifier((nome, sessao) -> true);
-            conexao.setConnectTimeout(ESPERA);
             conexao.setReadTimeout(ESPERA + segundos * 1000);
-            conexao.setRequestProperty("X-Acesso", Uri.encode(dados.getString("senha", "")));
-            conexao.setRequestProperty("Content-Type", "application/json");
-            conexao.setDoOutput(true);
             try (OutputStream saida = conexao.getOutputStream()) {
                 saida.write(pedido.toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -128,6 +121,46 @@ class Notebook {
             if (segundos > 0) esperando = null;
             conexao.disconnect();
         }
+    }
+
+    /** Uma conexão com o notebook, com a identidade dele conferida e a sua senha. */
+    static HttpsURLConnection conexao(Context contexto, String endereco, String caminho)
+            throws IOException, GeneralSecurityException {
+        SharedPreferences dados = dados(contexto);
+        HttpsURLConnection conexao = (HttpsURLConnection) new URL(
+                "https://" + endereco + ":" + Principal.PORTA + caminho).openConnection();
+        conexao.setSSLSocketFactory(Caminhos.seguranca(dados.getString("identidade", "")).getSocketFactory());
+        // O nome não importa: quem prova que é o notebook é a identidade.
+        conexao.setHostnameVerifier((nome, sessao) -> true);
+        conexao.setConnectTimeout(ESPERA);
+        conexao.setReadTimeout(ESPERA);
+        conexao.setRequestProperty("X-Acesso", Uri.encode(dados.getString("senha", "")));
+        conexao.setRequestProperty("Content-Type", "application/json");
+        conexao.setDoOutput(true);
+        return conexao;
+    }
+
+    /** Envia um comando, por qualquer caminho que funcione. Devolve false se nenhum serviu. */
+    static boolean mandar(Context contexto, String comando) {
+        if (!conhecido(contexto)) return false;
+        // Com o mesmo código, o notebook não faz duas vezes o que chegou por dois caminhos.
+        String envio = UUID.randomUUID().toString();
+        for (String um : enderecos(contexto)) {
+            HttpsURLConnection conexao = null;
+            try {
+                JSONObject pedido = new JSONObject().put("texto", comando).put("envio", envio).put("origem", envio);
+                conexao = conexao(contexto, um, "/api/mensagem");
+                try (OutputStream saida = conexao.getOutputStream()) {
+                    saida.write(pedido.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                if (conexao.getResponseCode() == 200) return true;
+            } catch (IOException | GeneralSecurityException | JSONException semResposta) {
+                // Tenta o próximo endereço.
+            } finally {
+                if (conexao != null) conexao.disconnect();
+            }
+        }
+        return false;
     }
 
     static String ler(InputStream resposta) throws IOException {
