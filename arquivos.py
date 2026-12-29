@@ -1,12 +1,19 @@
-"""Procura, lê, cria e organiza arquivos, sempre dentro de uma única pasta.
+"""Procura, lê, abre, cria e organiza arquivos, sempre dentro da sua pasta.
 
-Nada aqui apaga um arquivo nem muda o que está escrito nele.
+Sem uma pasta no .env, vale a sua pasta de usuário inteira, menos as partes escondidas,
+onde os programas guardam senhas, e a do próprio Ultron. Nada aqui apaga de vez nem muda
+o que está escrito em um arquivo.
 """
 
 import logging
 import os
 import re
+import sys
 from pathlib import Path
+
+import atalhos
+import lixeira
+import pastas
 
 LIMITE = 20
 TAMANHO_MAXIMO = 20_000
@@ -16,17 +23,55 @@ TIPOS_DE_TEXTO = (".txt", ".md", ".csv", ".pdf")
 RESERVADOS = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)", re.IGNORECASE)
 
 
+ULTRON = Path(__file__).resolve().parent
+# O que abre em um leitor, e nunca o que roda como um programa.
+ABREM = {
+    ".pdf", ".txt", ".md", ".csv", ".doc", ".docx", ".odt", ".rtf", ".xls", ".xlsx",
+    ".ods", ".ppt", ".pptx", ".odp", ".epub", ".jpg", ".jpeg", ".png", ".gif", ".bmp",
+    ".webp", ".heic", ".mp3", ".m4a", ".wav", ".ogg", ".flac", ".mp4", ".mkv", ".avi",
+    ".mov", ".webm",
+}  # fmt: skip
+NOMES_DAS_PASTAS = {
+    "downloads": pastas.DOWNLOADS,
+    "imagens": pastas.IMAGENS,
+    "fotos": pastas.IMAGENS,
+    "area de trabalho": pastas.MESA,
+    "documentos": pastas.DOCUMENTOS,
+    "videos": pastas.VIDEOS,
+    "musicas": pastas.MUSICAS,
+}
+
+
 def pasta_escolhida():
-    """Devolve a pasta definida no .env, ou None se ela não servir."""
-    pasta = os.getenv("PASTA_ARQUIVOS")
-    return Path(pasta).resolve() if pasta and Path(pasta).is_dir() else None
+    """Devolve a pasta do .env ou, se ele não disser, a sua pasta de usuário.
+
+    Devolve None se a pasta escrita no .env não existir.
+    """
+    pasta = os.getenv("PASTA_ARQUIVOS") or Path.home()
+    return Path(pasta).resolve() if Path(pasta).is_dir() else None
+
+
+def pasta_das_notas():
+    """Onde as notas novas são criadas."""
+    if os.getenv("PASTA_ARQUIVOS"):
+        return pasta_escolhida()
+    return pastas.achar(pastas.DOCUMENTOS) or pasta_escolhida()
+
+
+def reservado(pasta, caminho):
+    """Diz se está em um lugar escondido, ou na pasta do Ultron, que guarda as chaves."""
+    partes = caminho.relative_to(pasta).parts
+    if any(parte.startswith(".") or parte.lower() == "appdata" for parte in partes):
+        return True
+    return ULTRON.is_relative_to(pasta) and caminho.is_relative_to(ULTRON)
 
 
 def procurar(pasta, texto):
     """Devolve até LIMITE arquivos cujo nome contém o texto."""
     encontrados = []
     # os.walk percorre as subpastas e pula as que não tiver permissão de abrir.
-    for atual, _, nomes in os.walk(pasta):
+    for atual, dentro, nomes in os.walk(pasta):
+        dentro[:] = sorted(um for um in dentro if not reservado(pasta, Path(atual, um)))
         for nome in sorted(nomes):
             if texto.lower() in nome.lower():
                 encontrados.append(Path(atual, nome))
@@ -35,13 +80,48 @@ def procurar(pasta, texto):
     return encontrados
 
 
-def localizar(pasta, nome):
-    """Devolve o caminho de um arquivo de texto da pasta, ou None."""
+def achar(pasta, nome):
+    """Devolve o caminho de um arquivo ou pasta que você pode usar, ou None."""
     pasta = pasta.resolve()
     # resolve() desfaz truques como "..", que tentariam sair da pasta.
     caminho = (pasta / nome).resolve()
-    permitido = caminho.is_relative_to(pasta) and caminho.is_file()
+    if not caminho.is_relative_to(pasta) or reservado(pasta, caminho):
+        return None
+    return caminho if caminho.exists() else None
+
+
+def localizar(pasta, nome):
+    """Devolve o caminho de um arquivo de texto da pasta, ou None."""
+    caminho = achar(pasta, nome)
+    permitido = caminho and caminho.is_file()
     return caminho if permitido and caminho.suffix.lower() in TIPOS_DE_TEXTO else None
+
+
+def achar_para_abrir(pasta, nome):
+    """Devolve um documento ou uma pasta para abrir na tela, ou None."""
+    if conhecida := NOMES_DAS_PASTAS.get(atalhos.sem_acentos(nome).strip()):
+        return pastas.achar(conhecida)
+    caminho = achar(pasta, nome)
+    if caminho and (caminho.is_dir() or caminho.suffix.lower() in ABREM):
+        return caminho
+    return None
+
+
+def abrir(caminho):
+    """Abre no programa de sempre, como dois cliques. Devolve False se não der."""
+    if sys.platform != "win32":
+        return False
+    try:
+        os.startfile(caminho)
+    except OSError:
+        return False
+    return True
+
+
+def jogar_fora(caminho):
+    """Manda um arquivo para a Lixeira. Devolve False se ele continua onde estava."""
+    # Sem a Lixeira, o Windows apagaria de vez.
+    return caminho.is_file() and lixeira.funciona() and lixeira.guardar(caminho)
 
 
 def ler(caminho, pagina=1):
@@ -119,6 +199,8 @@ def mover(pasta, origem, destino):
     nomes = [Path(parte).stem for parte in partes]
     if not antigo.is_relative_to(pasta) or not antigo.is_file():
         raise ValueError("Não encontrei esse arquivo na pasta.")
+    if reservado(pasta, antigo):
+        raise ValueError("Esse arquivo fica em um lugar reservado.")
     if not partes or not all(
         re.fullmatch(r"\w[\w .,()+-]{0,99}", parte) and parte[-1] not in " ."
         for parte in partes
@@ -129,6 +211,8 @@ def mover(pasta, origem, destino):
     novo = pasta.joinpath(*partes).resolve()
     if not novo.is_relative_to(pasta):
         raise ValueError("O destino precisa ficar dentro da pasta.")
+    if reservado(pasta, novo):
+        raise ValueError("Esse destino é um lugar reservado.")
     # Trocar "foto.jpg" por "foto.exe" poderia transformar um arquivo em programa.
     if novo.suffix.lower() != antigo.suffix.lower() or antigo.name.startswith("."):
         raise ValueError(f"O nome novo precisa terminar em {antigo.suffix or 'nada'}.")

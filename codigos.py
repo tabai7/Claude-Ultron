@@ -5,6 +5,7 @@ jaula: autorizado, ele pode mexer nos mesmos arquivos que você. A trava é a su
 """
 
 import ast
+import os
 import re
 import subprocess
 import sys
@@ -106,8 +107,9 @@ def riscos(codigo):
 
 
 def pasta_de_trabalho():
-    """Onde o código começa: a sua pasta de arquivos ou, sem ela, a dos códigos."""
-    return arquivos.pasta_escolhida() or PASTA
+    """Onde o código começa: a pasta do seu .env ou, sem ela, a dos códigos."""
+    escolhida = os.getenv("PASTA_ARQUIVOS") and arquivos.pasta_escolhida()
+    return escolhida or PASTA
 
 
 def detalhar(codigo):

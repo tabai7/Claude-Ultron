@@ -265,9 +265,15 @@ class TestePDF(Base):
             "previsao_do_tempo": ("Recife",),
             "ver_conexoes": ("clima",),
             "usar_celular": ("lanterna", "ligar"),
+            "ver_programas_abertos": (),
+            "arrumar_janela": ("word", "minimizar"),
         }
         conexoes.guardar(self.banco, "clima", "api", "https://api.exemplo.com")
-        with mock.patch("webbrowser.open"), mock.patch("clima.httpx2.get"):
+        with (
+            mock.patch("webbrowser.open"),
+            mock.patch("clima.httpx2.get"),
+            mock.patch("janelas.mexer"),
+        ):
             for nome, dados in acoes.items():
                 funcoes[nome](*dados)
         self.assertEqual(len(self.pedidos), len(acoes))
@@ -290,6 +296,8 @@ class TestePDF(Base):
         ja_pedem |= {"usar_mouse_e_teclado", "executar_codigo"}
         ja_pedem |= {"apagar_gasto", "ligar_automacao", "organizar_downloads"}
         ja_pedem |= {"otimizar_notebook", "acelerar_notebook"}
+        ja_pedem |= {"abrir_arquivo", "apagar_arquivo"}
+        ja_pedem |= {"fechar_programa", "ajustar_notebook"}
         consultas = {
             "listar_tarefas",
             "ver_agenda",

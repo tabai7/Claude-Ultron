@@ -203,6 +203,95 @@ jobs:
               for nome in ("Musica", "Outro", "OneDrive"):
                   winreg.DeleteValue(chave, nome)
           FIM
+      - name: Ver, fechar e arrumar janelas de verdade
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe - <<'FIM'
+          import os, subprocess, tempfile, time, winreg
+          from pathlib import Path
+          import ajustes, arquivos, janelas
+
+          pasta = Path(tempfile.mkdtemp())
+          (pasta / "janela.cs").write_text("""
+          using System.Windows.Forms;
+          class Janela { static void Main(string[] a) {
+            var f = new Form { Text = a[0] };
+            // Este se recusa a fechar, como um texto que não foi salvo.
+            if (a.Length > 1) f.FormClosing += (s, e) => e.Cancel = e.CloseReason == CloseReason.UserClosing;
+            Application.Run(f);
+          } }""", encoding="utf-8")
+          csc = Path(os.environ["SystemRoot"], "Microsoft.NET/Framework64/v4.0.30319/csc.exe")
+          for nome in ("Discord", "Teimoso"):
+              subprocess.run([csc, "/nologo", "/target:winexe", "/r:System.Windows.Forms.dll",
+                              f"/out:{nome}.exe", "janela.cs"], cwd=pasta, check=True)
+          normal = [subprocess.Popen([pasta / "Discord.exe", f"Conversa {n}"]) for n in (1, 2)]
+          teimoso = subprocess.Popen([pasta / "Teimoso.exe", "Texto", "sim"])
+          eu = subprocess.Popen([pasta / "Teimoso.exe", "Ultron"])
+          bloco = subprocess.Popen(["charmap.exe"])
+          time.sleep(6)
+          inicio = time.time()
+          print(janelas.relatorio())
+          print(f"em {time.time() - inicio:.2f} s;", janelas.resumir())
+          abertas = {um.titulo: um for um in janelas.abertas()}
+          assert {"Conversa 1", "Conversa 2", "Texto"} <= set(abertas), abertas
+          assert "Ultron" not in abertas and "Program Manager" not in abertas
+          assert abertas["Conversa 1"].programa == "Discord"
+          assert "Conversa" not in janelas.resumir()
+
+          pedidos = []
+          def sim(*um):
+              pedidos.append(um)
+              return True
+          print(janelas.mexer("discord", "minimizar"))
+          time.sleep(1)
+          assert all(um.minimizada for um in janelas.achar("discord", janelas.abertas()))
+          print(janelas.mexer("texto", "maximizar"))
+          assert janelas.fechar("discord", lambda *_: False) == ""
+          assert all(um.poll() is None for um in normal)
+          print(janelas.fechar("o Discord", sim))
+          assert all(um.wait(5) is not None for um in normal) and len(pedidos) == 1
+          # O teimoso só fecha à força, com um segundo "sim".
+          respostas = iter([True, False])
+          texto = janelas.fechar("teimoso", lambda *_: next(respostas))
+          print(texto)
+          assert "Continua aberto" in texto and teimoso.poll() is None
+          print(janelas.fechar("teimoso", sim))
+          assert teimoso.wait(5) is not None and "à força" in pedidos[-1][0]
+          print(janelas.fechar("charmap", sim))
+          assert bloco.wait(5) is not None
+          assert eu.poll() is None, "fechou uma janela do Ultron"
+          eu.kill()
+          assert "Não achei" in janelas.fechar("discord", sim)
+
+          # Aplicativos da loja: a janela é do Windows, e o programa está dentro.
+          print(ajustes.mudar("configurações", "tela"))
+          time.sleep(8)
+          print(janelas.relatorio())
+          print(janelas.fechar("configurações", sim))
+
+          print(ajustes.mudar("tema", "escuro"))
+          with winreg.OpenKey(winreg.HKEY_CURRENT_USER, ajustes.CORES) as chave:
+              assert winreg.QueryValueEx(chave, "AppsUseLightTheme")[0] == 0
+          print(ajustes.mudar("tema", "claro"))
+          inicio = time.time()
+          print(ajustes.mudar("brilho", 50), "|", ajustes.mudar("bluetooth", "desligar"))
+          print(f"em {time.time() - inicio:.1f} s")
+
+          # Sem uma pasta no .env, vale a do usuário, e apagar é só para a Lixeira.
+          os.environ.pop("PASTA_ARQUIVOS", None)
+          casa = arquivos.pasta_escolhida()
+          alvo = casa / "Downloads" / "prova do ultron.txt"
+          alvo.parent.mkdir(exist_ok=True)
+          alvo.write_text("oi")
+          inicio = time.time()
+          assert alvo in arquivos.procurar(casa, "prova do ultron")
+          print(f"procurou em {casa} em {time.time() - inicio:.1f} s")
+          assert arquivos.abrir(arquivos.achar_para_abrir(casa, "Downloads/prova do ultron.txt"))
+          time.sleep(4)
+          print(janelas.relatorio())
+          print(janelas.fechar("prova do ultron", sim))
+          assert arquivos.jogar_fora(alvo) and not alvo.exists()
+          FIM
       - name: Controlar o notebook de verdade
         shell: bash
         run: |

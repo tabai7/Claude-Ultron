@@ -4,6 +4,7 @@ import time
 from datetime import date, datetime, timedelta
 
 import agenda
+import ajustes
 import alertas
 import aparelho
 import arquivos
@@ -16,6 +17,7 @@ import desempenho
 import downloads
 import gastos
 import inicio
+import janelas
 import maos
 import memorias
 import notebook
@@ -29,7 +31,7 @@ import som
 import tarefas
 
 RECUSADO = "O usuário não autorizou. Nada foi feito. Não insista."
-SEM_PASTA = "Nenhuma pasta foi escolhida. Oriente a preencher PASTA_ARQUIVOS no .env."
+SEM_PASTA = "A pasta escrita em PASTA_ARQUIVOS, no .env, não existe."
 
 
 def criar_ferramentas(
@@ -485,7 +487,10 @@ def criar_ferramentas(
         return recebido(texto) or "Nenhum compromisso nesse período."
 
     def procurar_arquivos(parte_do_nome: str) -> str:
-        """Procura arquivos pelo nome na pasta do usuário. O programa pede permissão."""
+        """Procura arquivos pelo nome nas pastas do usuário. O programa pede permissão.
+
+        Procura também em Downloads, Documentos, Imagens e Área de Trabalho.
+        """
         pasta = arquivos.pasta_escolhida()
         if pasta is None:
             return SEM_PASTA
@@ -518,7 +523,7 @@ def criar_ferramentas(
 
     def criar_nota(nome: str, texto: str) -> str:
         """Cria um arquivo .txt novo na pasta do usuário. O programa pede permissão."""
-        pasta = arquivos.pasta_escolhida()
+        pasta = arquivos.pasta_das_notas()
         if pasta is None:
             return SEM_PASTA
         nome = arquivos.nome_de_nota(nome)
@@ -674,6 +679,89 @@ def criar_ferramentas(
             motivo = erro if isinstance(erro, ValueError) else "O Windows não deixou."
             return feito(f"Nada mudou. {motivo}")
         return feito(f"Arquivo movido para {novo.relative_to(pasta)}")
+
+    def abrir_arquivo(nome: str) -> str:
+        """Abre um documento, uma foto, um vídeo, uma música ou uma pasta no notebook.
+
+        Em nome, use o que procurar_arquivos devolveu ou uma destas pastas: Downloads,
+        Documentos, Imagens, Vídeos, Músicas ou Área de Trabalho. Pede permissão.
+        """
+        pasta = arquivos.pasta_escolhida()
+        if pasta is None:
+            return SEM_PASTA
+        caminho = arquivos.achar_para_abrir(pasta, nome)
+        if caminho is None:
+            return "Não encontrei, ou é um tipo de arquivo que eu não abro."
+        if not autorizado(f"abrir no notebook: {caminho}"):
+            return RECUSADO
+        if arquivos.abrir(caminho):
+            return feito(f"Abrindo: {caminho.name}")
+        return feito(f"O Windows não abriu: {caminho.name}")
+
+    def apagar_arquivo(nome: str) -> str:
+        """Manda um arquivo do usuário para a Lixeira, de onde dá para voltar.
+
+        Só use se o usuário pedir. Em nome, use o que procurar_arquivos devolveu. O
+        programa pede permissão.
+        """
+        pasta = arquivos.pasta_escolhida()
+        if pasta is None:
+            return SEM_PASTA
+        caminho = arquivos.achar(pasta, nome)
+        if caminho is None or not caminho.is_file():
+            return "Não encontrei esse arquivo."
+        if not autorizado(
+            "mandar um arquivo para a Lixeira:",
+            f"{caminho}\n\nDá para trazer de volta pela Lixeira do Windows.",
+        ):
+            return RECUSADO
+        if arquivos.jogar_fora(caminho):
+            return feito(f"Foi para a Lixeira: {caminho.name}")
+        return feito(f"Não consegui mandar para a Lixeira: {caminho.name}")
+
+    def ver_programas_abertos() -> str:
+        """Diz com certeza quais programas estão abertos no notebook agora.
+
+        Use sempre que ele perguntar o que está aberto ou rodando. Não use ver_tela para
+        isso: ela só mostra o que está na frente.
+        """
+        if not permitido("ver quais programas estão abertos no notebook"):
+            return RECUSADO
+        avisar(janelas.relatorio())
+        return janelas.resumir()
+
+    def fechar_programa(nome: str) -> str:
+        """Fecha um programa ou uma janela do notebook e confere se fechou.
+
+        Em nome, use o do programa, como Word ou Chrome, parte do título da janela, ou
+        tudo. O programa pede permissão. Não use usar_mouse_e_teclado para fechar. Se
+        disser que continua aberto, conte isso ao usuário e não diga que fechou.
+        """
+        texto = janelas.fechar(nome, autorizado)
+        return feito(texto) if texto else RECUSADO
+
+    def arrumar_janela(nome: str, acao: str) -> str:
+        """Minimiza, maximiza ou traz para a frente uma janela aberta no notebook.
+
+        Em nome, use o do programa ou tudo. Em acao, use minimizar, maximizar ou mostrar.
+        """
+        if not permitido(f"{acao} no notebook: {nome}"):
+            return RECUSADO
+        return feito(janelas.mexer(nome, acao))
+
+    def ajustar_notebook(ajuste: str, valor: str) -> str:
+        """Muda um ajuste do Windows no notebook. O programa pede permissão.
+
+        Ajustes: brilho (0 a 100); tema (claro ou escuro); bluetooth (ligar ou desligar);
+        configuracoes, que abre a tela certa para o usuário mexer (wi-fi, bluetooth, tela,
+        som, energia, bateria, armazenamento, aplicativos, inicializacao, notificacoes,
+        atualizacoes, privacidade, microfone, camera, data e hora, idioma, impressoras,
+        mouse, papel de parede, contas ou sobre). Para desinstalar um programa, abra
+        configuracoes com aplicativos. Para o volume, use controlar_som.
+        """
+        if not autorizado(f"mudar no notebook: {ajuste}, {valor}"):
+            return RECUSADO
+        return feito(ajustes.mudar(ajuste, valor))
 
     def controlar_notebook(acao: str) -> str:
         """Controla a energia do notebook. O programa pede permissão.
@@ -842,6 +930,12 @@ def criar_ferramentas(
         usar_conexao,
         abrir_programa,
         mover_arquivo,
+        abrir_arquivo,
+        apagar_arquivo,
+        ver_programas_abertos,
+        fechar_programa,
+        arrumar_janela,
+        ajustar_notebook,
         controlar_notebook,
         abrir_com_o_windows,
         acordar_nas_rotinas,

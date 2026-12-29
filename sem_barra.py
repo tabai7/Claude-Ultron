@@ -13,6 +13,7 @@ import conexoes
 import desempenho
 import downloads
 import gastos
+import janelas
 import memorias
 import notebook
 import otimizacao
@@ -36,6 +37,20 @@ FRASES = {
         "avaliar o armazenamento",
         "espaco no disco",
         "avaliar os arquivos",
+    ),
+    "/abertos": (
+        "abertos",
+        "programas abertos",
+        "janelas abertas",
+        "ver programas abertos",
+        "o que esta aberto",
+        "o que esta aberto?",
+        "o que esta aberto no notebook",
+        "o que esta aberto no notebook?",
+        "quais programas estao abertos",
+        "quais programas estao abertos?",
+        "quais programas estao abertos no notebook",
+        "quais programas estao abertos no notebook?",
     ),
     "/desempenho": (
         "desempenho",
@@ -112,6 +127,7 @@ QUANTO = r"(\d{1,3})(?:%| por cento)?"
 SOM = "o (?:volume|som)"
 JEITOS = {
     r"(?:abre|abra|abrir) (?:[oa] )?(.+)": r"abrir \1",
+    r"(?:fecha|feche|fechar|encerra|encerre|encerrar) (?:[oa] )?(.+)": r"fechar \1",
     rf"(?:aumenta|aumente|aumentar|sobe) {SOM}(?: em {QUANTO})?": r"som mais \1",
     rf"(?:abaixa|abaixe|abaixar|baixa|diminui|diminua) {SOM}(?: em {QUANTO})?": (
         r"som menos \1"
@@ -143,6 +159,7 @@ FALADOS = (
     "/concluir",
     "/desligar",
     "/downloads",
+    "/fechar",
     "/gasto",
     "/gastos",
     "/ligar",
@@ -271,6 +288,9 @@ def com_nome(banco, nome, resto, simples):
         serve = tarefas.ler_hora(simples) or simples in ("nunca", "falado", "mudo")
     elif nome == "abrir":
         serve = simples in [atalhos.sem_acentos(um) for um in atalhos.nomes()]
+    elif nome == "fechar":
+        # Só o que está mesmo aberto: "fechar a conta" é conversa.
+        serve = janelas.aberto(resto)
     elif nome == "rotina":
         minhas = [atalhos.sem_acentos(um) for um, _ in rotinas.listar(banco)]
         antes = re.sub(HORARIO, "", resto, flags=re.IGNORECASE)
@@ -376,6 +396,12 @@ def executar(banco, mensagem, perguntar, celular=False, voz=False):
         texto = texto or "mes"  # a lista inteira cansaria quem está ouvindo
     if nome == "/acelerar" and not texto:
         return desempenho.acelerar(banco, perguntar)
+    if nome == "/fechar":
+
+        def autorizar(acao, detalhes):
+            return permissoes.pedir(banco, perguntar, acao, detalhes)
+
+        return janelas.fechar(texto, autorizar) or "Certo. Nada foi feito."
     if nome == "/otimizar":
         return otimizacao.otimizar(banco, perguntar)  # pede uma permissão por grupo
     acao = cuidado(banco, nome, texto)

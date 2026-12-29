@@ -22,6 +22,7 @@ import desempenho
 import downloads
 import gastos
 import inicio
+import janelas
 import memorias
 import notebook
 import otimizacao
@@ -61,6 +62,8 @@ automações              mostra o que ele pode fazer sozinho: aviso de chuva e 
 ligar pausas            liga uma automação (desligar pausas desfaz)
 armazenamento           avalia o disco e os seus arquivos, sem mudar nada
 otimizar notebook       faz a mesma avaliação e pergunta o que pode sair
+abertos                 mostra os programas abertos no notebook
+fechar word             fecha um programa e confere se fechou (ou fechar tudo)
 desempenho              mostra a memória RAM e os programas que mais pesam
 acelerar notebook       pergunta o que pode fechar e o que não precisa abrir com o
                         Windows (desfazer acelerar traz de volta)
@@ -232,6 +235,10 @@ def arrumar_downloads(banco, texto):
     )
 
 
+def ver_abertos(banco, texto):
+    return janelas.relatorio()
+
+
 def ver_desempenho(banco, texto):
     return desempenho.relatorio(banco)
 
@@ -349,7 +356,7 @@ def controlar_som(banco, texto):
 def procurar(banco, texto):
     pasta = arquivos.pasta_escolhida()
     if pasta is None:
-        return "Escolha uma pasta que exista em PASTA_ARQUIVOS, no arquivo .env."
+        return "A pasta escrita em PASTA_ARQUIVOS, no arquivo .env, não existe."
     texto = re.sub(r"^arquivos? ", "", texto, flags=re.IGNORECASE)
     if not texto:
         return "Informe parte do nome. Exemplo: procurar arquivo contrato"
@@ -457,6 +464,9 @@ COMANDOS = {
     "/desligar": desligar,
     "/downloads": arrumar_downloads,
     "/armazenamento": armazenamento,
+    "/abertos": ver_abertos,
+    # Com a barra, não há como perguntar: ele só mostra.
+    "/fechar": ver_abertos,
     "/desempenho": ver_desempenho,
     "/acelerar": acelerar,
     "/manter": manter,
