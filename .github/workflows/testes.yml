@@ -142,6 +142,56 @@ jobs:
           assert [um[0] for um in avaliacao.repetidos] == [3_000_000]
           assert all(um.exists() for um in antes)
           FIM
+      - name: Aliviar a memória e a partida do Windows de verdade
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe - <<'FIM'
+          import os, shutil, subprocess, sys, tempfile, time, winreg
+          from pathlib import Path
+          import banco, desempenho, inicio, processos
+
+          # Programas de mentira com nomes conhecidos: um sem janela e um com janela.
+          pasta, sistema = Path(tempfile.mkdtemp()), Path(os.environ["SystemRoot"], "System32")
+          shutil.copy(sistema / "PING.EXE", pasta / "Spotify.exe")
+          shutil.copy(sistema / "charmap.exe", pasta / "Discord.exe")
+          escondido = [subprocess.Popen([pasta / "Spotify.exe", "-n", "200", "127.0.0.1"],
+                       creationflags=0x08000000, stdout=subprocess.DEVNULL) for _ in range(2)]
+          aberto = subprocess.Popen([pasta / "Discord.exe"])
+          time.sleep(6)
+          inicio_ = time.time()
+          lista = processos.listar()
+          print(f"{len(lista)} processos em {time.time() - inicio_:.2f} s")
+          grupos = {um.nome: um for um in desempenho.abertos()}
+          print(grupos["Spotify"], grupos["Discord"])
+          assert len(grupos["Spotify"].processos) == 2 and not grupos["Spotify"].janela
+          assert grupos["Discord"].janela, "não viu a janela"
+          assert grupos["Spotify"].memoria > 100_000
+          assert abs(grupos["Discord"].processos[0].nasceu - time.time()) < 60
+          assert not {"lsass.exe", "msmpeng.exe", "csrss.exe"} & {um.nome for um in lista}
+          total, livre = processos.memoria()
+          assert 2 * 1024**3 < livre < total
+          print("entrou em:", processos.entrou_em(), "agora:", time.time())
+
+          with winreg.CreateKey(winreg.HKEY_CURRENT_USER, inicio.REGISTRO) as chave:
+              for nome, exe in (("Musica", "Spotify.exe"), ("Outro", "nada.exe"), ("OneDrive", "Spotify.exe")):
+                  winreg.SetValueEx(chave, nome, 0, winreg.REG_SZ, f'"{pasta / exe}" --minimized')
+          dados = banco.abrir(pasta / "teste.db")
+          print(desempenho.relatorio(dados))
+          pedidos = []
+          print(desempenho.acelerar(dados, lambda *um: pedidos.append(um) or True))
+          print(pedidos)
+          time.sleep(1)
+          assert all(um.poll() is not None for um in escondido), "não fechou"
+          assert aberto.poll() is None, "fechou um programa com janela"
+          nomes = {um.chave for um in desempenho.partida()}
+          assert "Musica" not in nomes and {"Outro", "OneDrive"} <= nomes, nomes
+          print(desempenho.desfazer(dados))
+          assert "Musica" in {um.chave for um in desempenho.partida()}
+          aberto.kill()
+          with winreg.CreateKey(winreg.HKEY_CURRENT_USER, inicio.REGISTRO) as chave:
+              for nome in ("Musica", "Outro", "OneDrive"):
+                  winreg.DeleteValue(chave, nome)
+          FIM
       - name: Controlar o notebook de verdade
         shell: bash
         run: |

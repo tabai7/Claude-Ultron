@@ -10,6 +10,7 @@ import atalhos
 import automacoes
 import comandos
 import conexoes
+import desempenho
 import downloads
 import gastos
 import memorias
@@ -35,6 +36,24 @@ FRASES = {
         "avaliar o armazenamento",
         "espaco no disco",
         "avaliar os arquivos",
+    ),
+    "/desempenho": (
+        "desempenho",
+        "ver desempenho",
+        "memoria ram",
+        "uso da memoria ram",
+        "por que o notebook esta lento",
+    ),
+    "/acelerar": (
+        "acelerar",
+        "acelerar notebook",
+        "acelerar o notebook",
+        "acelere o notebook",
+        "otimizar memoria ram",
+        "otimizar a memoria ram",
+        "liberar memoria",
+        "liberar memoria ram",
+        "deixar o notebook mais rapido",
     ),
     "/otimizar": (
         "otimizar",
@@ -119,6 +138,7 @@ NO_NOTEBOOK = re.compile(r" (no|do) (notebook|computador|pc)$")
 # Por voz, a resposta destes é curta e boa de ouvir. As listas ficam com o Gemini.
 FALADOS = (
     "/abrir",
+    "/acelerar",
     "/adiar",
     "/concluir",
     "/desligar",
@@ -188,6 +208,11 @@ def achar(banco, mensagem):
         return "/adiar", partes[1]
     if simples in ("desfazer downloads", "desfazer os downloads"):
         return "/downloads", "desfazer"
+    if simples == "desfazer acelerar":
+        return "/acelerar", "desfazer"
+    partes = re.fullmatch(r"(nao )?manter (?:o )?(.{3,40})", simples)
+    if partes and (nome := desempenho.achar_conhecido(partes[2])):
+        return "/nao-manter" if partes[1] else "/manter", nome
     if gastos.ler(texto):
         return "/gasto", texto.partition(" ")[2]
     if partes := COM_VALOR.fullmatch(simples):
@@ -326,9 +351,7 @@ def detalhar(nome, texto):
     if nome == "/downloads":
         return f"{downloads.descrever()}\n\nNada é apagado, e dá para desfazer."
     if nome == "/ligar":
-        return "\n".join(
-            f"{um}: {automacoes.LISTA[um]}" for um in automacoes.achar(texto)
-        )
+        return automacoes.detalhar(automacoes.achar(texto))
     return ""
 
 
@@ -351,6 +374,8 @@ def executar(banco, mensagem, perguntar, celular=False, voz=False):
         return None
     if voz and nome == "/gastos":
         texto = texto or "mes"  # a lista inteira cansaria quem está ouvindo
+    if nome == "/acelerar" and not texto:
+        return desempenho.acelerar(banco, perguntar)
     if nome == "/otimizar":
         return otimizacao.otimizar(banco, perguntar)  # pede uma permissão por grupo
     acao = cuidado(banco, nome, texto)

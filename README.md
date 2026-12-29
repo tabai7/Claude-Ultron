@@ -464,6 +464,7 @@ pausas` liga uma, `ligar todas as automações` liga todas, e `desligar pausas` 
 | `downloads` | Uma vez por dia, separa em pastas o que está há mais de um dia em Downloads |
 | `notebook esquecido` | Das 22h às 6h, com o notebook parado há 1 hora e sem vídeo tocando, o celular pergunta se pode suspender. Ele nunca suspende sem o seu toque |
 | `otimização` | Uma vez por semana, avalia os seus arquivos e o disco. Veja "Otimizar o notebook" |
+| `partida leve` | Cada vez que o notebook liga, fecha o que ficou em segundo plano. Veja "Deixar o notebook mais leve" |
 | `bateria cheia` | Avisa quando a bateria chega a 98%, se começou a carregar abaixo de 90%. Fica quieto das 23h às 7h |
 
 A chuva e os compromissos funcionam com o notebook desligado, com a última previsão e a
@@ -498,6 +499,27 @@ Antes de tirar uma cópia, ele compara as duas de novo, byte por byte. Cada "sim
 lista que apareceu, de até 40 arquivos. Ele olha Downloads, Área de trabalho, Documentos,
 Imagens, Vídeos, Músicas, a pasta temporária e a Lixeira. Não mexe no Windows nem nos programas
 instalados. Ele também mostra quais programas abrem com o Windows e ocupam memória.
+
+## Deixar o notebook mais leve
+
+`desempenho` mostra a memória RAM livre e os programas que mais pesam, sem mudar nada.
+`acelerar notebook` faz duas perguntas: o que pode fechar agora e o que não precisa mais abrir
+com o Windows. `desfazer acelerar` devolve à partida o que ele tirou.
+
+**Toda vez que ligar:** escreva `abrir com o windows` e depois `ligar partida leve`. Aos 3 e aos
+8 minutos depois de você entrar no Windows, ele fecha sozinho os programas da lista que
+estiverem sem janela. Aos 8, limpa a sobra temporária sem uso há mais de 7 dias. Ele também
+avisa quando um programa novo passa a abrir com o Windows. Só acordar da suspensão não conta.
+
+- Ele só fecha programas de uma lista conhecida, como Teams, Spotify, Discord, Steam e Chrome,
+  e só sem nenhuma janela aberta. A lista está em `desempenho.py` e aparece no pedido.
+- Um programa minimizado tem janela, então fica. Já uma música ou um download em um programa
+  que você fechou no X e continuou ao lado do relógio para.
+- Para poupar um deles: `manter spotify`. Para voltar atrás: `não manter spotify`.
+- Nunca mexe no Windows, no antivírus, no OneDrive, no Tailscale, no Claude nem no Edge, que
+  mostra a tela do Ultron. Programas que ele não conhece só aparecem no relatório.
+- Alguns programas são instalados para todos os usuários. Ele não tira esses da partida, e diz
+  onde você mesmo desliga.
 
 ## Gastos
 
@@ -633,3 +655,4 @@ conversar sem o notebook, no cofre do Android.
   notebook que abre e acorda sozinho
 - [x] 21. Mouse, teclado e códigos no notebook, sempre com autorização
 - [x] 22. Automações que ele faz sozinho, boa noite, gastos e otimização do notebook
+- [x] 23. Partida leve: menos programas em segundo plano e mais memória livre

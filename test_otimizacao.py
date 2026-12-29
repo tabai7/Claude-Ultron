@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 import automacoes
+import desempenho
 import lixeira
 import notebook
 import otimizacao
@@ -37,7 +38,11 @@ class Casa(Pasta):
         self.lixo, self.enviados = [], []
         self.trocar(pastas, "achar", self.nomes.get)
         self.trocar(otimizacao, "pasta_temporaria", lambda: self.temp)
-        self.trocar(otimizacao, "abrem_com_o_windows", lambda: ["Jogo"])
+        self.trocar(
+            desempenho,
+            "partida",
+            lambda: [desempenho.Entrada("j", "Jogo", False, True)],
+        )
         self.trocar(lixeira, "listar", lambda desde=0: self.lixo)
         self.trocar(lixeira, "funciona", lambda: True)
         self.trocar(lixeira, "chegou", lambda *_: True)

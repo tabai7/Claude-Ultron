@@ -12,11 +12,13 @@ from datetime import date, datetime, timedelta
 
 import alertas
 import banco
+import desempenho
 import downloads
 import inicio
 import locutor
 import notebook
 import otimizacao
+import processos
 import resumo
 import rotinas
 import som
@@ -30,6 +32,9 @@ DESCANSOU = 5 * 60  # segundos sem mexer no notebook que valem como pausa
 SEM_PAUSA = timedelta(hours=1)
 ESQUECIDO = 3600  # segundos parado
 TRANQUILO = 10 * 60  # segundos parado, para a otimização não atrapalhar você
+# Minutos depois de você entrar no Windows. Alguns programas demoram para abrir.
+PARTIDA = (3, 8)
+PARTIDA_PERDIDA = 20  # se o Ultron abriu depois disso, você já está usando os programas
 NOITE = (22, 6)  # das 22h às 6h
 
 
@@ -45,6 +50,7 @@ class Vigia:
         self.carregando = False
         self.em_uso_desde = self.anterior
         self.avisou_esquecido = None  # a noite em que já perguntou
+        self.partidas = 0  # quantas olhadas já deu nos programas desde que ligou
         self.arrumou = None  # o dia em que já olhou a pasta Downloads
 
     def vigiar(self):
@@ -77,6 +83,7 @@ class Vigia:
                 self.ver_se_foi_esquecido(dados, agora)
                 self.arrumar_downloads(dados, agora)
                 self.ver_se_otimiza(dados, agora)
+                self.aliviar_a_partida(dados, agora)
                 resumo.clima_se_preciso(dados)
                 self.marcar_despertar(dados, agora)
 
@@ -133,6 +140,32 @@ class Vigia:
         resumo.guardar_ajuste(dados, "otimizou", agora.date().isoformat())
         # Demora alguns minutos: à parte, para os timers e as rotinas não esperarem.
         threading.Thread(target=self.otimizar, daemon=True).start()
+
+    def aliviar_a_partida(self, dados, agora):
+        """Duas vezes, logo depois de o notebook ligar, fecha o que ficou para trás."""
+        if self.partidas >= len(PARTIDA) or not resumo.automacao(dados, "partida leve"):
+            return
+        entrou = processos.entrou_em()
+        if entrou is None:
+            return
+        minutos = (agora.timestamp() - entrou) / 60
+        if minutos < PARTIDA[self.partidas]:
+            return
+        marca = str(int(entrou))
+        # Se o Ultron fechou e abriu de novo, o notebook não acabou de ligar.
+        if minutos > PARTIDA_PERDIDA or resumo.ler_ajuste(dados, "partida") == marca:
+            self.partidas = len(PARTIDA)
+            return
+        self.partidas += 1
+        if self.partidas == len(PARTIDA):
+            resumo.guardar_ajuste(dados, "partida", marca)
+            # À parte, porque uma pasta temporária muito cheia demora.
+            threading.Thread(target=self.limpar_sobras, daemon=True).start()
+        if texto := desempenho.ao_ligar(dados):
+            self.registrar({"tipo": "aviso", "texto": f"Partida leve. {texto}"})
+
+    def limpar_sobras(self):
+        otimizacao.limpar_temporarios(otimizacao.temporarios()[0])
 
     def otimizar(self):
         texto, curto = otimizacao.semanal()

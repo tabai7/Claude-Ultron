@@ -616,7 +616,7 @@ Com a chave do Gemini guardada em "Sem limites", você também pode conversar do
 
 Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O que você mudar aqui vai para ele sozinho.`;
   const SO_NO_NOTEBOOK = ["abrir", "atalhos", "rotina", "rotinas", "modo", "modos", "cidade", "som", "procurar", "permissoes",
-    "copia", "notebook", "conexoes", "conectar", "desconectar", "claude", "sem-limites", "automacoes", "ligar", "desligar", "downloads", "armazenamento", "otimizar", "abrir-com-o-windows", "acordar-nas-rotinas"];
+    "copia", "notebook", "conexoes", "conectar", "desconectar", "claude", "sem-limites", "automacoes", "ligar", "desligar", "downloads", "armazenamento", "otimizar", "desempenho", "acelerar", "abrir-com-o-windows", "acordar-nas-rotinas"];
   const INTEIRAS = {
     ajuda: "ajuda", comandos: "ajuda", "ver comandos": "ajuda", "lista de comandos": "ajuda",
     tarefas: "tarefas", "minhas tarefas": "tarefas", "ver tarefas": "tarefas", "lista de tarefas": "tarefas",
@@ -624,7 +624,7 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     agenda: "agenda", "minha agenda": "agenda", "ver agenda": "agenda",
     gastos: "gastos", "meus gastos": "gastos", "ver gastos": "gastos",
     automacoes: "automacoes", "minhas automacoes": "automacoes", "ver automacoes": "automacoes",
-    armazenamento: "armazenamento", otimizar: "otimizar", "otimizar notebook": "otimizar", "otimizar o notebook": "otimizar",
+    armazenamento: "armazenamento", desempenho: "desempenho", acelerar: "acelerar", "acelerar notebook": "acelerar", "acelerar o notebook": "acelerar", otimizar: "otimizar", "otimizar notebook": "otimizar", "otimizar o notebook": "otimizar",
     memorias: "memorias", "minhas memorias": "memorias", "ver memorias": "memorias",
   };
   const NUMERO = "(?:(?:a )?(?:tarefa|memoria) )?(\\d{1,9})";

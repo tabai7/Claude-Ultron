@@ -18,6 +18,7 @@ import automacoes
 import clima
 import conexoes
 import copias
+import desempenho
 import downloads
 import gastos
 import inicio
@@ -60,6 +61,10 @@ automações              mostra o que ele pode fazer sozinho: aviso de chuva e 
 ligar pausas            liga uma automação (desligar pausas desfaz)
 armazenamento           avalia o disco e os seus arquivos, sem mudar nada
 otimizar notebook       faz a mesma avaliação e pergunta o que pode sair
+desempenho              mostra a memória RAM e os programas que mais pesam
+acelerar notebook       pergunta o que pode fechar e o que não precisa abrir com o
+                        Windows (desfazer acelerar traz de volta)
+manter spotify          nunca fecha este programa (não manter spotify desfaz)
 organizar downloads     separa a pasta Downloads (desfazer downloads traz de volta)
 agenda                  mostra os compromissos dos próximos 7 dias
 abrir youtube           abre um site ou programa da lista
@@ -225,6 +230,25 @@ def arrumar_downloads(banco, texto):
     return (
         downloads.desfazer(banco) if texto == "desfazer" else downloads.arrumar(banco)
     )
+
+
+def ver_desempenho(banco, texto):
+    return desempenho.relatorio(banco)
+
+
+def acelerar(banco, texto):
+    # Com a barra, não há como perguntar: ele só mostra.
+    if texto == "desfazer":
+        return desempenho.desfazer(banco)
+    return desempenho.relatorio(banco)
+
+
+def manter(banco, texto):
+    return desempenho.manter(banco, texto)
+
+
+def nao_manter(banco, texto):
+    return desempenho.manter(banco, texto, sim=False)
 
 
 def armazenamento(banco, texto):
@@ -433,6 +457,10 @@ COMANDOS = {
     "/desligar": desligar,
     "/downloads": arrumar_downloads,
     "/armazenamento": armazenamento,
+    "/desempenho": ver_desempenho,
+    "/acelerar": acelerar,
+    "/manter": manter,
+    "/nao-manter": nao_manter,
     # Com a barra, não há como perguntar: ele só avalia.
     "/otimizar": armazenamento,
     "/agenda": ver_agenda,

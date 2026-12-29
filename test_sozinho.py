@@ -151,9 +151,9 @@ class TesteLigar(Pasta):
         self.pedidos.clear()
         self.dizer("ligar todas as automações")
         self.assertEqual(len(self.pedidos), 1)
-        self.assertEqual(self.dizer("automações").count("[ligada]"), 7)
+        self.assertEqual(self.dizer("automações").count("[ligada]"), 8)
         self.dizer("desligar todas as automações")
-        self.assertEqual(self.dizer("automações").count("[desligada]"), 7)
+        self.assertEqual(self.dizer("automações").count("[desligada]"), 8)
         self.assertEqual(len(self.pedidos), 1)  # desligar não precisa
 
     def test_nao_confunde_com_outros_pedidos(self):

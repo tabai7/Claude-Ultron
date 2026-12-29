@@ -12,6 +12,7 @@ import automacoes
 import clima
 import codigos
 import conexoes
+import desempenho
 import downloads
 import gastos
 import inicio
@@ -366,7 +367,7 @@ def criar_ferramentas(
         nomes = automacoes.achar(nome)
         if not nomes:
             return f"Nome inválido. Use um destes: {', '.join(automacoes.LISTA)}."
-        detalhes = "\n".join(f"{um}: {automacoes.LISTA[um]}" for um in nomes)
+        detalhes = automacoes.detalhar(nomes)
         verbo = "fazer" if ligar else "não fazer mais"
         if not autorizado(f"{verbo} sozinho: {', '.join(nomes)}", detalhes):
             return RECUSADO
@@ -377,6 +378,19 @@ def criar_ferramentas(
         if not autorizado("separar a pasta Downloads em pastas", downloads.descrever()):
             return RECUSADO
         return feito(downloads.arrumar(banco))
+
+    def acelerar_notebook() -> str:
+        """Para o notebook lento: fecha o que está em segundo plano. Pede permissão.
+
+        O usuário vê a lista. Você só recebe quanta memória ficou livre.
+        """
+        if not autorizado(
+            "ver os programas abertos e deixar o notebook mais leve",
+            "Ele pergunta de novo antes de fechar qualquer coisa.",
+        ):
+            return RECUSADO
+        feito(desempenho.acelerar(banco, perguntar))
+        return f"Memória RAM: {desempenho.livre()}. Os detalhes já estão na tela."
 
     def otimizar_notebook() -> str:
         """Avalia os arquivos e o disco e libera espaço. O programa pede permissão.
@@ -805,6 +819,7 @@ def criar_ferramentas(
         ligar_automacao,
         organizar_downloads,
         otimizar_notebook,
+        acelerar_notebook,
         definir_cidade,
         ler_resumo_em_voz_alta,
         controlar_som,

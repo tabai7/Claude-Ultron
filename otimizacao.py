@@ -17,6 +17,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import desempenho
 import downloads
 import lixeira
 import pastas
@@ -299,34 +300,6 @@ def ver_lixeira(avaliacao):
             lista.append((quanto, ficha, origem))
 
 
-def abrem_com_o_windows():
-    """Os programas que o Windows abre ao ligar, sem os que você já desligou."""
-    if sys.platform != "win32":
-        return []
-    import winreg
-
-    base = r"Software\Microsoft\Windows\CurrentVersion"
-    nomes = set()
-    for raiz in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        with (
-            contextlib.suppress(OSError),
-            winreg.OpenKey(raiz, rf"{base}\Run") as chave,
-        ):
-            todos = {
-                winreg.EnumValue(chave, n)[0]
-                for n in range(winreg.QueryInfoKey(chave)[1])
-            }
-            aprovados = rf"{base}\Explorer\StartupApproved\Run"
-            with contextlib.suppress(OSError), winreg.OpenKey(raiz, aprovados) as lista:
-                for n in range(winreg.QueryInfoKey(lista)[1]):
-                    nome, valor, _ = winreg.EnumValue(lista, n)
-                    # Um número ímpar no começo quer dizer desligado.
-                    if isinstance(valor, bytes) and valor and valor[0] & 1:
-                        todos.discard(nome)
-            nomes |= todos
-    return sorted(um for um in nomes if um and "ultron" not in um.lower())
-
-
 def avaliar(segundos=RAPIDO):
     """Olha as suas pastas, a temporária, a Lixeira e o disco. Não muda nada."""
     fim = time.monotonic() + segundos
@@ -335,7 +308,7 @@ def avaliar(segundos=RAPIDO):
     avaliacao.livre, avaliacao.total = disco.free, disco.total
     avaliacao.temporarios, avaliacao.escritos_temporarios = temporarios()
     ver_lixeira(avaliacao)
-    avaliacao.abrem_sozinhos = abrem_com_o_windows()
+    avaliacao.abrem_sozinhos = [um.nome for um in desempenho.partida()]
     pasta_downloads = pastas.achar(pastas.DOWNLOADS)
     por_tamanho, vistas = defaultdict(dict), set()
     velho = time.time() - INSTALADOR_VELHO
@@ -472,7 +445,7 @@ def contar(avaliacao):
         texto += [
             "",
             f"Abrem com o Windows e ocupam memória: {', '.join(avaliacao.abrem_sozinhos)}.",
-            "Para desligar algum: Gerenciador de Tarefas, Aplicativos de inicialização.",
+            "Para cuidar disso, escreva: acelerar notebook",
         ]
     if not avaliacao.terminou:
         texto += ["", "São muitos arquivos: não deu tempo de comparar todos."]

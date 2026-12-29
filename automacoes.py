@@ -10,6 +10,8 @@ from datetime import datetime, timedelta
 
 import agenda
 import atalhos
+import desempenho
+import inicio
 import notebook
 import permissoes
 import resumo
@@ -26,10 +28,16 @@ LISTA = {
     "se pode suspender",
     "otimização": "uma vez por semana, avalia os seus arquivos e o disco, limpa a sobra "
     "temporária dos programas e conta o que é importante",
+    "partida leve": "cada vez que o notebook liga, fecha programas em segundo plano que "
+    "ocupam memória e limpa a sobra temporária",
     "bateria cheia": "avisa quando a bateria do notebook termina de carregar",
 }
 TODAS = ("tudo", "todas", "todas as automacoes", "as automacoes", "automacoes")
 ENFEITE = re.compile(r"^(o |a |os |as |avisos? (de |da |do )?)+")
+OUTROS_NOMES = {
+    "otimizacao ao ligar": "partida leve",
+    "otimizar ao ligar": "partida leve",
+}
 NOVO_DIA = timedelta(hours=5)  # até as 5 da manhã, "hoje" ainda é o dia anterior
 ESPERA_BOA_NOITE = 30  # segundos até suspender
 SUSPENDE = sys.platform == "win32"
@@ -41,14 +49,28 @@ def achar(nome):
     if nome in TODAS:
         return list(LISTA)
     nome = ENFEITE.sub("", nome).removesuffix(" semanal").removesuffix(" da semana")
+    nome = OUTROS_NOMES.get(nome, nome)
     nomes = {um: atalhos.sem_acentos(um) for um in LISTA}
     return [um for um, puro in nomes.items() if nome in (puro, puro.removesuffix("s"))]
+
+
+def detalhar(nomes):
+    """O que cada uma faz, para o pedido de permissão."""
+    linhas = [f"{um}: {LISTA[um]}" for um in nomes]
+    if "partida leve" in nomes:
+        linhas.append(
+            "\nA partida leve só fecha estes, e só se não tiverem janela aberta: "
+            f"{', '.join(desempenho.CONHECIDOS)}. Para poupar um: manter spotify"
+        )
+    return "\n".join(linhas)
 
 
 def falta(nome):
     """Diz o que ainda falta para a automação funcionar, ou devolve um texto vazio."""
     if nome == "compromissos" and not agenda.ligada():
         return "Falta ligar a agenda: veja Google Agenda no README.md."
+    if nome == "partida leve" and not inicio.abre_com_o_windows():
+        return "Falta o Ultron abrir ao ligar. Escreva: abrir com o windows"
     return ""
 
 
