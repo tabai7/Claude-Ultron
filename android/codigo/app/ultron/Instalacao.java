@@ -21,7 +21,8 @@ public class Instalacao extends BroadcastReceiver {
             String texto = situacao == PackageInstaller.STATUS_FAILURE_CONFLICT
                     || situacao == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
                     ? "O Android recusou: a assinatura não é a mesma deste aplicativo."
-                    : "O Android não instalou a atualização.";
+                    : situacao == PackageInstaller.STATUS_FAILURE_BLOCKED
+                    ? "O Android bloqueou esta instalação." : "O Android não instalou.";
             Toast.makeText(contexto, texto, Toast.LENGTH_LONG).show();
         }
     }

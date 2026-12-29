@@ -359,8 +359,152 @@ def testar_acoes():
     pedir_ao_celular("whatsapp", "Não encontrei o WhatsApp", "app.ultron")
     print("ok: explica quando o aplicativo não está instalado")
     pedir_ao_celular("mapa Avenida Paulista", "Mapa: Avenida Paulista")
+    testar_ajustes_do_celular()
     pedir_ao_celular("lanterna ligar", "anterna", "app.ultron")
     print("lanterna:", [texto for texto in textos() if "anterna" in texto][-1])
+
+
+def volume(canal):
+    """O volume que o Android diz ter em um canal: 2 é o toque e 3 é a mídia."""
+    texto = adb("shell", f"cmd media_session volume --stream {canal} --get").decode()
+    achado = re.search(r"volume is (\d+) in range \[(\d+)\.\.(\d+)\]", texto)
+    assert achado, texto
+    return round(100 * int(achado[1]) / int(achado[3]))
+
+
+def ajuste(nome):
+    return adb("shell", f"settings get system {nome}").decode().strip()
+
+
+def testar_ajustes_do_celular():
+    """Volume, toque, brilho e bateria, com e sem as permissões do Android."""
+    dizer("volume da midia em 40", "Volume da mídia do celular em 40%")
+    assert abs(volume(3) - 40) <= 6, volume(3)
+    dizer("volume do toque em 100", "Volume do toque do celular em 100%")
+    assert volume(2) == 100, volume(2)
+    dizer("abaixa o volume do toque", "Volume do celular agora em")
+    assert 0 < volume(2) < 100, volume(2)
+    print("ok: mudou o volume da mídia e o do toque")
+    dizer("bateria do celular", "Bateria do celular: 100%")
+
+    # Sem a permissão, ele abre a tela certa do Android e explica.
+    for frase, pergunta in (
+        ("celular no silencioso", "Falta uma permissão"),
+        ("brilho do celular em 40", "Permitir modificar"),
+    ):
+        tocar(esperar("", tipo="EditText"))
+        escrever(frase)
+        tocar(esperar("Enviar", tipo="Button"))
+        time.sleep(4)
+        aberto = tela_aberta()
+        assert "settings" in aberto, aberto
+        foto(f"5-permissao-{frase.split()[0]}")
+        adb("shell", "am", "start", "-W", "-n", "app.ultron/.Principal")
+        esperar(pergunta)
+    print("ok: sem a permissão, abre a tela certa e explica")
+    adb("shell", "cmd notification allow_dnd app.ultron")
+    adb("shell", "appops set app.ultron WRITE_SETTINGS allow")
+    dizer("celular no silencioso", "Celular no silencioso")
+    time.sleep(1)
+    modo = adb("shell", "settings get global mode_ringer").decode().strip()
+    assert modo == "0", modo
+    dizer("volume do toque em 60", "Volume do toque do celular em 60%")
+    assert abs(volume(2) - 60) <= 8, volume(2)
+    dizer("ligar o nao perturbe", "Não perturbe ligado")
+    assert adb("shell", "settings get global zen_mode").strip() == b"1"
+    dizer("desligar o nao perturbe", "Não perturbe desligado")
+    assert adb("shell", "settings get global zen_mode").strip() == b"0"
+    dizer("brilho do celular em 40", "Brilho do celular em 40%")
+    assert ajuste("screen_brightness") == "102", ajuste("screen_brightness")
+    pedir_ao_celular("girar_tela desligar", "A tela do celular não gira mais")
+    assert ajuste("accelerometer_rotation") == "0"
+    pedir_ao_celular("tela_acesa 10", "apaga depois de 10 min")
+    assert ajuste("screen_off_timeout") == "600000", ajuste("screen_off_timeout")
+    pedir_ao_celular("configuracao bluetooth", "Abri as configurações", "settings")
+    print("ok: silencioso, Não perturbe, brilho e tela mudaram de verdade")
+
+
+def testar_foto_pedida():
+    """O Ultron pega a foto, e só a envia depois do seu toque."""
+    antes = fotos_recebidas()
+    tocar(esperar("", tipo="EditText"))
+    escrever("celular foto camera 1")
+    tocar(esperar("Enviar", tipo="Button"))
+    tocar(esperar("Allow all"))
+    esperar("Já posso pegar as suas fotos")
+    print("ok: pediu a permissão das fotos")
+    dizer("celular foto camera 1", "Confira e toque em enviar")
+    esperar("Esta foto será enviada")
+    foto("5-foto-pedida")
+    assert fotos_recebidas() == antes, "enviou sem o toque"
+    tocar(esperar("Enviar", tipo="Button"))
+    esperar_que(lambda: fotos_recebidas() > antes, "a foto não chegou ao notebook")
+    esperar("Em espera")
+    dizer("celular foto captura 90", "Não achei essa foto")
+    print("ok: pegou a última foto e só a enviou com o toque")
+
+
+def rolar_limites():
+    adb("shell", "input", "swipe", "300", "1100", "300", "300", "300")
+    time.sleep(1)
+
+
+def notificar(etiqueta, texto, opcoes):
+    """Cria uma notificação de mentira, de outro aplicativo."""
+    adb("shell", f"cmd notification post {opcoes} {etiqueta} '{texto}'")
+
+
+def testar_mensagens():
+    """Instala o aplicativo opcional, libera e lê as mensagens que chegarem."""
+    dizer("mensagens", "falta instalar o Ultron Mensagens")
+    abrir_limites()
+    esperar("Avisos em segundos")
+    rolar_limites()
+    foto("5-limites-acessos")
+    tocar(esperar("Instalar", tipo="Button"))
+    # A pergunta é do Android. Se ele não confiar no Ultron para instalar, falha aqui.
+    tocar(esperar("Install", segundos=60))
+    esperar_que(
+        lambda: b"app.ultron.mensagens" in adb("shell", "pm list packages app.ultron"),
+        "não instalou",
+    )
+    adb("shell", "am", "start", "-W", "-n", "app.ultron/.Principal")
+    esperar("Em espera")
+    permissoes = adb("shell", "dumpsys package app.ultron.mensagens").decode()
+    assert "android.permission.INTERNET" not in permissoes
+    print("ok: instalou o Ultron Mensagens pelo notebook, sem acesso à internet")
+
+    tocar(esperar("", tipo="EditText"))
+    escrever("mensagens")
+    tocar(esperar("Enviar", tipo="Button"))
+    time.sleep(4)
+    aberto = tela_aberta()
+    assert "settings" in aberto, aberto
+    foto("5-permissao-mensagens")
+    ouvinte = "app.ultron.mensagens/app.ultron.mensagens.Ouvinte"
+    adb("shell", f"cmd notification allow_listener {ouvinte}")
+    adb("shell", "am", "start", "-W", "-n", "app.ultron/.Principal")
+    esperar("permita o Ultron Mensagens")
+    time.sleep(3)
+    conversa = "-S messaging --conversation Ana --message 'Ana:chego as oito'"
+    notificar("conversa", "nova", conversa)
+    notificar("loja", "tudo pela metade", "-t Promocao")
+    time.sleep(3)
+    foto("5-notificacoes")
+    dizer("mensagens da ana", "chego as oito")
+    assert not any("pela metade" in um for um in textos())
+    dizer("notificacoes", "Promocao")
+    foto("5-mensagens")
+    # O que foi lido fica só no celular.
+    falas = [fala["texto"] for fala in falas_do_notebook()]
+    assert not any("chego as oito" in fala for fala in falas), falas
+    # Outro aplicativo não consegue pedir as mensagens: nem o próprio Android de testes.
+    uri = "--uri content://app.ultron.mensagens --method ler"
+    resposta = subprocess.run(
+        ["adb", "shell", f"content call {uri}"], capture_output=True, check=False
+    )
+    assert b"chego as oito" not in resposta.stdout, resposta.stdout
+    print("ok: leu as mensagens, que não saem do celular nem vão a outro aplicativo")
 
 
 def guardado(nome):
@@ -872,7 +1016,9 @@ def main():
         print("ok: o reconhecimento de voz do Google aceita o Ultron")
 
         testar_fotos()
+        testar_foto_pedida()
         testar_acoes()
+        testar_mensagens()
 
         # O Ultron fechou e abriu de novo no notebook, com o aplicativo aberto.
         notebook.terminate()

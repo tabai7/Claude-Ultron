@@ -475,6 +475,27 @@ async function atualizar() {
   }
 }
 
+// Pega uma foto do celular e a deixa pronta. Ela só é enviada se você tocar em enviar.
+async function pegarFoto(ordem) {
+  if (!window.Aparelho.verFoto) return "Atualize o Ultron no celular para eu pegar as suas fotos.";
+  const achada = JSON.parse(window.Aparelho.verFoto(ordem.valor));
+  if (achada.erro) return achada.erro;
+  const bytes = Uint8Array.from(atob(achada.dados), (letra) => letra.charCodeAt(0));
+  mostrarFoto(await lerFoto(new Blob([bytes], { type: "image/jpeg" })));
+  $("mensagem").value ||= ordem.texto || "";
+  mudarBotao();
+  return `Peguei a foto de ${achada.quando}. Confira e toque em enviar, para o Gemini ver.`;
+}
+
+// O que o celular deve fazer. Mostra e devolve o resultado, ou o que faltou.
+async function cumprir(ordem) {
+  const recado = ordem.acao === "foto"
+    ? await pegarFoto(ordem).catch(() => "Não consegui abrir essa foto.")
+    : window.Aparelho.fazer(JSON.stringify(ordem)) || ordem.frase;
+  falar("aviso", recado);
+  return recado;
+}
+
 // Devolve false se a mensagem não chegou, para quem chamou poder guardar o texto.
 async function enviar(texto, comFoto = null) {
   if (ocupado) return false;
@@ -498,11 +519,13 @@ async function enviar(texto, comFoto = null) {
     envio = null;
     await atualizar();
     espera.remove();
-    // O que o celular deve fazer. Ele explica se não conseguir.
-    falas.filter((fala) => fala.tipo === "ordem").forEach(({ ordem }) => {
-      falar("aviso", window.Aparelho.fazer(JSON.stringify(ordem)) || ordem.frase);
-    });
-    dizer(falas.filter((fala) => fala.tipo === "resposta").map((fala) => fala.texto).join(" "));
+    const ordens = falas.filter((fala) => fala.tipo === "ordem").map((fala) => fala.ordem);
+    const recados = [];
+    for (const ordem of ordens) recados.push(await cumprir(ordem));
+    const respostas = falas.filter((fala) => fala.tipo === "resposta").map((fala) => fala.texto);
+    // Uma mensagem lida ou um problema importam mais do que "pedido enviado".
+    const novidades = recados.filter((recado, i) => recado !== ordens[i].frase);
+    dizer((novidades.length ? novidades : respostas.length ? respostas : recados).join(" "));
   } catch (erro) {
     espera.remove();
     const semRede = erro instanceof TypeError;

@@ -1182,6 +1182,8 @@ class TesteTela(unittest.TestCase):
                 self.assertEqual(self.chamar("/ultron.apk")[0], 409)
                 celular.criar_certificado(chave)
                 self.assertEqual(self.chamar("/ultron.apk")[0], 200)
+                self.assertEqual(self.chamar("/mensagens.apk", chave="x")[0], 401)
+                self.assertEqual(self.chamar("/mensagens.apk")[0], 200)
             original = assinar.mais_novo()[1].read_bytes()
             assinado = assinar.assinar(original, chave.read_bytes())
         self.assertIn(b"APK Sig Block 42", assinado)

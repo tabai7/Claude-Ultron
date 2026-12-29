@@ -34,6 +34,31 @@ const limites = (() => {
     };
   }
 
+  /** O que o Android só libera em uma tela dele. Para desligar, é na mesma tela. */
+  function acessos(agora) {
+    const abrir = (qual) => () => { painel.close(); app.liberar(qual); };
+    const acesso = (qual, titulo, ligado, desligado) => ({
+      titulo, texto: agora[qual] ? `Liberado. ${ligado}` : desligado, botao: agora[qual] ? "Mudar" : "Liberar", fazer: abrir(qual),
+    });
+    const lista = [
+      acesso("som", "Volume e Não perturbe", "Exemplo: celular no silencioso",
+        "O volume já funciona. Isto permite também o silencioso e o Não perturbe."),
+      acesso("tela", "Brilho e tela", "Exemplo: brilho do celular em 40",
+        "Mudar o brilho, girar a tela e escolher quando ela apaga."),
+      acesso("fotos", "Suas fotos", "Exemplo: o que tem na minha última foto?",
+        "Eu pego a foto, e ela só vai para o Gemini se você tocar em enviar."),
+    ];
+    const mensagens = {
+      falta: ["Um aplicativo pequeno e sem internet lê as notificações do WhatsApp e dos outros. O texto fica só neste celular.",
+        "Instalar", () => { painel.close(); app.instalarMensagens(); }],
+      instalado: ["Instalado. Falta permitir o Ultron Mensagens na tela do Android.", "Liberar", abrir("mensagens")],
+      ligado: ["Liberado. Exemplo: mensagens da Ana", "Mudar", abrir("mensagens")],
+    }[agora.mensagens];
+    // Ele vem do notebook: sem ele, não há de onde baixar.
+    if (!SOZINHO || agora.mensagens !== "falta") lista.push({ titulo: "Mensagens dos aplicativos", texto: mensagens[0], botao: mensagens[1], fazer: mensagens[2] });
+    return lista;
+  }
+
   function linhas(agora) {
     const lista = [
       {
@@ -62,6 +87,8 @@ const limites = (() => {
         fazer: () => (agora.chave ? app.apagarChave() : copiarChave()),
       },
     ];
+    // Uma versão antiga do aplicativo ainda não sabe fazer estes.
+    if (agora.mensagens) lista.push(...acessos(agora));
     if ((agora.ligacao || agora.casa) && !agora.bateria) {
       lista.push({
         titulo: "Não ser fechado pelo Android",

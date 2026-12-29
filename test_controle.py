@@ -506,6 +506,11 @@ class TesteCelular(ComBanco):
             assistente.enviar("lanterna", "cel", envio="1", app=True)
             self.assertEqual(assistente.gemini.enviar.call_count, 1)
             self.assertNotIn("ordem", [fala["tipo"] for fala in assistente.falas])
+            # Um pedido claro nem passa pelo Gemini, e só vale vindo do celular.
+            falas = assistente.enviar("mensagens da Ana", "cel", envio="2", app=True)
+            self.assertEqual(falas[0]["ordem"]["acao"], "mensagens")
+            self.assertEqual(falas[0]["ordem"]["valor"], "ana")
+            self.assertEqual(assistente.gemini.enviar.call_count, 1)
             assistente.enviar("lanterna", "notebook")
             self.assertIsNone(self.recebeu)
         self.assertNotIn("usar_celular", self.funcoes())

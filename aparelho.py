@@ -6,9 +6,110 @@ toca no botão final é você.
 
 import re
 
+import atalhos
 import tarefas
 
-ACOES = ("alarme", "timer", "lanterna", "ligar", "whatsapp", "mapa", "aplicativo")
+ACOES = (
+    "alarme", "timer", "lanterna", "ligar", "whatsapp", "mapa", "aplicativo", "volume",
+    "som", "nao_perturbe", "brilho", "girar_tela", "tela_acesa", "musica", "bateria",
+    "configuracao", "mensagens", "notificacoes", "foto",
+)  # fmt: skip
+CANAIS = {
+    "midia": "da mídia",
+    "toque": "do toque",
+    "notificacao": "das notificações",
+    "alarme": "do alarme",
+    "ligacao": "das ligações",
+}
+OUTROS_NOMES = {
+    "": "midia",
+    "musica": "midia",
+    "celular": "midia",
+    "chamada": "ligacao",
+    "notificacoes": "notificacao",
+    "ligacoes": "ligacao",
+}
+CONFIGURACOES = (
+    "wi-fi", "internet", "bluetooth", "localizacao", "aviao", "som", "tela", "bateria",
+    "aplicativos", "armazenamento", "data e hora", "acessibilidade", "seguranca",
+    "idioma", "roteador", "geral",
+)  # fmt: skip
+# As que só aceitam uma destas palavras, com a frase de cada uma.
+PALAVRAS = {
+    "lanterna": {"ligar": "Lanterna: ligar", "desligar": "Lanterna: desligar"},
+    "som": {
+        "normal": "Celular tocando normalmente",
+        "vibrar": "Celular só vibrando",
+        "silencioso": "Celular no silencioso",
+    },
+    "nao_perturbe": {
+        "ligar": "Não perturbe ligado no celular",
+        "desligar": "Não perturbe desligado no celular",
+    },
+    "girar_tela": {
+        "ligar": "A tela do celular gira sozinha",
+        "desligar": "A tela do celular não gira mais",
+    },
+    "musica": {
+        "tocar": "Pedi ao celular para tocar a música",
+        "pausar": "Pedi ao celular para pausar a música",
+        "proxima": "Pedi ao celular a próxima música",
+        "anterior": "Pedi ao celular a música anterior",
+    },
+}
+# Jeitos comuns de pedir, que o celular faz na hora, sem esperar o Gemini.
+QUANTO = r"(\d{1,3})(?:%| por cento)?"
+LER = r"(?:(?:le|leia|ler|ve|ver|veja|mostra|mostre|quais sao) )?(?:as )?(?:minhas )?(?:ultimas )?(?:novas )?"
+FRASES = {
+    rf"{LER}mensagens(?: (?:da|do|de) (.{{2,40}}))?": ("mensagens", r"\1", ""),
+    rf"{LER}notificacoes(?: (?:da|do|de) (.{{2,40}}))?": ("notificacoes", r"\1", ""),
+    "(?:(?:ve|ver|veja|quanto tem de|qual e?) )?(?:a )?bateria do celular": (
+        "bateria", "", "",
+    ),
+    "(?:liga|ligue|ligar|acende|acenda|acender) a lanterna": ("lanterna", "ligar", ""),
+    "(?:desliga|desligue|desligar|apaga|apague|apagar) a lanterna": (
+        "lanterna", "desligar", "",
+    ),
+    "(?:liga|ligue|ligar|ativa|ative|ativar) o nao perturbe": (
+        "nao_perturbe", "ligar", "",
+    ),
+    "(?:desliga|desligue|desligar|desativa|desative|desativar) o nao perturbe": (
+        "nao_perturbe", "desligar", "",
+    ),
+    "(?:(?:coloca|coloque|poe|bota|deixa|deixe) o )?celular (?:no |em |para |pra )?"
+    "(silencioso|vibrar|normal)": ("som", r"\1", ""),
+    "(?:(?:coloca|coloque|poe|bota|deixa|deixe) o )?volume d[oae] "
+    f"(celular|toque|midia|alarme|notificacao|ligacao) (?:em |no |para |pra )?{QUANTO}": (
+        "volume", r"\2", r"\1",
+    ),
+    "(?:aumenta|aumente|aumentar|sobe) o (?:volume|som) d[oa] (celular|toque|alarme)": (
+        "volume", "aumentar", r"\1",
+    ),
+    "(?:abaixa|abaixe|abaixar|baixa|diminui|diminua) o (?:volume|som) d[oa] "
+    "(celular|toque|alarme)": ("volume", "diminuir", r"\1"),
+    f"(?:(?:coloca|coloque|poe|bota|deixa|deixe) o )?brilho do celular (?:em |no )?{QUANTO}": (
+        "brilho", r"\1", "",
+    ),
+}  # fmt: skip
+FRASES = {re.compile(frase): ordem for frase, ordem in FRASES.items()}
+
+
+def ler_frase(mensagem):
+    """Devolve (ação, valor, texto) de um pedido claro ao celular, ou None."""
+    simples = atalhos.sem_acentos(mensagem).strip().rstrip(" .!?")
+    simples = re.sub(r"^ultron\s*[,:]?\s+", "", simples)
+    simples = re.sub(r"(,? (por favor|pra mim|para mim|ai|agora))+$", "", simples)
+    for frase, ordem in FRASES.items():
+        if partes := frase.fullmatch(simples):
+            return tuple(partes.expand(uma) for uma in ordem)
+    return None
+
+
+def ate(valor, maximo, minimo=0):
+    """Lê um número inteiro dentro dos limites. Devolve None se não servir."""
+    valor = valor.removesuffix("%").strip()
+    certo = re.fullmatch(r"\d{1,4}", valor) and minimo <= int(valor) <= maximo
+    return str(int(valor)) if certo else None
 
 
 def telefone(texto):
@@ -32,10 +133,37 @@ def montar(acao, valor="", texto=""):
         if not valor.isdecimal() or not 0 < int(valor) <= 1440:
             return None, "Diga quantos minutos, de 1 a 1440."
         return {"acao": acao, "valor": valor, "texto": texto}, f"Timer de {valor} min"
-    if acao == "lanterna":
-        if valor not in ("ligar", "desligar"):
-            return None, "Em valor, use ligar ou desligar."
-        return {"acao": acao, "valor": valor}, f"Lanterna: {valor}"
+    if acao in PALAVRAS:
+        valor = atalhos.sem_acentos(valor)
+        if valor not in PALAVRAS[acao]:
+            return None, f"Em valor, use: {', '.join(PALAVRAS[acao])}."
+        return {"acao": acao, "valor": valor}, PALAVRAS[acao][valor]
+    if acao in ("volume", "brilho", "tela_acesa"):
+        return montar_nivel(acao, atalhos.sem_acentos(valor), texto)
+    if acao == "bateria":
+        return {"acao": acao, "valor": ""}, "Bateria do celular"
+    if acao == "configuracao":
+        valor = atalhos.sem_acentos(valor).replace("wifi", "wi-fi") or "geral"
+        if valor not in CONFIGURACOES:
+            return None, f"Em valor, use: {', '.join(CONFIGURACOES)}."
+        return {"acao": acao, "valor": valor}, f"Abri as configurações: {valor}"
+    if acao in ("mensagens", "notificacoes"):
+        nome = "Mensagens" if acao == "mensagens" else "Notificações"
+        frase = f"{nome} do celular{f': {valor[:60]}' if valor else ''}"
+        return {"acao": acao, "valor": valor[:60]}, frase
+    if acao == "foto":
+        partes = re.fullmatch(
+            r"(camera|captura|whatsapp|qualquer|) ?(\d{1,3})?",
+            atalhos.sem_acentos(valor),
+        )
+        if not partes or partes[2] and int(partes[2]) == 0:
+            return None, (
+                "Em valor, use camera, captura, whatsapp ou qualquer, e o número: 1 é a "
+                "mais nova."
+            )
+        qual = f"{partes[1] or 'qualquer'} {int(partes[2] or 1)}"
+        frase = "Foto do celular pronta: confira e toque em enviar"
+        return {"acao": acao, "valor": qual, "texto": texto}, frase
     if acao == "ligar":
         numero = telefone(valor)
         if not numero:
@@ -57,3 +185,32 @@ def montar(acao, valor="", texto=""):
         nome = "Mapa" if acao == "mapa" else "Aplicativo"
         return {"acao": acao, "valor": valor[:200]}, f"{nome}: {valor[:200]}"
     return None, f"Use uma destas ações: {', '.join(ACOES)}."
+
+
+def montar_nivel(acao, valor, texto):
+    """As ações que recebem um número."""
+    if acao == "tela_acesa":
+        minutos = ate(valor, 30, 1)
+        if minutos is None:
+            return None, "Diga quantos minutos, de 1 a 30."
+        return {"acao": acao, "valor": minutos}, (
+            f"A tela do celular apaga depois de {minutos} min"
+        )
+    if acao == "brilho":
+        nivel = "automatico" if valor == "automatico" else ate(valor, 100)
+        if nivel is None:
+            return None, "Diga o brilho de 0 a 100, ou automatico."
+        mostra = "automático" if nivel == "automatico" else f"em {nivel}%"
+        return {"acao": acao, "valor": nivel}, f"Brilho do celular {mostra}"
+    canal = atalhos.sem_acentos(texto)
+    canal = OUTROS_NOMES.get(canal, canal)
+    if canal not in CANAIS:
+        return None, f"Em texto, use: {', '.join(CANAIS)}."
+    muda = valor in ("aumentar", "diminuir")
+    nivel = valor if muda else ate(valor, 100)
+    if nivel is None:
+        return None, "Diga o volume de 0 a 100, aumentar ou diminuir."
+    frase = f"Volume {CANAIS[canal]} do celular"
+    return {"acao": acao, "valor": nivel, "texto": canal}, (
+        f"{frase}: {nivel}" if muda else f"{frase} em {nivel}%"
+    )

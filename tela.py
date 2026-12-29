@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import httpx2
 
 import agenda
+import aparelho
 import assinar
 import atualizar
 import automacoes
@@ -210,6 +211,13 @@ class Assistente:
                 if texto is not None:
                     # A página só lê em voz alta o que é uma resposta.
                     return [{"tipo": "resposta" if voz else "aviso", "texto": texto}]
+            if app and not foto and (pedido := aparelho.ler_frase(mensagem)):
+                # Um pedido claro ao celular não precisa esperar o Gemini.
+                ordem, frase = aparelho.montar(*pedido)
+                if ordem is None:
+                    return [{"tipo": "aviso", "texto": frase}]
+                ordem = {**ordem, "frase": frase}
+                return [{"tipo": "ordem", "texto": "", "ordem": ordem}]
             ordens = []
 
             def avisar(texto):
@@ -416,7 +424,10 @@ class Atendente(BaseHTTPRequestHandler):
                     self.responder(200, locutor.listar_do_celular(dados))
         elif self.path == "/ultron.apk":
             if self.autorizado():
-                self.entregar_aplicativo()
+                self.entregar_aplicativo("ultron")
+        elif self.path == "/mensagens.apk":
+            if self.autorizado():
+                self.entregar_aplicativo("mensagens")
         else:
             self.responder(404, {"erro": "Não encontrado."})
 
@@ -427,9 +438,9 @@ class Atendente(BaseHTTPRequestHandler):
         igual = nova == marca
         self.responder(200, {"igual": True} if igual else {**estado, "marca": nova})
 
-    def entregar_aplicativo(self):
+    def entregar_aplicativo(self, qual):
         """Assina o aplicativo com a chave deste notebook e envia ao celular."""
-        _, arquivo = assinar.mais_novo()
+        _, arquivo = assinar.mais_novo(qual)
         if arquivo is None:
             self.responder(404, {"erro": "Falta o aplicativo na pasta android."})
             return

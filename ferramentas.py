@@ -871,12 +871,27 @@ def criar_ferramentas(
     def usar_celular(acao: str, valor: str = "", texto: str = "") -> str:
         """Faz algo no celular do usuário, que é de onde ele está falando.
 
+        Para o volume, o toque, o brilho, as mensagens, as fotos e as configurações do
+        celular, use sempre esta ferramenta: não diga que não tem acesso.
+
         Ações: alarme (valor: HH:MM), timer (valor: minutos), lanterna (valor: ligar ou
         desligar), ligar (valor: telefone; abre o discador), whatsapp (valor: telefone ou
         vazio; texto: a mensagem, que o usuário confere e envia), mapa (valor: lugar) e
         aplicativo (valor: nome do aplicativo do celular). Em alarme e timer, texto é o
         nome. O alarme toca na próxima vez que o relógio marcar a hora: para outro dia,
         guarde uma tarefa.
+
+        Também: volume (valor: 0 a 100, aumentar ou diminuir; texto: midia, toque,
+        notificacao, alarme ou ligacao), som (valor: normal, vibrar ou silencioso),
+        nao_perturbe, girar_tela (valor: ligar ou desligar), brilho (valor: 0 a 100 ou
+        automatico), tela_acesa (valor: minutos), musica (valor: tocar, pausar, proxima
+        ou anterior), bateria, mensagens e notificacoes (valor: nome da pessoa ou do
+        aplicativo, ou vazio; mostram o que chegou, só na tela do celular), foto (valor:
+        camera, captura, whatsapp ou qualquer, e o número, como "camera 1" para a mais
+        nova; texto: a pergunta do usuário sobre ela) e configuracao, que abre a tela do
+        Android para o que nenhum aplicativo pode mudar sozinho (valor: wi-fi, internet,
+        bluetooth, localizacao, aviao, som, tela, bateria, aplicativos, armazenamento,
+        data e hora, acessibilidade, seguranca, idioma, roteador ou geral).
         """
         ordem, frase = aparelho.montar(acao, valor, texto)
         if ordem is None:

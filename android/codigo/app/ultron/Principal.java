@@ -67,6 +67,7 @@ public class Principal extends Activity {
     private static final int PEDIU_FOTO = 2;
     private static final int PEDIU_LOCAL = 3;
     private static final int PEDIU_LOCAL_SEMPRE = 4;
+    static final int PEDIU_GALERIA = 5;
 
     private WebView tela;
     private Voz voz;
@@ -341,6 +342,12 @@ public class Principal extends Activity {
                     ? "Para isso, preciso da localização exata. Libere nas configurações do Android: Aplicativos, "
                     + "Ultron, Permissões."
                     : "Sem \"Permitir o tempo todo\", só percebo a chegada pelo Wi-Fi, com o notebook ligado.");
+            return;
+        }
+        if (pedido == PEDIU_GALERIA) {
+            contar(Galeria.permitida(this) ? "Pronto. Já posso pegar as suas fotos: peça de novo."
+                    : "Sem a permissão, não vejo as fotos. Se a pergunta não aparecer mais, libere nas configurações "
+                    + "do Android: Aplicativos, Ultron, Permissões, Fotos.");
             return;
         }
         if (pedido != PEDIU_MICROFONE) return;
@@ -649,6 +656,10 @@ public class Principal extends Activity {
                         .put("casa", Casa.definida(Principal.this))
                         .put("casaPermitida", Casa.permitida(Principal.this))
                         .put("chave", temChave())
+                        .put("som", Controles.podePerturbe(Principal.this))
+                        .put("tela", Settings.System.canWrite(Principal.this))
+                        .put("fotos", Galeria.permitida(Principal.this))
+                        .put("mensagens", Mensagens.situacao(Principal.this))
                         .put("bateria", bateriaLiberada()).toString();
             } catch (JSONException impossivel) {
                 throw new IllegalStateException(impossivel);
@@ -675,6 +686,31 @@ public class Principal extends Activity {
                 Casa.esquecer(Principal.this);
                 Ligacao.ajustar(Principal.this);
             });
+        }
+
+        /** Abre a tela do Android em que você dá cada acesso. Nenhum aplicativo consegue dar a si mesmo. */
+        @JavascriptInterface
+        public void liberar(String qual) {
+            runOnUiThread(() -> {
+                switch (qual) {
+                    case "som": Controles.pedirPerturbe(Principal.this); break;
+                    case "tela": Controles.pedirAjustes(Principal.this); break;
+                    case "fotos": Galeria.pedir(Principal.this); break;
+                    case "mensagens": Mensagens.liberar(Principal.this); break;
+                    default: break;
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void instalarMensagens() {
+            baixar("/mensagens.apk", Mensagens.PACOTE);
+        }
+
+        /** Entrega à página uma foto do celular, em JSON. Você ainda decide se a envia. */
+        @JavascriptInterface
+        public String verFoto(String qual) {
+            return Galeria.buscar(Principal.this, qual);
         }
 
         @JavascriptInterface
@@ -733,7 +769,11 @@ public class Principal extends Activity {
 
         @JavascriptInterface
         public void atualizar() {
-            runOnUiThread(() -> Atualizacao.baixar(Principal.this, endereco,
+            baixar("/ultron.apk", getPackageName());
+        }
+
+        private void baixar(String arquivo, String pacote) {
+            runOnUiThread(() -> Atualizacao.baixar(Principal.this, arquivo, pacote, endereco,
                     dados.getString("identidade", ""), dados.getString("senha", "")));
         }
 

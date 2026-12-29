@@ -517,12 +517,117 @@ const cerebro = (() => {
     return /^\d{3,15}$/.test(numeros) ? numeros : "";
   };
 
+  const CANAIS = {
+    midia: "da mídia", toque: "do toque", notificacao: "das notificações", alarme: "do alarme", ligacao: "das ligações",
+  };
+  const OUTROS_NOMES = {
+    "": "midia", musica: "midia", celular: "midia", chamada: "ligacao", notificacoes: "notificacao", ligacoes: "ligacao",
+  };
+  const CONFIGURACOES = ["wi-fi", "internet", "bluetooth", "localizacao", "aviao", "som", "tela", "bateria", "aplicativos",
+    "armazenamento", "data e hora", "acessibilidade", "seguranca", "idioma", "roteador", "geral"];
+  const PALAVRAS = {
+    lanterna: { ligar: "Lanterna: ligar", desligar: "Lanterna: desligar" },
+    som: { normal: "Celular tocando normalmente", vibrar: "Celular só vibrando", silencioso: "Celular no silencioso" },
+    nao_perturbe: { ligar: "Não perturbe ligado no celular", desligar: "Não perturbe desligado no celular" },
+    girar_tela: { ligar: "A tela do celular gira sozinha", desligar: "A tela do celular não gira mais" },
+    musica: {
+      tocar: "Pedi ao celular para tocar a música", pausar: "Pedi ao celular para pausar a música",
+      proxima: "Pedi ao celular a próxima música", anterior: "Pedi ao celular a música anterior",
+    },
+  };
+  const QUANTO = "(\\d{1,3})(?:%| por cento)?";
+  const LER = "(?:(?:le|leia|ler|ve|ver|veja|mostra|mostre|quais sao) )?(?:as )?(?:minhas )?(?:ultimas )?(?:novas )?";
+  const PEDIDOS = [
+    [`${LER}mensagens(?: (?:da|do|de) (.{2,40}))?`, (p) => ["mensagens", p[1] || "", ""]],
+    [`${LER}notificacoes(?: (?:da|do|de) (.{2,40}))?`, (p) => ["notificacoes", p[1] || "", ""]],
+    ["(?:(?:ve|ver|veja|quanto tem de|qual e?) )?(?:a )?bateria do celular", () => ["bateria", "", ""]],
+    ["(?:liga|ligue|ligar|acende|acenda|acender) a lanterna", () => ["lanterna", "ligar", ""]],
+    ["(?:desliga|desligue|desligar|apaga|apague|apagar) a lanterna", () => ["lanterna", "desligar", ""]],
+    ["(?:liga|ligue|ligar|ativa|ative|ativar) o nao perturbe", () => ["nao_perturbe", "ligar", ""]],
+    ["(?:desliga|desligue|desligar|desativa|desative|desativar) o nao perturbe", () => ["nao_perturbe", "desligar", ""]],
+    ["(?:(?:coloca|coloque|poe|bota|deixa|deixe) o )?celular (?:no |em |para |pra )?(silencioso|vibrar|normal)",
+      (p) => ["som", p[1], ""]],
+    ["(?:(?:coloca|coloque|poe|bota|deixa|deixe) o )?volume d[oae] (celular|toque|midia|alarme|notificacao|ligacao) "
+      + `(?:em |no |para |pra )?${QUANTO}`, (p) => ["volume", p[2], p[1]]],
+    ["(?:aumenta|aumente|aumentar|sobe) o (?:volume|som) d[oa] (celular|toque|alarme)", (p) => ["volume", "aumentar", p[1]]],
+    ["(?:abaixa|abaixe|abaixar|baixa|diminui|diminua) o (?:volume|som) d[oa] (celular|toque|alarme)",
+      (p) => ["volume", "diminuir", p[1]]],
+    [`(?:(?:coloca|coloque|poe|bota|deixa|deixe) o )?brilho do celular (?:em |no )?${QUANTO}`, (p) => ["brilho", p[1], ""]],
+  ].map(([frase, montar]) => [new RegExp(`^(?:${frase})$`), montar]);
+
+  /** Igual a aparelho.py: [ação, valor, texto] de um pedido claro ao celular, ou null. */
+  function lerFrase(mensagem) {
+    const simples = semAcentos(mensagem).replace(/[ .!?]+$/, "").replace(/^ultron\s*[,:]?\s+/, "")
+      .replace(/(,? (por favor|pra mim|para mim|ai|agora))+$/, "");
+    for (const [frase, montar] of PEDIDOS) {
+      const partes = frase.exec(simples);
+      if (partes) return montar(partes);
+    }
+    return null;
+  }
+
+  function ate(escrito, maximo, minimo = 0) {
+    const valor = escrito.replace(/%$/, "").trim();
+    return /^\d{1,4}$/.test(valor) && +valor >= minimo && +valor <= maximo ? String(+valor) : null;
+  }
+
+  /** As ações que recebem um número. */
+  function montarNivel(acao, valor, onde) {
+    if (acao === "tela_acesa") {
+      const minutos = ate(valor, 30, 1);
+      return minutos ? [{ acao, valor: minutos }, `A tela do celular apaga depois de ${minutos} min`]
+        : [null, "Diga quantos minutos, de 1 a 30."];
+    }
+    if (acao === "brilho") {
+      const nivel = valor === "automatico" ? valor : ate(valor, 100);
+      if (nivel === null) return [null, "Diga o brilho de 0 a 100, ou automatico."];
+      return [{ acao, valor: nivel }, `Brilho do celular ${nivel === "automatico" ? "automático" : `em ${nivel}%`}`];
+    }
+    const nome = semAcentos(onde);
+    const canal = Object.hasOwn(OUTROS_NOMES, nome) ? OUTROS_NOMES[nome] : nome;
+    if (!Object.hasOwn(CANAIS, canal)) return [null, `Em texto, use: ${Object.keys(CANAIS).join(", ")}.`];
+    const muda = ["aumentar", "diminuir"].includes(valor);
+    const nivel = muda ? valor : ate(valor, 100);
+    if (nivel === null) return [null, "Diga o volume de 0 a 100, aumentar ou diminuir."];
+    return [{ acao, valor: nivel, texto: canal }, `Volume ${CANAIS[canal]} do celular${muda ? `: ${nivel}` : ` em ${nivel}%`}`];
+  }
+
   /** Igual a aparelho.py: devolve a ordem e a frase, ou null e o motivo. */
   function montarOrdem(acao, valorEscrito = "", textoEscrito = "") {
     const valor = String(valorEscrito).trim();
     const mensagem = String(textoEscrito).trim().slice(0, 1000);
     const ordem = { acao, valor, texto: mensagem };
+    const simples = semAcentos(valor);
+    if (Object.hasOwn(PALAVRAS, acao)) {
+      const frases = PALAVRAS[acao];
+      return Object.hasOwn(frases, simples) ? [{ acao, valor: simples }, frases[simples]]
+        : [null, `Em valor, use: ${Object.keys(frases).join(", ")}.`];
+    }
     switch (acao) {
+      case "volume":
+      case "brilho":
+      case "tela_acesa":
+        return montarNivel(acao, simples, mensagem);
+      case "bateria":
+        return [{ acao, valor: "" }, "Bateria do celular"];
+      case "configuracao": {
+        const qual = simples.replace("wifi", "wi-fi") || "geral";
+        return CONFIGURACOES.includes(qual) ? [{ acao, valor: qual }, `Abri as configurações: ${qual}`]
+          : [null, `Em valor, use: ${CONFIGURACOES.join(", ")}.`];
+      }
+      case "mensagens":
+      case "notificacoes": {
+        const quem = valor.slice(0, 60);
+        return [{ acao, valor: quem }, `${acao === "mensagens" ? "Mensagens" : "Notificações"} do celular${quem ? `: ${quem}` : ""}`];
+      }
+      case "foto": {
+        const partes = /^(camera|captura|whatsapp|qualquer|) ?(\d{1,3})?$/.exec(simples);
+        if (!partes || (partes[2] && +partes[2] === 0)) {
+          return [null, "Em valor, use camera, captura, whatsapp ou qualquer, e o número: 1 é a mais nova."];
+        }
+        return [{ acao, valor: `${partes[1] || "qualquer"} ${+(partes[2] || 1)}`, texto: mensagem },
+          "Foto do celular pronta: confira e toque em enviar"];
+      }
       case "alarme": {
         const hora = lerHora(valor);
         return hora ? [{ ...ordem, valor: hora }, `Alarme às ${hora}`] : [null, "Diga a hora do alarme em HH:MM."];
@@ -530,9 +635,6 @@ const cerebro = (() => {
       case "timer":
         return /^\d+$/.test(valor) && +valor > 0 && +valor <= 1440
           ? [ordem, `Timer de ${valor} min`] : [null, "Diga quantos minutos, de 1 a 1440."];
-      case "lanterna":
-        return ["ligar", "desligar"].includes(valor)
-          ? [ordem, `Lanterna: ${valor}`] : [null, "Em valor, use ligar ou desligar."];
       case "ligar": {
         const numero = telefone(valor);
         return numero ? [{ ...ordem, valor: numero }, `Discador aberto com ${numero}`]
@@ -551,7 +653,8 @@ const cerebro = (() => {
         return valor ? [{ ...ordem, valor: valor.slice(0, 200) }, `${acao === "mapa" ? "Mapa" : "Aplicativo"}: ${valor.slice(0, 200)}`]
           : [null, "Diga em valor o que abrir."];
       default:
-        return [null, "Use uma destas ações: alarme, timer, lanterna, ligar, whatsapp, mapa, aplicativo."];
+        return [null, "Use uma destas ações: alarme, timer, lanterna, ligar, whatsapp, mapa, aplicativo, volume, som, "
+          + "nao_perturbe, brilho, girar_tela, tela_acesa, musica, bateria, configuracao, mensagens, notificacoes, foto."];
     }
   }
 
@@ -611,12 +714,14 @@ resumo, resumo 07:30, bom dia, agenda
 lembrar: gosto de café, memórias, esquecer 1
 timer 25, tempo em Recife
 boa noite, adiar 3, gastei 30 no mercado, gastos, gastos da semana
+mensagens, mensagens da Ana, notificações, bateria do celular
+volume do toque em 50, celular no silencioso, brilho do celular em 40
 
 Com a chave do Gemini guardada em "Sem limites", você também pode conversar do seu jeito, por voz e com fotos.
 
 Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O que você mudar aqui vai para ele sozinho.`;
   const SO_NO_NOTEBOOK = ["abrir", "atalhos", "rotina", "rotinas", "modo", "modos", "cidade", "som", "procurar", "permissoes",
-    "copia", "notebook", "conexoes", "conectar", "desconectar", "claude", "sem-limites", "automacoes", "ligar", "desligar", "downloads", "armazenamento", "otimizar", "desempenho", "acelerar", "abrir-com-o-windows", "acordar-nas-rotinas"];
+    "copia", "notebook", "conexoes", "conectar", "desconectar", "claude", "sem-limites", "automacoes", "ligar", "desligar", "downloads", "armazenamento", "otimizar", "desempenho", "acelerar", "abertos", "fechar", "abrir-com-o-windows", "acordar-nas-rotinas"];
   const INTEIRAS = {
     ajuda: "ajuda", comandos: "ajuda", "ver comandos": "ajuda", "lista de comandos": "ajuda",
     tarefas: "tarefas", "minhas tarefas": "tarefas", "ver tarefas": "tarefas", "lista de tarefas": "tarefas",
@@ -624,6 +729,7 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     agenda: "agenda", "minha agenda": "agenda", "ver agenda": "agenda",
     gastos: "gastos", "meus gastos": "gastos", "ver gastos": "gastos",
     automacoes: "automacoes", "minhas automacoes": "automacoes", "ver automacoes": "automacoes",
+    abertos: "abertos", "programas abertos": "abertos", "o que esta aberto no notebook": "abertos",
     armazenamento: "armazenamento", desempenho: "desempenho", acelerar: "acelerar", "acelerar notebook": "acelerar", "acelerar o notebook": "acelerar", otimizar: "otimizar", "otimizar notebook": "otimizar", "otimizar o notebook": "otimizar",
     memorias: "memorias", "minhas memorias": "memorias", "ver memorias": "memorias",
   };
@@ -822,7 +928,15 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     usar_celular: ferramenta("Faz algo no celular. Ações: alarme (valor: HH:MM), timer (valor: minutos), lanterna (valor: ligar "
       + "ou desligar), ligar (valor: telefone; abre o discador), whatsapp (valor: telefone ou vazio; texto: a mensagem, que o "
       + "usuário confere e envia), mapa (valor: lugar) e aplicativo (valor: nome do aplicativo). Em alarme e timer, texto é o "
-      + "nome.", { acao: TEXTO, valor: TEXTO, texto: TEXTO }, ["acao"]),
+      + "nome. Para o volume, o toque, o brilho, as mensagens, as fotos e as configurações do celular, use sempre esta "
+      + "ferramenta: não diga que não tem acesso. Também: volume (valor: 0 a 100, aumentar ou diminuir; texto: midia, toque, "
+      + "notificacao, alarme ou ligacao), som (valor: normal, vibrar ou silencioso), nao_perturbe, girar_tela (valor: ligar ou "
+      + "desligar), brilho (valor: 0 a 100 ou automatico), tela_acesa (valor: minutos), musica (valor: tocar, pausar, proxima "
+      + "ou anterior), bateria, mensagens e notificacoes (valor: nome da pessoa ou do aplicativo, ou vazio; mostram o que "
+      + "chegou, só na tela), foto (valor: camera, captura, whatsapp ou qualquer, e o número, como camera 1 para a mais nova; "
+      + "texto: a pergunta do usuário sobre ela) e configuracao, que abre a tela do Android para o que nenhum aplicativo pode "
+      + "mudar sozinho (valor: wi-fi, internet, bluetooth, localizacao, aviao, som, tela, bateria, aplicativos, armazenamento, "
+      + "data e hora, acessibilidade, seguranca, idioma, roteador ou geral).", { acao: TEXTO, valor: TEXTO, texto: TEXTO }, ["acao"]),
   };
   const DA_FOTO = {
     listar_tarefas: FERRAMENTAS.listar_tarefas,
@@ -1060,6 +1174,12 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
       const [nome, ...resto] = mensagem.slice(1).split(/\s+/);
       return aviso(await comando(semAcentos(nome), resto.join(" ")));
     }
+    // Um pedido claro ao celular não precisa esperar o Gemini.
+    const direto = foto ? null : lerFrase(mensagem);
+    if (direto) {
+      const [ordem, frase] = montarOrdem(...direto);
+      return aviso(ordem ? { ...ordem, frase } : frase);
+    }
     // Por voz, a resposta também é falada, e só o Gemini a monta. Sem ele, valem os comandos.
     const temGemini = Aparelho.temChave();
     let achado = foto ? null : acharComando(mensagem);
@@ -1124,7 +1244,7 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
     return { falas: novas };
   }
 
-  return { chamar, doGemini, estado, ler, formatar, listar, comLembretes, doDia, acharComando, montarOrdem, lerGasto };
+  return { chamar, doGemini, estado, ler, formatar, listar, comLembretes, doDia, acharComando, montarOrdem, lerFrase, lerGasto };
 })();
 
 if (typeof module !== "undefined") module.exports = cerebro;

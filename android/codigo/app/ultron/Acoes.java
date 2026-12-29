@@ -55,6 +55,20 @@ class Acoes {
                     return abrir(app, new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(valor))));
                 case "aplicativo":
                     return aplicativo(app, valor);
+                case "mensagens":
+                    return Mensagens.ler(app, true, valor);
+                case "notificacoes":
+                    return Mensagens.ler(app, false, valor);
+                case "volume":
+                case "som":
+                case "nao_perturbe":
+                case "brilho":
+                case "girar_tela":
+                case "tela_acesa":
+                case "musica":
+                case "bateria":
+                case "configuracao":
+                    return Controles.fazer(app, ordem.getString("acao"), valor, texto);
                 default:
                     return "Este aplicativo ainda não sabe fazer isso. Atualize o Ultron no celular.";
             }
@@ -122,7 +136,7 @@ class Acoes {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
-    private static String simples(String texto) {
+    static String simples(String texto) {
         return Normalizer.normalize(texto, Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim().toLowerCase(Locale.ROOT);
     }
 }

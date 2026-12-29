@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aplicativo opcional: entrega ao Ultron as mensagens que chegam nas notificações.
+     Não usa a internet: sem a permissão INTERNET, o Android não deixa nada sair daqui. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.ultron.mensagens">
+    <!-- Conferir a assinatura do Ultron e mostrar o nome de cada aplicativo. -->
+    <queries>
+        <package android:name="app.ultron" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+    <application
+        android:label="Ultron Mensagens"
+        android:icon="@mipmap/icone"
+        android:allowBackup="false"
+        android:hasCode="true">
+        <service
+            android:name=".Ouvinte"
+            android:label="Ultron Mensagens"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- Só responde a um aplicativo com a mesma assinatura: veja Entrega.java. -->
+        <provider
+            android:name=".Entrega"
+            android:authorities="app.ultron.mensagens"
+            android:exported="true" />
+    </application>
+</manifest>

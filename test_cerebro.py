@@ -16,6 +16,7 @@ from unittest import mock
 
 import agenda
 import alertas
+import aparelho
 import automacoes
 import banco
 import comandos
@@ -66,6 +67,8 @@ const cerebro = require(entrada.cerebro);
     lista: cerebro.listar(espelho).map(cerebro.formatar),
     estado: await cerebro.chamar("/api/estado?desde=0"),
     achados: (entrada.frases || []).map(cerebro.acharComando),
+    claros: (entrada.frases || []).map(cerebro.lerFrase),
+    ordens: (entrada.ordens || []).map((uma) => cerebro.montarOrdem(...uma)),
   }));
 })();
 """
@@ -306,6 +309,67 @@ class TesteCerebro(unittest.TestCase):
             nosso = sem_barra.achar(self.banco, frase)
             nosso = [nosso[0][1:], nosso[1]] if nosso else None
             self.assertEqual(dele, nosso, frase)
+
+    def test_da_as_mesmas_ordens_ao_celular(self):
+        frases = [
+            "mensagens",
+            "Ultron, leia minhas mensagens da Ana, por favor",
+            "minhas notificações",
+            "bateria do celular",
+            "Acende a lanterna!",
+            "desliga o não perturbe",
+            "coloca o celular no silencioso",
+            "volume do toque em 50%",
+            "volume da mídia em 30",
+            "aumenta o volume do celular",
+            "abaixa o som do alarme",
+            "brilho do celular em 40",
+            "mande uma mensagem para a Ana",
+            "aumenta o volume",
+            "celular",
+        ]
+        valores = [
+            ("volume", "50%", "Toque"),
+            ("volume", "101", ""),
+            ("volume", "aumentar", "música"),
+            ("volume", "50", "geladeira"),
+            ("som", "Silencioso"),
+            ("som", "alto"),
+            ("nao_perturbe", "ligar"),
+            ("brilho", "automático"),
+            ("brilho", "0"),
+            ("brilho", "muito"),
+            ("tela_acesa", "5"),
+            ("tela_acesa", "31"),
+            ("girar_tela", "desligar"),
+            ("musica", "próxima"),
+            ("bateria",),
+            ("configuracao", "WiFi"),
+            ("configuracao", "Localização"),
+            ("configuracao", "lua"),
+            ("configuracao",),
+            ("mensagens", "Ana"),
+            ("notificacoes", ""),
+            ("foto", ""),
+            ("foto", "câmera 2", "o que é isto?"),
+            ("foto", "captura"),
+            ("foto", "camera 0"),
+            ("foto", "../segredo"),
+            ("lanterna", "ligar"),
+            ("inventada", ""),
+        ]
+        dele = self.celular([], frases=frases, ordens=valores)
+        for frase, deu in zip(frases, dele["claros"], strict=True):
+            nosso = aparelho.ler_frase(frase)
+            self.assertEqual(deu, list(nosso) if nosso else None, frase)
+        self.assertEqual([bool(um) for um in dele["claros"]], [True] * 12 + [False] * 3)
+        for valor, (ordem, frase) in zip(valores, dele["ordens"], strict=True):
+            self.assertEqual((ordem, frase), aparelho.montar(*valor), valor)
+
+    def test_um_pedido_claro_ao_celular_nao_usa_o_gemini(self):
+        respostas = self.celular(["volume do toque em 50"])["respostas"]
+        self.assertEqual(respostas[0]["acao"], "volume")
+        self.assertEqual(respostas[0]["valor"], "50")
 
     def test_le_os_gastos_do_mesmo_jeito(self):
         frases = [

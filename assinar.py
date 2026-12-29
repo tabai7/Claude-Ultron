@@ -22,15 +22,17 @@ BLOCO_V2 = 0x7109871A
 PEDACO = 1024 * 1024
 
 
-def mais_novo():
+def mais_novo(qual="ultron"):
     """Devolve a versão e o arquivo do aplicativo, como (2, "ultron-2.apk").
+
+    "mensagens" é o aplicativo opcional que lê as notificações do celular.
 
     Se um antivírus tiver apagado o arquivo, devolve (0, None).
     """
     return max(
         (
             (int(arquivo.stem.split("-")[1]), arquivo)
-            for arquivo in PASTA_APLICATIVO.glob("ultron-*.apk")
+            for arquivo in PASTA_APLICATIVO.glob(f"{qual}-*.apk")
         ),
         default=(0, None),
     )

@@ -20,6 +20,7 @@ import javax.net.ssl.HttpsURLConnection;
 /**
  * Baixa a versão nova do aplicativo, direto do seu notebook, e pede ao Android para
  * instalar. O Android recusa um aplicativo que não tenha a mesma assinatura deste.
+ * O Ultron Mensagens, que é opcional, chega pelo mesmo caminho.
  */
 class Atualizacao {
     static int versao(Context contexto) {
@@ -31,12 +32,12 @@ class Atualizacao {
         }
     }
 
-    static void baixar(Activity tela, String endereco, String identidade, String senha) {
+    static void baixar(Activity tela, String arquivo, String pacote, String endereco, String identidade, String senha) {
         Toast.makeText(tela, "Baixando do notebook…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
                 HttpsURLConnection conexao = (HttpsURLConnection) new URL(
-                        "https://" + endereco + ":" + Principal.PORTA + "/ultron.apk").openConnection();
+                        "https://" + endereco + ":" + Principal.PORTA + arquivo).openConnection();
                 conexao.setSSLSocketFactory(Caminhos.seguranca(identidade).getSocketFactory());
                 // O nome não importa: quem prova que é o notebook é a identidade.
                 conexao.setHostnameVerifier((nome, sessao) -> true);
@@ -47,11 +48,11 @@ class Atualizacao {
                     avisar(tela, "Falta o arquivo assinatura.pem na pasta do Ultron, no notebook.");
                 } else {
                     try (InputStream aplicativo = conexao.getInputStream()) {
-                        instalar(tela, aplicativo);
+                        instalar(tela, pacote, aplicativo);
                     }
                 }
             } catch (IOException | GeneralSecurityException erro) {
-                avisar(tela, "Não consegui baixar a atualização. Tente de novo.");
+                avisar(tela, "Não consegui baixar do notebook. Tente de novo.");
             }
         }).start();
     }
@@ -60,11 +61,11 @@ class Atualizacao {
         tela.runOnUiThread(() -> Toast.makeText(tela, texto, Toast.LENGTH_LONG).show());
     }
 
-    private static void instalar(Context contexto, InputStream aplicativo) throws IOException {
+    private static void instalar(Context contexto, String pacote, InputStream aplicativo) throws IOException {
         PackageInstaller instalador = contexto.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams opcoes = new PackageInstaller.SessionParams(
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        opcoes.setAppPackageName(contexto.getPackageName());
+        opcoes.setAppPackageName(pacote);
         int numero = instalador.createSession(opcoes);
         try (PackageInstaller.Session sessao = instalador.openSession(numero)) {
             try (OutputStream saida = sessao.openWrite("ultron", 0, -1)) {

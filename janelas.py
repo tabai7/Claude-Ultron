@@ -19,7 +19,8 @@ import processos
 SO_WINDOWS = "Só consigo fazer isso em um notebook com Windows."
 ESPERA = 8  # segundos para um programa fechar sozinho
 SOBRA = 3  # segundos para ele sair também do segundo plano
-FECHAR = 0x0010
+# O pedido que o botão X faz. Outros jeitos podem pular a pergunta "quer salvar?".
+NO_MENU, FECHAR = 0x0112, 0xF060
 NOMES = {
     "winword.exe": "Word",
     "excel.exe": "Excel",
@@ -310,7 +311,7 @@ def pedir_para_fechar(lista):
     """Faz o mesmo que clicar no X de cada janela. Devolve as que continuam abertas."""
     usuario = preparar()
     for janela in lista:
-        usuario.PostMessageW(janela.codigo, FECHAR, 0, 0)
+        usuario.PostMessageW(janela.codigo, NO_MENU, FECHAR, 0)
     return esperar_fechar(lista, ESPERA)
 
 
