@@ -25,6 +25,7 @@ import notebook
 import pastas
 import resumo
 import sem_barra
+import som
 import tarefas
 import tela
 import vigia
@@ -40,6 +41,13 @@ class Pasta(Base):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         self.pasta = Path(pasta.name)
+        # Nenhum teste pode suspender, tocar som ou falar no notebook de verdade.
+        self.trocar(automacoes, "SUSPENDE", False)
+        self.suspender = mock.Mock()
+        self.trocar(notebook, "suspender", self.suspender)
+        self.addCleanup(self.suspender.assert_not_called)
+        self.trocar(som, "tocar_aviso", mock.Mock())
+        self.trocar(locutor, "falar", mock.Mock())
 
     def trocar(self, alvo, nome, valor):
         troca = mock.patch.object(alvo, nome, valor)
@@ -427,7 +435,7 @@ class TesteBoaNoite(Pasta):
         self.preencher()
         self.autoriza = False
         with (
-            mock.patch.object(automacoes.sys, "platform", "win32"),
+            mock.patch.object(automacoes, "SUSPENDE", True),
             mock.patch.object(notebook, "energia") as energia,
         ):
             texto = automacoes.boa_noite(self.banco, self.perguntar, self.AGORA)
@@ -438,7 +446,7 @@ class TesteBoaNoite(Pasta):
 
     def test_suspende_com_tempo_para_desistir(self):
         with (
-            mock.patch.object(automacoes.sys, "platform", "win32"),
+            mock.patch.object(automacoes, "SUSPENDE", True),
             mock.patch.object(notebook, "energia", return_value="Suspende") as energia,
         ):
             automacoes.boa_noite(self.banco, self.perguntar, self.AGORA)

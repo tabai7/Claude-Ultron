@@ -30,6 +30,7 @@ TODAS = ("tudo", "todas", "todas as automacoes", "as automacoes", "automacoes")
 ENFEITE = re.compile(r"^(o |a |os |as |avisos? (de |da |do )?)+")
 NOVO_DIA = timedelta(hours=5)  # até as 5 da manhã, "hoje" ainda é o dia anterior
 ESPERA_BOA_NOITE = 30  # segundos até suspender
+SUSPENDE = sys.platform == "win32"
 
 
 def achar(nome):
@@ -149,7 +150,7 @@ def boa_noite(banco, perguntar, agora=None):
         else:
             linhas.append(f"Ficou pendente: {'; '.join(um[1] for um in lista)}.")
     linhas.append(f"Amanhã:\n{resumo.do_dia(banco, amanha) or 'Nada marcado.'}")
-    if sys.platform == "win32" and permissoes.pedir(
+    if SUSPENDE and permissoes.pedir(
         banco,
         perguntar,
         "suspender o notebook",

@@ -78,6 +78,10 @@ class TesteCerebro(unittest.TestCase):
         self.addCleanup(pasta.cleanup)
         self.pasta = Path(pasta.name)
         self.banco = self.abrir("notebook.db")
+        # O notebook de verdade não pode suspender no meio de um teste.
+        suspende = mock.patch.object(automacoes, "SUSPENDE", False)
+        suspende.start()
+        self.addCleanup(suspende.stop)
 
     def abrir(self, nome):
         dados = banco.abrir(self.pasta / nome)
