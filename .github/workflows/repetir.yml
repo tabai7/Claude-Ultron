@@ -1,0 +1,29 @@
+name: Repetir os testes
+# Procura testes que falham só de vez em quando. Temporário.
+on:
+  push:
+    paths: [.github/workflows/repetir.yml]
+permissions:
+  contents: read
+jobs:
+  repetir:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.15"]
+        copia: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - run: pip install -q -r requirements.txt
+      - shell: bash
+        run: |
+          for vez in 1 2 3 4 5; do
+            python -m unittest > saida.txt 2>&1 || { echo "FALHOU na vez $vez"; grep -a -A40 "^ERROR:\|^FAIL:" saida.txt; }
+            tail -1 saida.txt
+          done
