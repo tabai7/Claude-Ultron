@@ -13,6 +13,7 @@ from unittest import mock
 
 import banco
 import locutor
+import resumo
 import voz_gemini
 from test_locutor import APITO, montar_wav
 
@@ -154,6 +155,42 @@ class TesteVozGemini(unittest.TestCase):
             self.assertFalse(reserva)
             with wave.open(io.BytesIO(som)) as arquivo:
                 self.assertEqual(arquivo.getframerate(), 23280)
+
+    def test_o_celular_usa_a_mesma_voz_ate_escolher_outra(self):
+        algenib, charon = (voz_gemini.PREFIXO + um for um in ("Algenib", "Charon"))
+        vozes = {algenib: "Algenib, rouco", charon: "Charon, calmo"}
+        google = mock.Mock()
+        google.ler.return_value = montar_wav(APITO * 3, 24000)
+        with (
+            closing(banco.abrir(":memory:")) as dados,
+            mock.patch("locutor.gemini", google),
+            mock.patch("locutor.vozes_do_gemini", vozes),
+            mock.patch("sys.stdout", io.StringIO()),
+        ):
+
+            def em_uso():
+                return locutor.listar_do_celular(dados)["voz"]
+
+            # Sem uma voz do Gemini, quem fala é o próprio celular.
+            self.assertEqual(em_uso(), "")
+            with self.assertRaises(locutor.SemVoz):
+                locutor.ler_para_o_celular(dados, TEXTO)
+            google.ler.assert_not_called()
+            locutor.escolher(dados, algenib)
+            self.assertEqual(em_uso(), algenib)
+            locutor.ler_para_o_celular(dados, TEXTO)
+            google.ler.assert_called_once_with(TEXTO, "Algenib")
+            # Cada aparelho guarda a sua escolha.
+            locutor.escolher(dados, charon, celular=True)
+            self.assertEqual(em_uso(), charon)
+            self.assertEqual(resumo.ler_ajuste(dados, "voz"), algenib)
+            locutor.escolher(dados, "pt-br-x-afs-local", celular=True)
+            self.assertEqual(em_uso(), "")
+            # Se o Gemini falhar, o celular fica sabendo e usa a voz dele.
+            locutor.escolher(dados, algenib, celular=True)
+            google.ler.side_effect = locutor.SemVoz("limite")
+            with self.assertRaises(locutor.SemVoz):
+                locutor.ler_para_o_celular(dados, TEXTO)
 
 
 if __name__ == "__main__":

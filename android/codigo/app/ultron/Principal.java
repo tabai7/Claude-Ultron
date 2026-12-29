@@ -101,6 +101,8 @@ public class Principal extends Activity {
         opcoes.setDomStorageEnabled(true);
         opcoes.setAllowFileAccess(false);
         opcoes.setTextZoom(100);
+        // A resposta falada pode chegar bem depois do seu toque.
+        opcoes.setMediaPlaybackRequiresUserGesture(false);
         tela.addJavascriptInterface(new Ponte(), "Aparelho");
         tela.setWebViewClient(new Navegacao());
         tela.setWebChromeClient(new Arquivos());
@@ -821,6 +823,12 @@ public class Principal extends Activity {
                 tela.setKeepScreenOn(true);
                 voz.dizer(texto, vez);
             });
+        }
+
+        /** Enquanto a própria página toca a voz do Gemini. "calar" desfaz. */
+        @JavascriptInterface
+        public void manterAcesa() {
+            runOnUiThread(() -> tela.setKeepScreenOn(true));
         }
 
         @JavascriptInterface

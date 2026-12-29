@@ -13,8 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 # Só funciona depois da linha acima, que mostra onde eles estão.
 import conversa
 import ferramentas
+import locutor
 import notebook
 import tela
+import test_locutor
+import voz_gemini
 
 original = conversa.Conversa.enviar
 
@@ -33,6 +36,15 @@ def enviar(self, banco, mensagem, avisar, perguntar, voz, foto, celular):
     yield "Certo."
 
 
+def ler_no_gemini(self, texto, voz):
+    """A voz do Gemini também é de mentira: um segundo de apito, ou o limite do dia."""
+    with Path("lidos.txt").open("a", encoding="utf-8") as lista:
+        lista.write(f"{voz}: {texto}\n")
+    if Path("sem_limite").exists():
+        raise locutor.SemVoz("limite do teste")
+    return test_locutor.montar_wav(([4096] * 60 + [-4096] * 60) * 200, 24000)
+
+
 ler_pagina = tela.Atendente.do_GET
 
 
@@ -45,6 +57,7 @@ def do_GET(self):
 
 
 conversa.Conversa.enviar = enviar
+voz_gemini.Voz.ler = ler_no_gemini
 tela.Atendente.do_GET = do_GET
 notebook.bateria = lambda: (15, not Path("bateria_fraca").exists())
 tela.main()

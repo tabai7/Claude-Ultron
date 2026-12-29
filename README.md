@@ -63,10 +63,13 @@ fica em silêncio ou toca em **Parar**. Na primeira vez, permita o uso do microf
   Windows em português, ele já começa com a do Daniel, se ela estiver instalada.
 - Só aparecem vozes de homem. No celular, o Ultron mede o tom de cada voz na primeira vez, sem
   tocar nada e sem internet. Os nomes, como "Órion", são dele: o Android só dá códigos.
-- As vozes **Gemini**, só no notebook, são dirigidas para soar como uma IA de cinema: calmas,
+- As vozes **Gemini** são dirigidas para soar como uma IA de cinema: calmas,
   elegantes e com um humor discreto. O texto de cada resposta vai para o Google, há um limite
   gratuito por dia, e elas podem levar alguns segundos para começar. Se falharem, a voz do
-  Windows assume.
+  próprio aparelho assume.
+- **No celular**, as vozes Gemini vêm do notebook, então só funcionam com o aplicativo
+  conectado a ele. O celular começa com a mesma do notebook, até você escolher outra. O
+  limite gratuito é um só para os dois.
 - As vozes "Pela internet", como a do Antônio, também são bem humanas. No notebook, elas não
   têm o som de metal.
 - Ali também dá para ele ler as respostas do que você escreve.

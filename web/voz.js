@@ -54,6 +54,10 @@ const voz = (() => {
   // As vozes do Windows e a que está em uso, contadas pelo notebook.
   let doNotebook = { vozes: [], voz: "" };
   let avisouReserva = false;
+  // No celular, as do Gemini também vêm do notebook, que guarda a chave e a escolha. Sem
+  // ele, ou se a do Gemini falhar, quem fala é a voz do Android.
+  const emprestada = () => Boolean(celular && !SOZINHO && doNotebook.voz);
+  const ESPERA_DO_CELULAR = 20000;
 
   // O Edge tem vozes bem humanas, como a do Antônio, mas envia o texto à Microsoft. Por
   // isso, só são usadas se você escolher uma. Elas não aceitam o som de metal.
@@ -142,17 +146,22 @@ const voz = (() => {
   }
 
   async function buscar(texto) {
+    const controle = new AbortController();
+    const limite = celular && setTimeout(() => controle.abort(), ESPERA_DO_CELULAR);
     const resposta = await fetch("/api/falar", {
       method: "POST",
+      signal: controle.signal,
       headers: { "X-Acesso": encodeURIComponent(acesso), "Content-Type": "application/json" },
-      body: JSON.stringify({ texto }),
+      body: JSON.stringify({ texto, celular: Boolean(celular) }),
     });
     if (!resposta.ok) throw new Error("O notebook não conseguiu falar.");
     if (resposta.headers.get("Content-Type").startsWith("audio/x-wav") && !avisouReserva) {
       avisouReserva = true;
       falar("aviso", "A voz do Gemini não respondeu ou chegou ao limite gratuito. Usei a do Windows.");
     }
-    return contexto.decodeAudioData(await resposta.arrayBuffer());
+    const som = await resposta.arrayBuffer();
+    clearTimeout(limite);
+    return contexto.decodeAudioData(som);
   }
 
   function tocar(som) {
@@ -176,14 +185,16 @@ const voz = (() => {
     // O limite gratuito do Gemini conta os pedidos: com ele, pedaços maiores.
     const pedacos = dividir(texto, doNotebook.voz.startsWith("gemini:") ? 500 : 220);
     contexto ||= new AudioContext();
-    contexto.resume();
+    const ligado = Promise.race([contexto.resume(), new Promise((fim) => { setTimeout(fim, 2000); })]);
     let i = 0;
     try {
       // Enquanto toca um pedaço, já pede o próximo.
       let proximo = pedacos.length ? buscar(pedacos[0]) : null;
       for (; i < pedacos.length; i += 1) {
         const som = await proximo;
+        await ligado;
         if (numero !== vez) return;
+        if (contexto.state !== "running") throw new Error("O aparelho não liberou o som.");
         proximo = i + 1 < pedacos.length ? buscar(pedacos[i + 1]) : null;
         proximo?.catch(() => {}); // o erro aparece quando chegar a vez dele
         await tocar(som);
@@ -191,6 +202,12 @@ const voz = (() => {
       }
     } catch {
       if (numero !== vez) return;
+      if (celular) {
+        if (!avisouReserva) falar("aviso", "A voz do Gemini não respondeu ou chegou ao limite gratuito. Usei a do celular.");
+        avisouReserva = true;
+        celular.dizer(pedacos.slice(i).join(" "), numero);
+        return;
+      }
       const reserva = vozDoEdge();
       if (reserva) {
         dizerNoEdge(pedacos.slice(i).join(" "), numero, reserva, () => acabar(numero));
@@ -228,27 +245,32 @@ const voz = (() => {
   const api = {
     aoMudar() {},
     podeOuvir: () => (celular ? celular.podeOuvir() : Boolean(Reconhecimento) && isSecureContext),
-    podeFalar: () => (celular ? celular.podeFalar() : Boolean(doNotebook.vozes.length || natural() || vozDoEdge())),
+    podeFalar: () => (celular ? emprestada() || celular.podeFalar() : Boolean(doNotebook.vozes.length || natural() || vozDoEdge())),
     podeEscolher: () => podeEscolher,
     parar,
 
     // Pergunta ao notebook quais vozes ele tem. Também o deixa pronto para falar.
     async preparar() {
-      if (celular || SOZINHO || !acesso) return;
-      doNotebook = await chamar("/api/vozes").catch(() => doNotebook);
+      if (SOZINHO || !acesso) return;
+      doNotebook = await chamar(celular ? "/api/vozes/celular" : "/api/vozes").catch(() => doNotebook);
       api.aoMudar();
     },
 
-    vozes: () => (celular ? batizar(JSON.parse(celular.vozes?.() || "[]")) : [
+    vozes: () => (celular ? [...doNotebook.vozes, ...batizar(JSON.parse(celular.vozes?.() || "[]"))] : [
       ...doNotebook.vozes,
       ...homensDoEdge().map((uma) => ({
         id: uma.voiceURI, nome: uma.name.replace(/^Microsoft | Online.*$/g, ""), internet: true,
       })),
     ]),
-    emUso: () => (celular ? celular.vozEmUso?.() : natural()?.voiceURI || doNotebook.voz),
+    emUso: () => (emprestada() ? doNotebook.voz : celular ? celular.vozEmUso?.() : natural()?.voiceURI || doNotebook.voz),
 
     async escolher(id) {
-      if (celular) return celular.escolherVoz(id);
+      if (celular) {
+        const doGemini = doNotebook.vozes.some((uma) => uma.id === id);
+        if (!doGemini) celular.escolherVoz(id);
+        doNotebook.voz = doGemini ? id : "";
+        return !SOZINHO ? chamar("/api/voz", { voz: id, celular: true }).catch(() => {}) : undefined;
+      }
       if (homensDoEdge().some((uma) => uma.voiceURI === id)) return localStorage.setItem("voz natural", id);
       localStorage.removeItem("voz natural");
       doNotebook.voz = id;
@@ -270,7 +292,10 @@ const voz = (() => {
       terminar = fim;
       // Endereços e símbolos soam mal quando lidos em voz alta.
       const limpo = texto.replace(/https?:\/\/\S+/g, "o endereço na tela").replace(/[*_#`[\]|]/g, " ").trim();
-      if (celular) celular.dizer(limpo, vez);
+      if (emprestada()) {
+        celular.manterAcesa?.();
+        dizerNoNotebook(limpo, vez);
+      } else if (celular) celular.dizer(limpo, vez);
       else if (natural()) {
         const esta = vez;
         dizerNoEdge(limpo, esta, natural(), () => dizerNoNotebook(limpo, esta));

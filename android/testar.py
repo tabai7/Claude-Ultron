@@ -32,6 +32,7 @@ sys.path.insert(0, str(RAIZ))
 # Só funciona depois da linha acima, que mostra onde eles estão.
 import assinar
 import celular
+import voz_gemini
 
 
 def adb(*comando):
@@ -623,14 +624,51 @@ def usou_voz(nome):
     return f"VOZ: pt-br-x-abc-{nome}" in registro
 
 
+def botoes_de_voz():
+    return [n for n in elementos() if n.get("class", "").endswith("RadioButton")]
+
+
+def testar_voz_do_gemini(botao, nome):
+    lidos, sem_limite = RAIZ / "lidos.txt", RAIZ / "sem_limite"
+    lidos.unlink(missing_ok=True)
+    adb("logcat", "-c")
+    tocar(botao)
+    esperar_que(lidos.exists, "não pediu a voz do Gemini ao notebook")
+    assert lidos.read_text(encoding="utf-8").startswith(f"{nome}: Eu sou o Ultron")
+    time.sleep(4)
+    assert "LEU:" not in adb("logcat", "-d", "-s", "AltoFalante").decode(), (
+        "falou com a voz do celular em vez da do Gemini"
+    )
+    sem_limite.touch()
+    tocar(botao)
+    esperar_que(lambda: leu("Eu sou o Ultron"), "sem o Gemini, ficou mudo")
+    sem_limite.unlink()
+    lidos.unlink()
+    esperar_que(lambda: not falas_guardadas(), "a leitura não terminou")
+    adb("logcat", "-c")
+    print("ok: fala com a voz do Gemini e, no limite, com a do celular")
+
+
 def testar_escolha_da_voz():
     tocar(esperar("Voz", tipo="Button"))
-    esperar("Pela internet")
+    # As do Gemini vêm primeiro e são emprestadas pelo notebook.
+    esperar("Dirigidas para soar")
     foto("4-escolher-voz")
+    testar_voz_do_gemini(botoes_de_voz()[0], next(iter(voz_gemini.VOZES)))
+    # A lista pode ser maior que a tela: vai até o fim dela.
+    x1, y1, _, y2 = map(int, re.findall(r"\d+", botoes_de_voz()[0].get("bounds")))
+    meio = (y1 + y2) // 2
+    adb(
+        "shell",
+        "input",
+        "swipe",
+        *map(str, (x1 + 200, meio, x1 + 200, meio - 900, 300)),
+    )
+    time.sleep(2)
+    esperar("Pela internet")
+    foto("4-escolher-voz-fim")
     assert "Vega" not in textos(), "ofereceu a voz de mulher"
-    adb("logcat", "-c")
-    vozes = [n for n in elementos() if n.get("class", "").endswith("RadioButton")]
-    assert len(vozes) == 2, vozes
+    vozes = botoes_de_voz()[-2:]
     tocar(vozes[0])
     esperar_que(lambda: usou_voz("local"), "não falou com a voz do celular")
     assert not usou_voz("network"), "usou a internet sem você escolher"

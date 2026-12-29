@@ -19,3 +19,5 @@ __pycache__/
 android/pronto/
 bateria_fraca
 baixados.txt
+lidos.txt
+sem_limite

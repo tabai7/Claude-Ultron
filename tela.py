@@ -383,6 +383,10 @@ class Atendente(BaseHTTPRequestHandler):
             if self.autorizado():
                 with closing(banco.abrir()) as dados:
                     self.responder(200, locutor.listar(dados))
+        elif self.path == "/api/vozes/celular":
+            if self.autorizado():
+                with closing(banco.abrir()) as dados:
+                    self.responder(200, locutor.listar_do_celular(dados))
         elif self.path == "/ultron.apk":
             if self.autorizado():
                 self.entregar_aplicativo()
@@ -455,10 +459,12 @@ class Atendente(BaseHTTPRequestHandler):
             elif self.path == "/api/chave":
                 self.enviar_chave()
             elif self.path == "/api/falar":
-                self.falar(str(dados["texto"]))
+                self.falar(str(dados["texto"]), dados.get("celular") is True)
             elif self.path == "/api/voz":
                 with closing(banco.abrir()) as guardados:
-                    locutor.escolher(guardados, str(dados["voz"])[:300])
+                    locutor.escolher(
+                        guardados, str(dados["voz"])[:300], dados.get("celular") is True
+                    )
                 self.responder(200, {"ok": True})
             elif self.path == "/api/permissao":
                 valeu = self.assistente.responder_pedido(dados["id"], dados["autorizo"])
@@ -479,14 +485,17 @@ class Atendente(BaseHTTPRequestHandler):
             self.assistente.ocupado.release()
         self.responder(200, {"chave": chave})
 
-    def falar(self, texto):
+    def falar(self, texto, celular):
         """Devolve o som de um pedaço da resposta, para a página tocar."""
         if not 0 < len(texto) <= locutor.PEDACO_DO_GEMINI:
             raise ValueError
         inicio = time.monotonic()
         try:
             with closing(banco.abrir()) as dados:
-                som, reserva = locutor.ler(dados, texto)
+                if celular:
+                    som, reserva = locutor.ler_para_o_celular(dados, texto), False
+                else:
+                    som, reserva = locutor.ler(dados, texto)
             contar_tempo("Voz", inicio)
         except locutor.SemVoz as erro:
             self.responder(503, {"erro": str(erro)})

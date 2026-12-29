@@ -237,8 +237,37 @@ def listar(dados):
     return {"vozes": todas, "voz": escolhida}
 
 
-def escolher(dados, voz):
-    resumo.guardar_ajuste(dados, "voz", voz)
+def escolher(dados, voz, celular=False):
+    resumo.guardar_ajuste(dados, "voz do celular" if celular else "voz", voz)
+
+
+def listar_do_celular(dados):
+    """As vozes que o notebook empresta ao celular e qual está em uso lá.
+
+    Sem uma escolha feita no celular, vale a do notebook. O texto fica vazio quando quem
+    fala é o próprio Android.
+    """
+    igual = resumo.ler_ajuste(dados, "voz", "")
+    escolhida = resumo.ler_ajuste(dados, "voz do celular", igual)
+    return {
+        "vozes": [
+            {"id": codigo, "nome": nome, "grupo": "gemini"}
+            for codigo, nome in vozes_do_gemini.items()
+        ],
+        "voz": escolhida if escolhida in vozes_do_gemini else "",
+    }
+
+
+def ler_para_o_celular(dados, texto):
+    """Só a voz do Gemini. Se ela falhar, quem assume é a voz do próprio celular."""
+    voz = listar_do_celular(dados)["voz"]
+    if not voz:
+        raise SemVoz("O celular está com a voz dele.")
+    try:
+        return ler_no_gemini(texto, voz)
+    except SemVoz as erro:
+        print(f"A voz do Gemini falhou: {erro}")
+        raise
 
 
 def ler(dados, texto):
@@ -248,16 +277,20 @@ def ler(dados, texto):
     return gerar(texto, resumo.ler_ajuste(dados, "voz", ""))
 
 
+def ler_no_gemini(texto, voz):
+    if (texto, voz) in guardados:
+        return guardados[texto, voz]
+    som = metalizar(gemini.ler(texto, voz.partition(":")[2]), GRAVE_DO_GEMINI)
+    if texto in REPETIDAS:
+        guardados[texto, voz] = som
+    return som
+
+
 def gerar(texto, voz):
     if voz not in vozes_do_gemini:
         return leitor.ler(texto, voz), False
-    if (texto, voz) in guardados:
-        return guardados[texto, voz], False
     try:
-        som = metalizar(gemini.ler(texto, voz.partition(":")[2]), GRAVE_DO_GEMINI)
-        if texto in REPETIDAS:
-            guardados[texto, voz] = som
-        return som, False
+        return ler_no_gemini(texto, voz), False
     except SemVoz as erro:
         print(f"A voz do Gemini falhou: {erro}")
         return leitor.ler(texto), True
