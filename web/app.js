@@ -93,6 +93,18 @@ function irPara(lugar) {
   $("falas").lastElementChild?.scrollIntoView({ block: "end" });
 }
 
+// Só as marcas que podem aparecer: da ponta de um lado até a ponta do outro.
+function marcasDoDisco(lugares) {
+  let d = "";
+  for (let graus = -28; graus < lugares * PASSO + 16; graus += 1.25) {
+    const [x, y] = [Math.sin(graus * Math.PI / 180), -Math.cos(graus * Math.PI / 180)];
+    d += `M${(x * 480).toFixed(1)} ${(y * 480).toFixed(1)}L${(x * 472).toFixed(1)} ${(y * 472).toFixed(1)}`;
+  }
+  const marcas = aneis.criar("svg", { viewBox: "-480 -480 960 960", "aria-hidden": "true" });
+  marcas.append(aneis.criar("path", { d }));
+  return marcas;
+}
+
 function montarDisco() {
   const nomes = Object.keys(LUGARES);
   $("roda").replaceChildren(...nomes.map((nome, i) => {
@@ -106,7 +118,7 @@ function montarDisco() {
     }
     botao.onclick = () => irPara(nome);
     return botao;
-  }));
+  }), marcasDoDisco(nomes.length));
   // Arrastar gira o disco, e ele para no lugar mais perto.
   let inicio = null;
   let puxou = 0;

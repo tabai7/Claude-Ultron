@@ -223,13 +223,14 @@ h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; 
 
   /* O disco: a beirada de uma roda enorme. O centro dela fica bem abaixo da tela. */
   #disco { grid-area: 3 / 1; position: relative; margin: 0 calc(-1 * var(--margem)); overflow: hidden; touch-action: none; }
-  /* As beiradas somem cobertas pela cor do fundo. Recortar (mask) uma roda deste tamanho,
-     a cada quadro da animação, travaria um celular simples. */
+  /* As beiradas somem cobertas pela cor do fundo. Pintar ou recortar a roda
+     inteira, que é enorme, travou um Android simulado. */
   #disco::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--fundo), transparent 22% 78%, var(--fundo)); }
   #disco::before { content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 1.15rem; background: var(--tom); z-index: 1; }
   #roda { --raio: 30rem; position: absolute; left: 50%; top: .55rem; width: calc(2 * var(--raio)); height: calc(2 * var(--raio)); margin-left: calc(-1 * var(--raio)); rotate: var(--volta, 0deg); transition: rotate .55s cubic-bezier(.2, .8, .3, 1); }
   .puxando #roda { transition: none; }
-  #roda::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, var(--fundo) calc(100% - 9px), transparent calc(100% - 8px)), repeating-conic-gradient(from -.05deg, rgb(243 238 232 / .42) 0 .1deg, transparent 0 1.3deg); }
+  #roda svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #roda path { stroke: var(--texto); stroke-opacity: .42; }
   #roda button { position: absolute; left: 50%; top: 50%; min-height: 3.4rem; padding: 0 .7rem; white-space: nowrap; transform: translate(-50%, -50%) rotate(var(--angulo)) translateY(calc(2.9rem - var(--raio))); }
   #roda button[aria-current] { color: var(--texto); font-size: 1.15rem; }
 }
