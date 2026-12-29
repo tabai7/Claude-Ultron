@@ -9,6 +9,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 from ctypes import wintypes
 from pathlib import Path
 
@@ -20,6 +21,7 @@ PROIBIDA = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
 ANO_1601 = (
     11_644_473_600  # segundos entre o começo da contagem do Windows e a do Python
 )
+TENTATIVAS, ESPERA = 5, 0.3  # segundos entre uma e outra
 CAMINHO_MAXIMO = 250  # letras: acima disso, a Lixeira pode recusar
 
 
@@ -71,9 +73,18 @@ def listar(desde=0):
     if lugar is None:
         return itens
     for ficha in lugar.glob("$I*"):
-        with contextlib.suppress(OSError, struct.error):
-            if ficha.stat().st_mtime >= desde and conteudo(ficha).exists():
-                itens.append((ficha, *ler_ficha(ficha.read_bytes())))
+        for vez in range(TENTATIVAS):
+            try:
+                if ficha.stat().st_mtime >= desde and conteudo(ficha).exists():
+                    itens.append((ficha, *ler_ficha(ficha.read_bytes())))
+            except FileNotFoundError:
+                pass  # saiu da Lixeira agora mesmo
+            except (OSError, struct.error):
+                # Recém-criada, ela pode estar presa no antivírus ou pela metade.
+                if vez < TENTATIVAS - 1:
+                    time.sleep(ESPERA)
+                    continue
+            break
     return itens
 
 
@@ -139,4 +150,8 @@ def guardar(caminho):
 def chegou(caminho, desde):
     """Confere se o arquivo está mesmo na Lixeira."""
     nome = str(caminho).lower()
-    return any(str(origem).lower() == nome for *_, origem in listar(desde - 5))
+    for _ in range(TENTATIVAS):
+        if any(str(origem).lower() == nome for *_, origem in listar(desde - 5)):
+            return True
+        time.sleep(ESPERA)
+    return False

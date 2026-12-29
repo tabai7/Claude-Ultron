@@ -105,7 +105,14 @@ jobs:
           inicio = time.time()
           assert lixeira.guardar(alvo) and not alvo.exists()
           assert lixeira.chegou(alvo, inicio), lixeira.listar()
-          (item,) = [um for um in lixeira.listar() if um[3] == alvo]
+          for vez in range(20):
+              itens = lixeira.listar()
+              iguais = [um for um in itens if um[3] == alvo]
+              if len(iguais) != 1:
+                  fichas = [(um.name, um.stat().st_size, lixeira.conteudo(um).exists())
+                            for um in lixeira.pasta().glob("$I*")]
+                  raise SystemExit(f"vez {vez}: {itens} {fichas}")
+          (item,) = iguais
           print(item)
           assert item[1] == 5000 and abs(item[2] - inicio) < 60
           assert not lixeira.guardar(downloads / "nao existe.exe")

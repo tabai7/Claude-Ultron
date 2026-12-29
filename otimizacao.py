@@ -232,6 +232,9 @@ def temporarios():
                 continue
             caminho = Path(item.path)
             if not papeis and importante(caminho) and item.is_file():
+                # Um .txt solto é quase sempre de um programa: fica, mas não vira aviso.
+                if downloads.PASTAS.get(caminho.suffix.lower()) == "Documentos":
+                    continue
                 papeis = [(quanto, caminho)]
             if papeis:
                 escritos += papeis

@@ -175,6 +175,7 @@ class TesteTemporarios(Casa):
         self.recente(self.criar("Temp/em_uso/log.txt"))
         self.criar("Temp/anexo/trabalho.docx")
         self.criar("Temp/foto.jpg")
+        self.criar("Temp/registro.txt")
         fora = self.criar("fora/meu.dat")
         with contextlib.suppress(OSError):
             (self.temp / "atalho").symlink_to(fora.parent, True)
@@ -188,11 +189,13 @@ class TesteTemporarios(Casa):
                 "Temp/em_uso/log.txt",
                 "Temp/anexo/trabalho.docx",
                 "Temp/foto.jpg",
+                "Temp/registro.txt",
             },
         )
         self.assertTrue(fora.exists())
         self.assertIn("trabalho.docx", texto)
         self.assertIn("foto.jpg", texto)
+        self.assertNotIn("registro.txt", texto)
         self.assertIn("Liberei 5 MB", curto)
         self.assertIn("arquivos importantes", curto)
 
@@ -339,7 +342,24 @@ class TesteSemana(Casa):
             self.assertTrue(resumo.automacao(self.banco, "otimização"), frase)
 
 
-class TesteLixeira(unittest.TestCase):
+class TesteLixeira(Pasta):
+    def test_tenta_de_novo_se_a_ficha_estiver_presa(self):
+        origem = Path("C:/a.exe")
+        dados = struct.pack("<qqqi", 2, 5, 0, 9) + (str(origem) + "\0").encode(
+            "utf-16-le"
+        )
+        (self.pasta / "$Ix.exe").write_bytes(dados)
+        (self.pasta / "$Rx.exe").write_bytes(b"x" * 5)
+        self.trocar(lixeira, "pasta", lambda: self.pasta)
+        self.trocar(lixeira, "ESPERA", 0)
+        presa = [PermissionError, PermissionError, dados]
+        with mock.patch.object(Path, "read_bytes", side_effect=presa):
+            self.assertEqual([um[3] for um in lixeira.listar()], [origem])
+        self.assertTrue(lixeira.chegou(origem, 0))
+        self.assertFalse(lixeira.chegou(Path("C:/b.exe"), 0))
+        self.assertTrue(lixeira.apagar(self.pasta / "$Ix.exe"))
+        self.assertEqual(list(self.pasta.iterdir()), [])
+
     def test_le_a_ficha(self):
         origem = "C:\\Users\\Ana\\férias.jpg"
         quando = int((1_800_000_000 + lixeira.ANO_1601) * 10_000_000)
