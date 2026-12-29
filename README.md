@@ -384,7 +384,7 @@ Pelo aplicativo, a partir da versão 8, peça por texto ou voz:
 | "abre o Wi-Fi do celular" | Abre a tela certa das configurações |
 
 O Ultron nunca liga nem envia mensagens sozinho. As mensagens lidas aparecem só na tela do
-celular: não vão para o notebook nem para o Gemini. Ele só conhece o que chegou como
+celular: não vão para o notebook nem para o Gemini e, por isso, não são lidas em voz alta. Ele só conhece o que chegou como
 notificação, guarda por até 24 horas e esquece ao reiniciar o celular: conversas antigas não
 aparecem. Os pedidos valem para o celular de onde você está falando.
 

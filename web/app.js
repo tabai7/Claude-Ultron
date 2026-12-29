@@ -493,7 +493,8 @@ async function cumprir(ordem) {
     ? await pegarFoto(ordem).catch(() => "Não consegui abrir essa foto.")
     : window.Aparelho.fazer(JSON.stringify(ordem)) || ordem.frase;
   falar("aviso", recado);
-  return recado;
+  // A voz pode passar pelo notebook e pela internet: o texto das mensagens não vai para ela.
+  return ["mensagens", "notificacoes"].includes(ordem.acao) ? "Veja na tela do celular." : recado;
 }
 
 // Devolve false se a mensagem não chegou, para quem chamou poder guardar o texto.
