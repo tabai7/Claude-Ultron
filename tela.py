@@ -514,7 +514,7 @@ class Atendente(BaseHTTPRequestHandler):
                 self.responder(200 if valeu else 409, {"valeu": valeu})
             else:
                 self.responder(404, {"erro": "Não encontrado."})
-        except (ValueError, KeyError, TypeError, AttributeError):
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
             self.responder(400, {"erro": "Pedido inválido."})
 
     def enviar_chave(self):

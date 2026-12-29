@@ -8,6 +8,7 @@ código próprio: se a conexão cair no meio e ela vier de novo, não é feita d
 import hashlib
 import json
 import re
+import sqlite3
 from datetime import date, datetime, timedelta
 
 import agenda
@@ -21,6 +22,14 @@ CONCLUIDAS = 40  # quantas das últimas o celular leva, para poder reabrir
 DIAS = 7  # quantos dias de agenda o celular leva com ele
 MUDANCAS = 500  # por entrega
 TEXTO_MAXIMO = 4000
+ESTRAGADA = (  # os erros que uma mudança mal escrita pode causar
+    ValueError,
+    KeyError,
+    TypeError,
+    AttributeError,
+    OverflowError,
+    sqlite3.Error,
+)
 
 
 def criar_tabela(banco):
@@ -104,7 +113,10 @@ def receber(banco, mudancas):
         anotar(banco, codigo)
         try:
             problema = fazer(banco, mudanca)
-        except (ValueError, KeyError, TypeError, AttributeError):
+        except sqlite3.OperationalError:
+            raise  # O banco está ocupado ou sem espaço: o celular tenta de novo.
+        except ESTRAGADA:
+            # Se ela parasse a entrega, as outras mudanças nunca mais chegariam.
             problema = "Uma mudança do celular veio com um formato que não entendi."
         banco.commit()
         if problema:
@@ -147,7 +159,9 @@ def texto_de(valor):
 def campos_de(mudanca):
     """Confere o prazo, a hora e a repetição, e devolve só os que vieram."""
     campos = {
-        nome: mudanca[nome] for nome in ("prazo", "hora", "repete") if nome in mudanca
+        nome: mudanca[nome] or None
+        for nome in ("prazo", "hora", "repete")
+        if nome in mudanca
     }
     prazo = campos.get("prazo")
     if prazo and date.fromisoformat(prazo).year not in tarefas.ANOS:

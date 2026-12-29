@@ -6,6 +6,7 @@ Usa o Node.js, que roda JavaScript fora do navegador. Sem ele, estes testes são
 import json
 import random
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -270,6 +271,29 @@ class TesteCerebro(unittest.TestCase):
         self.assertEqual(tarefas.listar(self.banco), [])
         with self.assertRaises(ValueError):
             sincronia.receber(self.banco, [{**ruim, "codigo": "x"}])
+
+    def test_uma_mudanca_estragada_nao_segura_as_outras(self):
+        alvos = [{"numero": 2**70}, {"numero": 1e999}, {"codigo": []}]
+        fila = [
+            {"codigo": f"estragada-{n}", "tipo": "concluir", "alvo": alvo}
+            for n, alvo in enumerate(alvos)
+        ]
+        boa = {"tipo": "adicionar", "descricao": "comprar pão"}
+        fila.append({**boa, "codigo": "tarefa-boa", "prazo": 0, "hora": ""})
+        recebidas, feitas, problemas = sincronia.receber(self.banco, fila)
+        self.assertEqual((len(recebidas), feitas, len(problemas)), (4, 1, 3))
+        (guardada,) = sincronia.espelho(self.banco)["tarefas"]
+        self.assertEqual((guardada["prazo"], guardada["hora"]), (None, None))
+
+    def test_o_banco_ocupado_nao_perde_a_mudanca(self):
+        ocupado = mock.patch.object(
+            sincronia, "fazer", side_effect=sqlite3.OperationalError
+        )
+        mudanca = {"codigo": "tarefa-boa", "tipo": "adicionar", "descricao": "pão"}
+        with ocupado, self.assertRaises(sqlite3.OperationalError):
+            sincronia.receber(self.banco, [mudanca])
+        self.banco.rollback()  # como ao fechar o banco, depois do erro
+        self.assertEqual(sincronia.receber(self.banco, [mudanca])[1], 1)
 
     def test_entende_os_mesmos_comandos_sem_barra(self):
         frases = [
