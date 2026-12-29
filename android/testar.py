@@ -122,6 +122,9 @@ def esperar(procurado, tipo="", segundos=40):
                 adb("shell", "input", "keyevent", "HOME")
                 time.sleep(2)
                 adb("shell", "am", "start", "-W", "-n", "app.ultron/.Principal")
+                # Cada olhada liga e desliga o leitor. Um tempo sem olhar deixa a página
+                # montar de novo, do começo, o que mostra a ele.
+                time.sleep(12)
             limite = max(limite, time.time() + 15)
         time.sleep(1)
     foto("falha")
