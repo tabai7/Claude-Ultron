@@ -26,7 +26,7 @@ from personalidade import NOME
 REPOSITORIO = "tabai7/Claude-Ultron"
 RAMO = "claude/sleepy-feynman-jdg7oo"  # onde ficam as versões novas
 PASTA = Path(__file__).parent
-ESPERA = 600  # segundos, para a internet lenta conseguir baixar as bibliotecas
+ESPERA = 1200  # segundos: a internet ou o notebook podem estar lentos
 PESSOAIS = {".env", "dados.db", "copias", ".venv", "versao_anterior"}
 
 

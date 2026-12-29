@@ -42,6 +42,8 @@ class Base(unittest.TestCase):
         self.addCleanup(arquivo.stop)
         self.banco = banco.abrir()
         self.addCleanup(self.banco.close)
+        # O banco some no fim: esperar o disco a cada mudança só deixaria tudo lento.
+        self.banco.execute("PRAGMA synchronous = OFF")
         self.pedidos, self.autoriza = [], True
 
     def comando(self, texto):

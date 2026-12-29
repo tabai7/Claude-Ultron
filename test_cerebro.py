@@ -86,6 +86,8 @@ class TesteCerebro(unittest.TestCase):
     def abrir(self, nome):
         dados = banco.abrir(self.pasta / nome)
         self.addCleanup(dados.close)
+        # O banco some no fim: esperar o disco a cada mudança só deixaria tudo lento.
+        dados.execute("PRAGMA synchronous = OFF")
         return dados
 
     def celular(self, mensagens, **dados):
