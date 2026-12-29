@@ -117,6 +117,11 @@ def esperar(procurado, tipo="", segundos=40):
         if do_ultron and vezes < 3 and time.time() > limite - segundos / 2:
             vezes += 1
             reler_tela()
+            if vezes > 1 and nos[-1].get("class", "").endswith("WebView"):
+                # A página inteira faltou: sai e volta ao aplicativo, que continua igual.
+                adb("shell", "input", "keyevent", "HOME")
+                time.sleep(2)
+                adb("shell", "am", "start", "-W", "-n", "app.ultron/.Principal")
             limite = max(limite, time.time() + 15)
         time.sleep(1)
     foto("falha")
