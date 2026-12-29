@@ -9,9 +9,10 @@
   --fundo: #060608;
   --texto: #f3eee8;
   --fraco: #a39c94;
-  --linha: rgb(243 238 232 / .2);
+  --linha: rgb(243 238 232 / .17);
   --alerta: #ff6d57;
-  --margem: clamp(1.1rem, 2.4vw, 2.4rem);
+  --hoje: #ffc27a;
+  --margem: clamp(1.5rem, 2.6vw, 2.6rem);
 }
 body { --tom: #ffa24a; transition: --tom .7s; }
 body[data-estado=ouvindo] { --tom: #ffe6bd; }
@@ -22,106 +23,209 @@ body[data-estado=desligado] { --tom: #9a9a9e; }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; }
-body { margin: 0; background: var(--fundo); color: var(--texto); font: 400 17px/1.45 Barlow, "Segoe UI", Roboto, sans-serif; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font: 400 17px/1.5 Barlow, "Segoe UI", Roboto, sans-serif; }
 h1, h2, p, ul { margin: 0; padding: 0; font-weight: 400; }
+ul { list-style: none; }
 button, input, textarea { font: inherit; color: inherit; border-radius: 0; }
-
-/* Camadas: holograma no fundo, fios no meio e textos na frente. */
-#nucleo, #fios { position: fixed; inset: 0; width: 100%; height: 100%; }
-#fios { pointer-events: none; }
-#palco { position: fixed; visibility: hidden; left: 46%; top: 50%; width: min(52vw, 94vh); aspect-ratio: 1; translate: -50% -50%; }
-/* A bola do meio é tocável. Ela fica na frente da área vazia da conversa. */
-#toque { position: fixed; z-index: 1; left: 46%; top: 50%; width: min(25vw, 45vh); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; cursor: pointer; touch-action: pan-y; }
-.app, .entrada { position: relative; }
-
-button { cursor: pointer; min-height: 44px; padding: 0 .2rem; background: none; border: 0; color: var(--fraco); transition: color .15s; }
+button { cursor: pointer; min-height: 48px; padding: 0; background: none; border: 0; color: var(--fraco); text-align: left; transition: color .15s; }
 button:hover, button:focus-visible { color: var(--texto); }
 button:focus-visible { outline: 1px solid var(--tom); outline-offset: 3px; }
 .principal { color: var(--tom); font-weight: 600; }
-input, textarea { display: block; width: 100%; min-height: 44px; padding: .6rem 0; background: none; border: 0; border-bottom: 1px solid var(--linha); outline: 0; transition: border-color .2s; }
+input, textarea { display: block; width: 100%; min-height: 48px; padding: .7rem 0; background: none; border: 0; border-bottom: 1px solid var(--linha); outline: 0; transition: border-color .2s; }
 input:focus, textarea:focus { border-color: var(--tom); }
 ::placeholder { color: var(--fraco); opacity: 1; }
 textarea { resize: none; field-sizing: content; max-height: 8.5rem; }
 .oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .falas, #tarefas, pre { scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
 
-.app { height: 100%; padding: var(--margem); display: grid; grid-template: auto minmax(0, 1fr) / 16.5rem minmax(0, 1fr) minmax(19rem, 27%); }
-header { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 1.6rem; }
-header > div:first-child { margin-right: auto; }
-.as-vezes { display: contents; }
-h1 { font-size: 2.6rem; font-weight: 300; line-height: .9; margin-left: -.04em; }
-#estado { color: var(--tom); margin-top: .5rem; }
-.relogio { text-align: right; }
-time { display: block; font-size: 2.6rem; font-weight: 300; line-height: .9; font-variant-numeric: tabular-nums; }
-#data { color: var(--fraco); margin-top: .5rem; }
-#ver-tarefas { display: none; }
-#total { color: var(--tom); font-weight: 600; }
+/* ------------------------------------------------- o holograma, os anéis e os fios */
 
-aside { grid-column: 1; display: flex; flex-direction: column; min-height: 0; padding-top: 2.6rem; }
-#tarefas { list-style: none; overflow-y: auto; scrollbar-width: none; }
-#tarefas li { display: grid; grid-template-columns: 2.1rem 1fr; padding-bottom: .55rem; margin-bottom: .75rem; overflow-wrap: anywhere; line-height: 1.25; }
-#tarefas small { display: block; font-size: .88rem; color: var(--fraco); margin-top: .15rem; }
-#tarefas .HOJE { color: #ffc27a; }
-#tarefas .ATRASADA { color: var(--alerta); }
-.marcar { min-height: 0; align-self: stretch; padding: .22rem 0 0; display: grid; place-items: start; }
-.marcar::before { content: ""; width: 13px; height: 13px; border: 1px solid var(--tom); border-radius: 50%; transition: box-shadow .15s; }
-.marcar:hover::before, .marcar:focus-visible::before { box-shadow: inset 0 0 0 7px var(--tom); }
-#vazio, #guardado, .nota, .entrada label { color: var(--fraco); }
-#nova { margin-top: auto; padding-top: 1rem; display: grid; grid-template-columns: 1fr auto; gap: .9rem; }
-#nova button { opacity: 0; transition: opacity .2s; }
-#nova:focus-within button { opacity: 1; }
-#guardado { font-size: .88rem; padding-top: .7rem; }
+/* Camadas: holograma no fundo, depois os fios, os anéis e, na frente, os textos. */
+#nucleo, #fios { position: fixed; inset: 0; width: 100%; height: 100%; }
+#fios, #palco { pointer-events: none; }
+/* Em --apaga: onde o holograma começa e termina de sumir, e para que lado (x, y). Ele
+   nunca disputa com a leitura. */
+#palco { position: fixed; aspect-ratio: 1; translate: -50% -50%; left: 40%; top: 51%; width: min(42vw, 80vh); --apaga: .58 .7 1 0; }
+#toque { position: absolute; inset: 26%; border-radius: 50%; cursor: pointer; pointer-events: auto; touch-action: pan-y; }
+.app { position: relative; height: 100%; pointer-events: none; }
+/* O espaço vazio de um lugar não pode cobrir o globo, que é tocável. */
+:is(header, #disco, .app > :is(main, aside, section) > *) { pointer-events: auto; }
 
-/* Cada tarefa é sublinhada por um fio que segue até o holograma. */
+#aneis { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#aneis > g { transition: opacity .6s .25s; }
+#aneis :is(circle, path) { fill: none; stroke: var(--tom); vector-effect: none; }
+.marcas circle { stroke: var(--texto) !important; opacity: .3; }
+#aneis text { fill: var(--fraco); font-size: calc(13px * var(--unidade, .5)); text-anchor: middle; dominant-baseline: central; }
+.passado { stroke-width: .5; opacity: .8; }
+#aneis .hora { fill: var(--texto); paint-order: stroke; stroke: var(--fundo); stroke-width: 5; font-size: calc(17px * var(--unidade, .5)); font-variant-numeric: tabular-nums; }
+.agora path { stroke: var(--texto) !important; stroke-width: 1; }
+#aneis .marcados circle { fill: var(--tom); stroke: var(--fundo); stroke-width: 1.2; transition: r .2s; }
+#aneis .marcados .HOJE { fill: var(--hoje); }
+#aneis .marcados .ATRASADA { fill: var(--alerta); }
+#aneis .marcados .aceso { r: 3.4px; }
+.medidas path { stroke-width: 1.7; }
+.medidas .trilho { stroke: var(--linha) !important; stroke-width: .5; }
+#aneis .medidas .ALERTA { stroke: var(--alerta); }
+
+/* As medidas ficam ao lado dos arcos, em volta do globo. */
+#leituras li { position: absolute; translate: 0 -50%; }
+#leituras li:nth-child(1) { left: 94.3%; top: 22.6%; }
+#leituras li:nth-child(2) { left: 101.7%; top: 50%; }
+#leituras li:nth-child(3) { left: 97%; top: 79%; }
+#leituras li > * { display: block; pointer-events: auto; white-space: nowrap; line-height: 1.25; color: var(--fraco); padding: .3rem .9rem; }
+#leituras b { display: block; font-size: 2rem; font-weight: 300; line-height: 1.05; color: var(--texto); font-variant-numeric: tabular-nums; }
+#leituras span { color: var(--texto); }
+#leituras small { display: block; font-size: .88rem; }
+#leituras [data-situacao=ALERTA] b { color: var(--alerta); }
+#leituras button:is(:hover, :focus-visible) b { color: var(--tom); }
+
+/* Um fio sublinha cada tarefa e segue até o holograma. */
 #fios path { fill: none; stroke: var(--linha); transition: stroke .2s; }
 #fios circle { fill: var(--tom); }
-#fios :is(.ATRASADA, .ALERTA) path { stroke: var(--alerta); stroke-opacity: .7; }
-#fios :is(.ATRASADA, .ALERTA) circle { fill: var(--alerta); }
-#fios:not(.prontos) path { stroke-dasharray: 1; animation: puxar 1s .5s both cubic-bezier(.3, 0, .2, 1); }
-#fios:not(.prontos) circle { animation: acender .3s 1.3s both; }
-#fios .HOJE path { stroke: #ffc27a; stroke-opacity: .55; }
+#fios .ATRASADA path { stroke: var(--alerta); stroke-opacity: .7; }
+#fios .ATRASADA circle { fill: var(--alerta); }
+#fios .HOJE path { stroke: var(--hoje); stroke-opacity: .55; }
 #fios .aceso path { stroke: var(--texto); stroke-opacity: 1; }
-[data-estado=permissao] #fios { opacity: .25; }
+#fios:not(.prontos) path { stroke-dasharray: 1; animation: puxar .9s .45s both cubic-bezier(.3, 0, .2, 1); }
+#fios:not(.prontos) circle { animation: chegar .3s 1.2s both; }
 
-main { grid-column: 3; display: flex; flex-direction: column; min-height: 0; padding-top: 1.6rem; }
-#leituras { list-style: none; }
-#leituras li > * { width: 100%; min-height: 44px; padding: .2rem 0; display: flex; align-items: baseline; gap: .6rem; text-align: left; color: var(--fraco); }
-#leituras small { flex: 1; font-size: .88rem; }
-#leituras span { color: var(--texto); }
-#leituras b { font-size: 1.5rem; font-weight: 300; color: var(--texto); font-variant-numeric: tabular-nums; }
-#leituras [data-situacao=ALERTA] b { color: var(--alerta); }
-#leituras button:is(:hover, :focus-visible) * { color: var(--tom); }
+/* --------------------------------------------------------------- textos e listas */
 
-/* Antes da primeira mensagem, no lugar da conversa. */
-.falas:empty, .falas:not(:empty) + #inicio { display: none; }
-#inicio { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; padding-bottom: 1rem; }
-#saudacao { margin-top: auto; white-space: pre-line; }
-#sugestoes { display: flex; flex-direction: column; align-items: flex-start; padding-top: .7rem; }
-#sugestoes button { padding: 0; }
+h1 { font-size: 2.7rem; font-weight: 300; line-height: .9; margin-left: -.04em; }
+#estado { color: var(--tom); }
+#data, #vazio, #guardado, .nota, .entrada label { color: var(--fraco); }
+#total { color: var(--tom); font-weight: 600; }
 
-.falas { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .7rem; padding-bottom: 1.3rem; mask-image: linear-gradient(transparent, #000 5rem); }
-.falas::before { content: ""; margin-top: auto; min-height: 4rem; }
+.falas { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .8rem; padding-bottom: 1.6rem; mask-image: linear-gradient(transparent, #000 3rem); }
+.falas::before { content: ""; margin-top: auto; min-height: 3rem; }
 .fala { white-space: pre-wrap; overflow-wrap: anywhere; }
-.minha { color: var(--fraco); margin-top: 1.1rem; }
-.resposta { font-size: 1.3rem; font-weight: 300; line-height: 1.36; animation: revelar .8s; }
-.aviso { font-size: .95rem; color: var(--tom); }
+.minha { color: var(--fraco); margin-top: 1.9rem; }
+.resposta, #saudacao { font-size: 1.4rem; font-weight: 300; line-height: 1.4; }
+.resposta { animation: revelar .8s; }
+.aviso { color: var(--tom); }
 .pensando { color: var(--tom); }
-.desfazer { min-height: 44px; margin-left: 1rem; text-decoration: underline; text-underline-offset: .25em; }
-#formulario { display: grid; grid-template-columns: 1fr auto auto; gap: 1rem; align-items: end; }
+.desfazer { margin-left: 1rem; text-decoration: underline; text-underline-offset: .25em; }
+.minha canvas { display: block; max-height: 9rem; max-width: 60%; margin-bottom: .5rem; }
+.falas:empty, .falas:not(:empty) + #vago { display: none; }
+#vago { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 1.6rem; }
+#saudacao { white-space: pre-line; text-wrap: balance; animation: revelar 1s .5s backwards; }
+#sugestoes { padding-top: 1rem; }
+#sugestoes button { display: block; }
+
+#formulario { flex: none; display: grid; grid-template-columns: 1fr auto auto; gap: 1.2rem; align-items: end; }
 #anexo { grid-column: 1 / -1; display: flex; align-items: center; gap: 1rem; color: var(--fraco); font-size: .95rem; line-height: 1.3; }
 #anexo p { flex: 1; }
 #anexo canvas { height: 64px; border-left: 2px solid var(--tom); }
-.minha canvas { display: block; max-height: 9rem; max-width: 60%; margin-bottom: .5rem; }
 .ocupado #formulario :is(.principal:not(.parar), #foto) { opacity: .35; }
+
+#tarefas { overflow-y: auto; scrollbar-width: none; }
+#tarefas li { display: grid; grid-template-columns: 2.3rem 1fr; padding-bottom: .8rem; margin-bottom: 1.1rem; overflow-wrap: anywhere; line-height: 1.3; }
+#tarefas small { display: block; font-size: .92rem; color: var(--fraco); margin-top: .25rem; }
+#tarefas .HOJE { color: var(--hoje); }
+#tarefas .ATRASADA { color: var(--alerta); }
+.marcar { min-height: 0; align-self: stretch; padding: .25rem 0 0; display: grid; place-items: start; }
+.marcar::before { content: ""; width: 14px; height: 14px; border: 1px solid var(--tom); border-radius: 50%; transition: box-shadow .15s; }
+.marcar:hover::before, .marcar:focus-visible::before { box-shadow: inset 0 0 0 7px var(--tom); }
+#nova { display: grid; grid-template-columns: 1fr auto; gap: 1rem; }
+
+/* ------------------------------------------------------ a tela larga, do notebook */
+
+@media (min-width: 1001px) {
+  .app { padding: var(--margem); display: grid; grid-template: auto minmax(0, 1fr) auto / 15.5rem minmax(0, 1fr) minmax(18rem, 26vw); }
+  header { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto auto; column-gap: 2rem; align-items: baseline; }
+  #estado { grid-area: 2 / 1; margin-top: .4rem; }
+  .as-vezes { display: flex; gap: 1.6rem; }
+  .as-vezes button { min-height: 0; }
+  #data { grid-area: 1 / 3; }
+  #painel { grid-area: 2 / 1 / 3; display: flex; flex-direction: column; min-height: 0; justify-content: center; gap: .4rem; padding: 2rem 0; }
+  #nova button { opacity: 0; transition: opacity .2s; }
+  #nova:focus-within button { opacity: 1; }
+  #conversa { grid-area: 2 / 3 / 4; display: flex; flex-direction: column; min-height: 0; }
+  #ajustes { grid-area: 3 / 1 / 4 / 3; display: flex; align-items: baseline; gap: 1.6rem; font-size: .92rem; }
+  #ajustes button { min-height: 0; }
+  #ajustes b { font-weight: 400; }
+  #ajustes small, #acoes, #disco { display: none; }
+  /* O holograma encolhe um pouco para a contagem não passar atrás do texto. */
+  [data-estado=permissao] #palco { width: min(40vw, 78vh); }
+}
+
+/* --------------------------------- celular e janelas estreitas: um assunto por vez */
+
+@media (max-width: 1000px) {
+  body { font-size: 18px; }
+  .app { padding: var(--margem) var(--margem) 0; display: grid; grid-template: auto minmax(0, 1fr) 6.2rem / minmax(0, 1fr); }
+  header { display: grid; grid-template-columns: auto 1fr; align-items: baseline; }
+  h1 { font-size: 1.7rem; }
+  #estado { text-align: right; }
+  .as-vezes { grid-column: 1 / -1; display: flex; gap: 1.6rem; }
+  #data, .hora { display: none; }
+  .app > :is(main, aside, section) { grid-area: 2 / 1; display: none; flex-direction: column; min-height: 0; animation: chegar .5s .15s both; }
+
+  /* Início: o globo, o anel do dia e a última coisa que ele disse. */
+  #palco { left: 50%; top: 35%; width: min(94vw, 52vh); --apaga: .56 .64 0 1; }
+  [data-lugar=inicio] :is(#conversa, #vago) { display: flex; }
+  [data-lugar=inicio] #conversa { padding-top: 48vh; }
+  [data-lugar=inicio] :is(.fala:has(~ .minha), #sugestoes, #foto) { display: none; }
+  [data-lugar=inicio] .minha { flex: none; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [data-lugar=inicio] #formulario { grid-template-columns: 1fr auto; }
+  #formulario, #nova { margin-bottom: 1.1rem; }
+  [data-lugar=inicio] .falas { mask-image: none; gap: .4rem; padding-bottom: .8rem; }
+  [data-lugar=inicio] :is(.falas::before, #vago::before) { min-height: 0; }
+
+  /* Conversa: o globo sobe e dá todo o espaço ao texto. */
+  [data-lugar=conversa] #conversa { display: flex; padding-top: 21vh; }
+  [data-lugar=conversa] #palco { top: 19%; width: min(56vw, 30vh); --apaga: .24 .32 0 1; }
+  [data-lugar=conversa] #toque { inset: 10%; }
+
+  /* Tarefas: ele vai para a direita, e os fios das tarefas chegam até lá. */
+  [data-lugar=tarefas] #painel { display: flex; padding-top: 3.4rem; }
+  [data-lugar=tarefas] #palco { left: 116%; top: 47%; width: 108vw; --apaga: -.88 -.68 -1 0; }
+  [data-lugar=tarefas] #tarefas { width: 74%; }
+  #nova { margin-top: auto; padding-top: 1rem; }
+
+  /* Notebook: ele vai para a esquerda, e as medidas ficam em volta. */
+  [data-lugar=notebook] #acoes { display: flex; padding-top: 52vh; }
+  [data-lugar=notebook] #palco { left: -8%; top: 36%; width: min(100vw, 54vh); --apaga: .5 .62 0 1; }
+
+  /* Ajustes: ele fica embaixo, longe da lista. */
+  [data-lugar=ajustes] #ajustes { display: flex; padding-top: 3.4rem; }
+  [data-lugar=ajustes] #palco { left: 92%; top: 66%; width: 88vw; --apaga: -.6 -.46 0 -1; }
+  :is(#ajustes, #acoes) button { border-bottom: 1px solid var(--linha); padding: clamp(.4rem, 1.9vh, 1.05rem) 0; color: var(--texto); }
+  #ajustes b { display: block; font-weight: 400; font-size: 1.25rem; }
+  #ajustes small { font-size: .95rem; color: var(--fraco); }
+  #guardado { padding-top: 1.4rem; font-size: .95rem; }
+
+  body:not([data-lugar=inicio]) .dia, body:not([data-lugar=notebook]) .medidas { opacity: 0; transition-delay: 0s; }
+  body:not([data-lugar=notebook]) #leituras, body:not([data-lugar=tarefas]) #fios { display: none; }
+  body:not([data-lugar=inicio], [data-lugar=conversa]) #toque { display: none; }
+  #leituras { animation: chegar .5s .5s both; }
+  #leituras b { font-size: 2.5rem; }
+  #leituras small { font-size: .95rem; }
+
+  [data-estado=permissao] #palco { left: 50%; top: 32%; width: min(88vw, 46vh); --apaga: .6 .7 0 1; }
+
+  /* O disco: a beirada de uma roda enorme. O centro dela fica bem abaixo da tela. */
+  #disco { grid-area: 3 / 1; position: relative; margin: 0 calc(-1 * var(--margem)); overflow: hidden; touch-action: none; mask-image: linear-gradient(90deg, transparent, #000 22% 78%, transparent); }
+  #disco::before { content: ""; position: absolute; left: 50%; top: 0; width: 1px; height: 1.15rem; background: var(--tom); z-index: 1; }
+  #roda { --raio: 30rem; position: absolute; left: 50%; top: .55rem; width: calc(2 * var(--raio)); height: calc(2 * var(--raio)); margin-left: calc(-1 * var(--raio)); rotate: var(--volta, 0deg); transition: rotate .55s cubic-bezier(.2, .8, .3, 1); }
+  .puxando #roda { transition: none; }
+  #roda::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from -.05deg, rgb(243 238 232 / .42) 0 .1deg, transparent 0 1.3deg); mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); }
+  #roda button { position: absolute; left: 50%; top: 50%; min-height: 3.4rem; padding: 0 .7rem; white-space: nowrap; transform: translate(-50%, -50%) rotate(var(--angulo)) translateY(calc(2.9rem - var(--raio))); }
+  #roda button[aria-current] { color: var(--texto); font-size: 1.15rem; }
+}
+/* Com o teclado do celular aberto, o texto fica com todo o espaço. */
+@media (max-width: 1000px) and (max-height: 520px) {
+  #nucleo, #palco, #disco, #fios { display: none !important; }
+  .app { grid-template-rows: auto minmax(0, 1fr); padding-bottom: .6rem; }
+  .app > :is(main, aside, section) { padding-top: .6rem !important; }
+}
+
+/* ------------------------------------------------- permissão e as páginas de ajustes */
 
 /* O pedido de permissão: o holograma vira um alvo com a contagem em volta. */
 dialog { position: fixed; inset: 0 var(--margem) 0 auto; margin: auto 0; width: min(27rem, 34vw); height: fit-content; max-height: none; padding: 1.4rem 0 0; overflow: visible; border: 0; background: none; color: var(--texto); --tom: var(--alerta); }
 dialog::before { content: ""; position: absolute; top: 0; right: 0; left: -7vw; height: 1px; background: var(--alerta); transform-origin: left; }
 dialog::backdrop { background: none; }
-/* O holograma encolhe um pouco para a contagem não passar atrás do texto. */
-@media (min-width: 1001px) { [data-estado=permissao] #palco { left: 44%; width: min(45vw, 88vh); } }
-main, .relogio { transition: opacity .3s; }
-[data-estado=permissao] :is(.app main, .relogio) { opacity: 0; }
 dialog[open] { animation: chegar .35s both; }
 dialog[open]::before { animation: esticar .45s both; }
 h2 { color: var(--alerta); }
@@ -132,93 +236,58 @@ pre { margin: 0 0 1rem; max-height: 34vh; overflow: auto; white-space: pre-wrap;
 /* Um pedido longo só pode ser autorizado depois de lido até o fim. */
 #falta-ler { color: var(--alerta); border-top: 1px solid var(--linha); padding: .6rem 0; }
 #autorizar:disabled { opacity: .35; }
-/* O painel do aplicativo do celular. */
-#limites, #painel-voz { --tom: inherit; }
-#limites::before, #painel-voz::before { background: var(--tom); }
-#limites h2, #painel-voz h2 { color: var(--tom); }
-#nucleo { transition: opacity .3s; }
-body:has(#painel-voz[open]) #nucleo { opacity: .25; }
-#painel-voz .rolar { max-height: 62vh; overflow-y: auto; margin: .4rem 0; }
-#painel-voz label { display: flex; align-items: center; gap: .8rem; min-height: 44px; cursor: pointer; }
-#painel-voz h3 { margin-top: .9rem; color: var(--fraco); font-weight: 400; font-size: .95rem; }
-#painel-voz p { color: var(--fraco); font-size: .95rem; line-height: 1.3; padding: .4rem 0; }
-#painel-voz input { accent-color: var(--tom); flex: none; width: 1.2rem; height: 1.2rem; padding: 0; margin: 0; }
-#lista-limites { list-style: none; max-height: 62vh; overflow-y: auto; margin: .4rem 0; outline: none; }
-#lista-limites li { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1.2rem; padding: .9rem 0; border-bottom: 1px solid var(--linha); }
-#lista-limites strong { grid-column: 1; font-weight: 400; font-size: 1.15rem; }
-#lista-limites p { grid-column: 1; color: var(--fraco); font-size: .95rem; line-height: 1.3; }
-#lista-limites button { grid-column: 2; grid-row: 1 / span 2; }
-#lista-limites input { grid-column: 1 / -1; grid-row: 3; }
-body:has(:is(#limites, #painel-voz)[open]) :is(.app main, .relogio) { opacity: 0; }
-/* O globo continua ali, mas sem atrapalhar a leitura. */
-body:has(:is(#limites, #painel-voz)[open]) #nucleo { opacity: .25; }
 .botoes { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: 1.4rem; }
-.botoes button { min-height: 52px; color: var(--texto); border: 1px solid var(--linha); }
+.botoes button { min-height: 54px; text-align: center; color: var(--texto); border: 1px solid var(--linha); }
 .botoes button:hover { border-color: var(--texto); }
 .botoes .principal { background: var(--alerta); border-color: var(--alerta); color: #160604; }
+.app > *, #leituras, #fios { transition: opacity .3s; }
+[data-estado=permissao] :is(.app > :not(header), .as-vezes, #data, #leituras, #aneis > g) { opacity: 0; }
+[data-estado=permissao] #fios { opacity: .25; }
 
-.entrada { height: 100%; max-width: 22rem; margin: 0 auto; padding: var(--margem); display: flex; flex-direction: column; justify-content: flex-end; gap: .3rem; }
+#limites, #painel-voz { --tom: inherit; }
+:is(#limites, #painel-voz)::before { background: var(--tom); }
+:is(#limites, #painel-voz) h2 { color: var(--tom); }
+:is(#lista-limites, #painel-voz .rolar) { max-height: 62vh; overflow-y: auto; margin: .4rem 0; outline: none; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
+#painel-voz label { display: flex; align-items: center; gap: .9rem; min-height: 50px; cursor: pointer; }
+#painel-voz h3 { margin: 1.4rem 0 0; color: var(--fraco); font-weight: 400; font-size: .95rem; }
+#painel-voz p { color: var(--fraco); font-size: .95rem; line-height: 1.35; padding: .4rem 0; }
+#painel-voz input { accent-color: var(--tom); flex: none; width: 1.2rem; height: 1.2rem; min-height: 0; padding: 0; margin: 0; }
+#lista-limites li { display: grid; grid-template-columns: 1fr auto; gap: .2rem 1.4rem; padding: 1.2rem 0; border-bottom: 1px solid var(--linha); }
+#lista-limites strong { grid-column: 1; font-weight: 400; font-size: 1.15rem; }
+#lista-limites p { grid-column: 1; color: var(--fraco); font-size: .95rem; line-height: 1.35; }
+#lista-limites button { grid-column: 2; grid-row: 1 / span 2; }
+#lista-limites input { grid-column: 1 / -1; grid-row: 3; }
+#nucleo { transition: opacity .3s; }
+/* O globo continua ali, mas sem atrapalhar a leitura. */
+body:has(:is(#limites, #painel-voz)[open]) #nucleo { opacity: .25; }
+body:has(:is(#limites, #painel-voz)[open]) :is(#conversa, #data, #leituras, #aneis) { opacity: 0; }
+
+.entrada { position: relative; height: 100%; max-width: 24rem; margin: 0 auto; padding: var(--margem); display: flex; flex-direction: column; justify-content: flex-end; gap: .3rem; }
 .entrada h1 { font-size: 3.4rem; margin-bottom: 1.4rem; }
 .entrada p { color: var(--alerta); min-height: 3em; }
 .entrada .principal { align-self: flex-start; margin-top: .6rem; }
-body:has(.entrada:not([hidden])) #palco { left: 50%; top: 34%; width: min(84vw, 56vh); }
+body:has(.entrada:not([hidden])) #palco { left: 50%; top: 34%; width: min(84vw, 56vh); --apaga: .52 .64 0 1; }
+body:has(.entrada:not([hidden])) :is(#aneis, #leituras) { display: none; }
 
-@keyframes chegar { from { opacity: 0; translate: 0 10px; } }
+@media (max-width: 1000px) {
+  dialog { inset: auto var(--margem) var(--margem); margin: 0; width: auto; }
+  dialog::before { left: 0; }
+  .pedido { font-size: 1.5rem; }
+  pre { max-height: 20vh; }
+  /* Estas páginas ocupam a tela toda, com espaço para cada item. */
+  #limites[open], #painel-voz[open] { inset: 0; width: 100%; max-width: none; height: 100%; padding: calc(var(--margem) + .2rem) var(--margem) var(--margem); display: flex; flex-direction: column; background: rgb(6 6 8 / .88); }
+  :is(#limites, #painel-voz)::before { display: none; }
+  :is(#limites, #painel-voz) h2 { font-size: 1.7rem; font-weight: 300; line-height: 1; padding-bottom: .8rem; }
+  :is(#lista-limites, #painel-voz .rolar) { flex: 1; max-height: none; }
+  :is(#limites, #painel-voz) > button { flex: none; color: var(--texto); }
+}
+
+@keyframes chegar { from { opacity: 0; } }
 /* O texto é projetado de cima para baixo, com a borda macia. */
 @keyframes revelar {
   from { mask: linear-gradient(#000 60%, transparent) top / 100% 0 no-repeat; }
   to { mask: linear-gradient(#000 60%, transparent) top / 100% 170% no-repeat; }
 }
 @keyframes puxar { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes acender { from { opacity: 0; } }
 @keyframes esticar { from { transform: scaleX(0); } }
-
-/* Celular e janelas estreitas: o holograma em cima e a conversa embaixo. */
-@media (max-width: 1000px) {
-  #palco { left: 50%; top: 32%; width: min(104vw, 56vh); }
-  #toque { left: 50%; top: 32%; width: min(50vw, 27vh); }
-  .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
-  h1, time { font-size: 2.1rem; }
-  header { gap: 0 1rem; flex-wrap: wrap; position: relative; }
-  header button { margin-top: -5px; padding: 0; }
-  .relogio { display: none; }
-  #ver-tarefas { display: block; color: var(--texto); }
-  aside { display: none; }
-  main { grid-column: 1; padding-top: 34vh; }
-  .falas { mask-image: linear-gradient(transparent, #000 2rem); }
-  .falas::before { min-height: 1.5rem; }
-  #fios { display: none; }
-  /* Na tela pequena, as três leituras cabem em uma linha e dão lugar à conversa. */
-  #leituras { order: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid var(--linha); padding: .5rem 0; }
-  main:has(.falas:not(:empty)) #leituras { display: none; }
-  #leituras li > * { flex-flow: column-reverse; gap: 0; padding: 0; }
-  #leituras small { display: none; }
-  #leituras span { color: var(--fraco); font-size: .95rem; }
-  #formulario { order: 2; }
-  #tarefas li { border-bottom: 1px solid var(--linha); padding-bottom: .8rem; }
-  .marcar { min-height: 44px; }
-  #nova button { opacity: 1; }
-  /* Na autorização, os botões do alto não podem ser usados, e a contagem precisa do lugar. */
-  [data-estado=permissao] header button { visibility: hidden; }
-  [data-estado=permissao] #palco { top: 35%; width: min(90vw, 48vh); }
-  @media (max-width: 600px) {
-    /* Um estado comprido não pode empurrar os botões do alto para outra linha. */
-    #estado { width: 0; white-space: nowrap; }
-    .as-vezes { display: flex; gap: 1rem; position: absolute; right: 0; top: 2rem; }
-  }
-  .com-tarefas #toque { display: none; }
-  .com-tarefas #palco { left: 100%; top: 22%; }
-  .com-tarefas #nucleo { opacity: .4; }
-  .com-tarefas aside { display: flex; }
-  .com-tarefas main { display: none; }
-  dialog { inset: auto var(--margem) var(--margem); margin: 0; width: auto; }
-  dialog::before { left: 0; }
-  .pedido { font-size: 1.45rem; }
-  pre { max-height: 20vh; }
-}
-/* Com o teclado do celular aberto, a conversa fica com todo o espaço. */
-@media (max-width: 1000px) and (max-height: 520px) {
-  #nucleo, #palco { display: none; }
-  main { padding-top: 0; }
-}
 @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } }

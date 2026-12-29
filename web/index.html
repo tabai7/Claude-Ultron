@@ -8,18 +8,23 @@
   <link rel="icon" href="icone.svg">
   <link rel="stylesheet" href="estilo.css">
   <script src="nucleo.js" defer></script>
+  <script src="aneis.js" defer></script>
   <script src="voz.js" defer></script>
   <script src="app.js" defer></script>
   <script src="limites.js" defer></script>
   <script src="timbre.js" defer></script>
 </head>
-<body data-estado="espera">
+<body data-estado="espera" data-lugar="inicio">
   <!-- O holograma ocupa a tela toda; o "palco" diz onde fica o centro dele. -->
   <canvas id="nucleo" aria-hidden="true"></canvas>
-  <div id="palco" aria-hidden="true"></div>
   <svg id="fios" aria-hidden="true"></svg>
-  <!-- Tocar no holograma é o mesmo que tocar em "Falar". -->
-  <div id="toque" aria-hidden="true" hidden></div>
+  <div id="palco">
+    <!-- O anel do dia e as medidas do notebook, desenhados em aneis.js. -->
+    <svg id="aneis" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+    <!-- Tocar no holograma é o mesmo que tocar em "Falar". -->
+    <div id="toque" aria-hidden="true" hidden></div>
+    <ul id="leituras" aria-label="Notebook"></ul>
+  </div>
 
   <form id="entrada" class="entrada" hidden>
     <h1 data-nome>Ultron</h1>
@@ -31,43 +36,22 @@
 
   <div id="app" class="app" hidden>
     <header>
-      <div>
-        <h1 data-nome>Ultron</h1>
-        <p id="estado" role="status">Em espera</p>
-      </div>
-      <!-- Só aparecem quando fazem falta. No celular, ficam na linha do estado. -->
+      <h1 data-nome>Ultron</h1>
+      <p id="estado" role="status">Em espera</p>
+      <!-- Só aparecem quando fazem falta. -->
       <div class="as-vezes">
         <button id="reconectar" class="principal" hidden>Reconectar</button>
         <button id="atualizar" class="principal" hidden>Atualizar aplicativo</button>
         <button id="avisos" hidden>Ativar avisos</button>
       </div>
-      <button id="abrir-limites" hidden>Sem limites</button>
-      <button id="voz" hidden>Voz</button>
-      <button id="ver-tarefas" aria-expanded="false" aria-controls="painel">Tarefas <b id="total"></b></button>
-      <div class="relogio">
-        <time id="hora"></time>
-        <p id="data"></p>
-      </div>
+      <p id="data"></p>
     </header>
 
-    <aside id="painel" aria-label="Tarefas">
-      <ul id="tarefas"></ul>
-      <p id="vazio">Nenhuma tarefa pendente.</p>
-      <form id="nova">
-        <label class="oculto" for="nova-tarefa">Nova tarefa</label>
-        <input id="nova-tarefa" maxlength="300" placeholder="Nova tarefa" autocomplete="off">
-        <button>Adicionar</button>
-      </form>
-      <p id="guardado"></p>
-    </aside>
-
-    <main>
-      <!-- As leituras do notebook. Como as tarefas, elas se ligam ao holograma. -->
-      <ul id="leituras" aria-label="Notebook"></ul>
+    <main id="conversa">
       <div id="falas" class="falas" aria-live="polite"></div>
       <!-- Só aparece enquanto não há conversa. -->
-      <div id="inicio">
-        <p id="saudacao" class="resposta"></p>
+      <div id="vago">
+        <p id="saudacao"></p>
         <div id="sugestoes"></div>
       </div>
       <form id="formulario">
@@ -77,7 +61,7 @@
           <button id="tirar" type="button">Remover</button>
         </div>
         <label class="oculto" for="mensagem">Mensagem</label>
-        <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva um pedido ou ajuda"></textarea>
+        <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva um pedido"></textarea>
         <button id="foto" type="button">Foto</button>
         <input id="arquivo" type="file" accept="image/*" hidden>
         <!-- Só um dos dois aparece: "Falar" com o campo vazio, "Enviar" com texto. -->
@@ -85,6 +69,27 @@
         <button id="enviar" class="principal">Enviar</button>
       </form>
     </main>
+
+    <aside id="painel" aria-label="Tarefas">
+      <ul id="tarefas"></ul>
+      <p id="vazio">Nenhuma tarefa pendente.</p>
+      <form id="nova">
+        <label class="oculto" for="nova-tarefa">Nova tarefa</label>
+        <input id="nova-tarefa" maxlength="300" placeholder="Nova tarefa" autocomplete="off">
+        <button>Adicionar</button>
+      </form>
+    </aside>
+
+    <section id="acoes" aria-label="Pedidos para o notebook"></section>
+
+    <section id="ajustes" aria-label="Ajustes">
+      <button id="abrir-limites" hidden><b>Sem limites</b> <small>O que eu posso fazer neste celular</small></button>
+      <button id="voz" hidden><b>Voz</b> <small>Quem fala, e quando</small></button>
+      <p id="guardado"></p>
+    </section>
+
+    <!-- No celular, um disco leva de um lugar ao outro. A tela larga mostra tudo junto. -->
+    <nav id="disco" aria-label="Lugares"><div id="roda"></div></nav>
   </div>
 
   <dialog id="limites" aria-labelledby="titulo-limites">

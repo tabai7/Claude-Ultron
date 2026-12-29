@@ -138,12 +138,41 @@ def tocar(no):
     time.sleep(1)
 
 
+DISCO = ["Notebook", "Tarefas", "Início", "Conversa", "Ajustes"]
+
+
+def girar_disco(lugar):
+    """Gira o disco até um lugar. Se o nome não couber na tela, passa pelo vizinho."""
+    for _ in range(12):
+        botoes = [n for n in elementos() if n.get("class", "").endswith("Button")]
+        nomes = [
+            (n.get("text") or n.get("content-desc") or "").split(" ")[0] for n in botoes
+        ]
+        visiveis = {um: no for um, no in zip(nomes, botoes, strict=True) if um in DISCO}
+        if visiveis:
+            perto = min(
+                visiveis, key=lambda um: abs(DISCO.index(um) - DISCO.index(lugar))
+            )
+            tocar(visiveis[perto])
+            if perto == lugar:
+                return
+        time.sleep(1)
+    foto("falha")
+    raise SystemExit(f"FALHOU: {lugar} não está no disco")
+
+
+def conversar():
+    """Vai para a conversa, onde ficam o campo e o botão da foto."""
+    if not [n for n in elementos() if n.get("text") == "Foto"]:
+        girar_disco("Conversa")
+
+
 def tocar_no_globo():
     """Toca no meio do holograma, que faz o mesmo que o botão "Falar"."""
     pagina = next(n for n in elementos() if n.get("class", "").endswith("WebView"))
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", pagina.get("bounds")))
     # O lugar do globo vem de "#palco", em estilo.css.
-    ponto = str((x1 + x2) // 2), str(y1 + (y2 - y1) * 32 // 100)
+    ponto = str((x1 + x2) // 2), str(y1 + (y2 - y1) * 35 // 100)
     adb("shell", "input", "tap", *ponto)
     time.sleep(1)
 
@@ -299,6 +328,7 @@ def testar_fotos():
     adb("push", str(FOTOS / "papel.png"), "/sdcard/DCIM/Camera/papel.png")
     procurar = "content call --method scan_volume --uri content://media"
     adb("shell", f"{procurar} --arg external_primary")
+    conversar()
     tocar(esperar("Foto", tipo="Button"))
     esperar("Camera")
     foto("5-escolha")
@@ -312,6 +342,7 @@ def testar_fotos():
     print("ok: enviou uma foto que já estava no celular")
 
     # Uma foto nova, com o aplicativo de câmera do Android.
+    conversar()
     tocar(esperar("Foto", tipo="Button"))
     tocar(esperar("Camera"))
     time.sleep(4)
@@ -323,6 +354,7 @@ def testar_fotos():
 
     # Desistir da escolha não pode deixar o botão preso.
     for _ in range(2):
+        conversar()
         tocar(esperar("Foto", tipo="Button"))
         esperar("Media")
         adb("shell", "input", "keyevent", "BACK")
@@ -339,6 +371,7 @@ def tela_aberta():
 
 def pedir_ao_celular(ordem, resultado, espera_abrir=""):
     """Pede algo ao celular e volta ao Ultron para ler o que ele contou."""
+    conversar()
     tocar(esperar("", tipo="EditText"))
     escrever(f"celular {ordem}")
     tocar(esperar("Enviar", tipo="Button"))
@@ -402,6 +435,7 @@ def testar_ajustes_do_celular():
         ("celular no silencioso", "Falta uma permissão"),
         ("brilho do celular em 40", "Permitir modificar"),
     ):
+        conversar()
         tocar(esperar("", tipo="EditText"))
         escrever(frase)
         tocar(esperar("Enviar", tipo="Button"))
@@ -437,6 +471,7 @@ def testar_ajustes_do_celular():
 def testar_foto_pedida():
     """O Ultron pega a foto, e só a envia depois do seu toque."""
     antes = fotos_recebidas()
+    conversar()
     tocar(esperar("", tipo="EditText"))
     escrever("celular foto camera 1")
     tocar(esperar("Enviar", tipo="Button"))
@@ -484,6 +519,7 @@ def testar_mensagens():
     assert "android.permission.INTERNET" not in permissoes
     print("ok: instalou o Ultron Mensagens pelo notebook, sem acesso à internet")
 
+    conversar()
     tocar(esperar("", tipo="EditText"))
     escrever("mensagens")
     tocar(esperar("Enviar", tipo="Button"))
@@ -605,6 +641,7 @@ def testar_automacoes():
 
 def dizer(texto, resposta):
     """Escreve no aplicativo e espera a resposta."""
+    conversar()
     tocar(esperar("", tipo="EditText"))
     escrever(texto)
     tocar(esperar("Enviar", tipo="Button"))
@@ -615,6 +652,7 @@ def abrir_limites():
     """Tira da frente um aviso que cubra o botão e abre o painel."""
     adb("shell", "input", "swipe", "360", "160", "360", "5", "150")
     time.sleep(1)
+    girar_disco("Ajustes")
     tocar(esperar("Sem limites", tipo="Button"))
 
 
@@ -627,6 +665,7 @@ def testar_sem_nunca_ter_conectado():
     print("ok: funciona sem nunca ter visto o notebook")
 
     # Uma chave falsa, enviada ao Gemini de verdade: ele precisa recusar.
+    girar_disco("Ajustes")
     tocar(esperar("Sem limites", tipo="Button"))
     campos = [n for n in elementos() if n.get("class", "").endswith("EditText")]
     tocar(campos[-1])
@@ -838,6 +877,7 @@ def testar_voz_do_gemini(botao, nome):
 
 
 def testar_escolha_da_voz():
+    girar_disco("Ajustes")
     tocar(esperar("Voz", tipo="Button"))
     # As do Gemini vêm primeiro e são emprestadas pelo notebook.
     esperar("Dirigidas para soar")
@@ -1003,6 +1043,7 @@ def main():
         print("ok: explica quando o serviço de voz está sem o microfone")
         adb("shell", "pm grant app.vozfalsa android.permission.RECORD_AUDIO")
         esperar("Falar", tipo="Button")
+        girar_disco("Início")
         tocar_no_globo()
         esperar("oi ultron")
         esperar("recusou a chave")  # É o que o Gemini responde à chave falsa.
@@ -1016,6 +1057,7 @@ def main():
         # Agora com o reconhecimento do Google. Sem microfone, ele só ouve silêncio, mas
         # precisa aceitar o Ultron e terminar sem travar.
         adb("shell", f"settings put secure voice_recognition_service {VOZ_DO_GOOGLE}")
+        conversar()
         antes = textos()
         tocar(esperar("Falar", tipo="Button"))
         esperar("Falar", tipo="Button")

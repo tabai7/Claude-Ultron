@@ -45,9 +45,14 @@ vermelho quando aguarda a sua autorização, com a contagem em volta.
 - No meio dele há uma rede viva, que cresce enquanto ele pensa.
 - O anel de barras é o som: a sua voz entra nele, e a do Ultron sai.
 - Toque no globo para falar ou parar. Arraste para girar, com o dedo ou com o mouse.
-- Um fio liga cada tarefa a ele e, do outro lado, a memória, a bateria e o disco do
-  notebook. São medidas de verdade: toque em **Memória** ou **Disco** para ver os detalhes.
-  Elas ficam vermelhas com 90% ou mais em uso, ou com 20% de bateria fora da tomada.
+- O anel de fora é o seu dia, com o meio-dia no alto e a meia-noite embaixo. O traço branco
+  é o agora, e cada ponto é uma tarefa com hora para hoje.
+- Um fio liga cada tarefa a ele. Do outro lado, os arcos são a memória, a bateria e o disco
+  do notebook. São medidas de verdade: toque em **Memória** ou **Disco** para ver os
+  detalhes. Elas ficam vermelhas com 90% ou mais em uso, ou com 20% de bateria fora da tomada.
+- No celular, há um assunto por vez. Gire o disco de baixo, ou toque em um nome, para ir a
+  **Notebook**, **Tarefas**, **Início**, **Conversa** ou **Ajustes**. "Sem limites" e "Voz"
+  ficam em Ajustes, e o botão **Foto**, em Conversa.
 - A régua em volta do globo acende até o tanto de memória em uso.
 
 Sem placa de vídeo, ou se ela não der conta, entra sozinho um modo mais leve.
@@ -696,4 +701,5 @@ conversar sem o notebook, no cofre do Android.
 - [x] 23. Partida leve: menos programas em segundo plano e mais memória livre
 - [x] 24. Janelas, ajustes e todos os arquivos do notebook; volume, brilho, fotos e mensagens
   do celular
-- [x] 25. Interface nova: rede viva, anel da voz, leituras do notebook e toque no globo
+- [x] 25. Interface nova: rede viva, anéis da voz e do dia, medidas do notebook, toque no globo
+  e um lugar para cada assunto no celular

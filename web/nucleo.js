@@ -22,7 +22,6 @@ const nucleo = (() => {
   const maximo = rapido ? 1 : 0;
   let capricho = maximo; // 1: com o clarão. 0: sem ele. -1: também menos nítido.
   const parado = matchMedia("(prefers-reduced-motion: reduce)");
-  const emPe = matchMedia("(max-width: 1000px)"); // a conversa fica embaixo, não ao lado
   const VOLTA = Math.PI * 2;
 
   // cor é a da máquina, e mente, a da rede. alinhar: 0 deixa cada camada no seu eixo; 1
@@ -240,7 +239,7 @@ const nucleo = (() => {
 
   const VERTICES = `
     attribute vec3 posicao; attribute vec4 dados;
-    uniform mat3 giros[${CAMADAS.length}]; uniform vec2 centro, escala; uniform vec3 fim;
+    uniform mat3 giros[${CAMADAS.length}]; uniform vec2 centro, escala; uniform vec4 apaga;
     uniform float tempo, agito, montagem, resta, ponto, rede, fluxo, memoria, sentido;
     uniform float som[${INSTANTES + 1}];
     varying float forca, tinta;
@@ -278,8 +277,8 @@ const nucleo = (() => {
       if (camada == ${SOM}) forca = brilho * smoothstep(0.01, 0.2, volume) * 0.62;
       if (camada == ${CONTAGEM}) forca = resta < 0.0 ? 0.0 : dados.y * (dados.z < resta ? 0.95 : 0.1);
       // Some aos poucos atrás dos textos, para nunca disputar com a leitura.
-      float lugar = mix(gl_Position.x * 0.5 + 0.5, 0.5 - gl_Position.y * 0.5, fim.z);
-      forca *= mix(1.0, 0.1, smoothstep(fim.x, fim.y, lugar));
+      float lugar = dot(vec2(gl_Position.x * 0.5 + 0.5, 0.5 - gl_Position.y * 0.5), apaga.zw);
+      forca *= mix(1.0, 0.06, smoothstep(apaga.x, apaga.y, lugar));
     }`;
   const CORES = `
     precision mediump float;
@@ -416,8 +415,23 @@ const nucleo = (() => {
       lugarAtual = null;
     }
     const area = palco.getBoundingClientRect();
-    const destino = [area.left + area.width / 2, area.top + area.height / 2, Math.min(area.width, area.height) / 2];
+    // Onde ele some, em estilo.css: começo e fim, e o lado, em x e em y.
+    const apaga = getComputedStyle(palco).getPropertyValue("--apaga").trim().split(/\s+/).map(Number);
+    const destino = [area.left + area.width / 2, area.top + area.height / 2, Math.min(area.width, area.height) / 2, ...apaga];
     lugarAtual = lugarAtual ? lugarAtual.map((v, i) => v + (destino[i] - v) * passo) : destino;
+    moverAneis(destino);
+  }
+
+  // Os anéis são desenhados pela página: aqui, eles acompanham a viagem e a inclinação.
+  const aneis = document.getElementById("aneis");
+  let ultimoGesto = "";
+  function moverAneis([x, y, raio]) {
+    if (!aneis) return;
+    const [ax, ay, a] = lugarAtual;
+    const longe = Math.abs(ax - x) + Math.abs(ay - y) + Math.abs(a - raio) > 0.5;
+    const viagem = longe ? `translate(${(ax - x).toFixed(1)}px, ${(ay - y).toFixed(1)}px) scale(${(a / raio).toFixed(3)}) ` : "";
+    const gesto = `${viagem}perspective(900px) rotateX(${(-olhar.y * 24).toFixed(1)}deg) rotateY(${(olhar.x * 40).toFixed(1)}deg)`;
+    if (gesto !== ultimoGesto) aneis.style.transform = ultimoGesto = gesto;
   }
 
   /** Desenha as formas. "reduzido" vale para a cópia pequena, que vira o clarão. */
@@ -428,13 +442,13 @@ const nucleo = (() => {
       if (i === SOM) return matriz(0, olhar.y * solto, olhar.x * solto);
       return matriz(giros[i], x + (Math.PI / 2 - x) * agora.alinhar + olhar.y * solto, z * solto + olhar.x * solto);
     });
-    const [x, y, raio] = lugarAtual;
+    const [x, y, raio, ...apaga] = lugarAtual;
     const { lugar } = desenho;
     usar(desenho, formasNaPlaca, [["posicao", 3, 0], ["dados", 4, 12]], 28);
     gl.uniformMatrix3fv(lugar.giros, false, matrizes);
     gl.uniform2f(lugar.centro, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
     gl.uniform2f(lugar.escala, (raio * 2) / innerWidth, (raio * 2) / innerHeight);
-    gl.uniform3f(lugar.fim, ...(emPe.matches ? [0.46, 0.6, 1] : [0.56, 0.72, 0]));
+    gl.uniform4f(lugar.apaga, ...apaga);
     gl.uniform1f(lugar.tempo, tempo);
     gl.uniform1f(lugar.fluxo, fluxo);
     gl.uniform1f(lugar.agito, agora.agito + vibracao * 0.07);
