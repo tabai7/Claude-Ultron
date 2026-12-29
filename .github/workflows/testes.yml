@@ -153,11 +153,20 @@ jobs:
           # Programas de mentira com nomes conhecidos: um sem janela e um com janela.
           pasta, sistema = Path(tempfile.mkdtemp()), Path(os.environ["SystemRoot"], "System32")
           shutil.copy(sistema / "PING.EXE", pasta / "Spotify.exe")
-          shutil.copy(sistema / "charmap.exe", pasta / "Discord.exe")
+          # Este tem uma janela minimizada: o usuário ainda está com ele aberto.
+          (pasta / "janela.cs").write_text("""
+          using System.Windows.Forms;
+          class Janela { static void Main() {
+            Application.Run(new Form { Text = "Teste", WindowState = FormWindowState.Minimized });
+          } }""")
+          csc = sistema.parent / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          subprocess.run([csc, "/nologo", "/target:winexe", "/r:System.Windows.Forms.dll",
+                          "/out:Discord.exe", "janela.cs"], cwd=pasta, check=True)
           escondido = [subprocess.Popen([pasta / "Spotify.exe", "-n", "200", "127.0.0.1"],
                        creationflags=0x08000000, stdout=subprocess.DEVNULL) for _ in range(2)]
           aberto = subprocess.Popen([pasta / "Discord.exe"])
           time.sleep(6)
+          assert aberto.poll() is None, "o programa de teste não abriu"
           inicio_ = time.time()
           lista = processos.listar()
           print(f"{len(lista)} processos em {time.time() - inicio_:.2f} s")
@@ -167,7 +176,9 @@ jobs:
           assert grupos["Discord"].janela, "não viu a janela"
           assert grupos["Spotify"].memoria > 100_000
           assert abs(grupos["Discord"].processos[0].nasceu - time.time()) < 60
-          assert not {"lsass.exe", "msmpeng.exe", "csrss.exe"} & {um.nome for um in lista}
+          fecha = [um.nome for um in desempenho.podem_fechar(desempenho.abertos(), [])]
+          print("podem fechar:", fecha)
+          assert "Spotify" in fecha and "Discord" not in fecha
           total, livre = processos.memoria()
           assert 2 * 1024**3 < livre < total
           print("entrou em:", processos.entrou_em(), "agora:", time.time())
