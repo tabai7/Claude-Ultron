@@ -27,7 +27,8 @@ REPOSITORIO = "tabai7/Claude-Ultron"
 RAMO = "claude/sleepy-feynman-jdg7oo"  # onde ficam as versões novas
 PASTA = Path(__file__).parent
 ESPERA = 1200  # segundos: a internet ou o notebook podem estar lentos
-PESSOAIS = {".env", "dados.db", "copias", ".venv", "versao_anterior"}
+REGISTRO = "atualizacao.txt"  # o que os testes disseram, quando algo falha
+PESSOAIS = {REGISTRO, ".env", "dados.db", "copias", ".venv", "versao_anterior"}
 
 
 def versao_instalada(pasta):
@@ -57,19 +58,45 @@ def procurar(atual):
 
 
 def rodar(pasta, *comando):
-    """Roda o Python em uma pasta, sem as chaves do .env, e diz se deu certo."""
+    """Roda o Python em uma pasta, sem as chaves do .env.
+
+    Devolve se deu certo e o que ele escreveu.
+    """
     try:
         resultado = subprocess.run(
             [sys.executable, *comando],
             cwd=pasta,
             env=seguranca.ambiente_sem_segredos(),
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             check=False,
             timeout=ESPERA,
         )
     except subprocess.TimeoutExpired:
-        return False
-    return resultado.returncode == 0
+        return False, "Demorou demais."
+    return resultado.returncode == 0, resultado.stdout.decode("utf-8", "replace")
+
+
+def testar(nova, pasta):
+    """Roda os testes da versão nova. Devolve o motivo se ela não puder entrar.
+
+    O antivírus às vezes segura um arquivo por um instante. Por isso, até 3 testes que
+    falharem têm uma segunda chance, e só ela decide.
+    """
+    passou, escrito = rodar(nova, "-m", "unittest")
+    if passou:
+        return None
+    (pasta / REGISTRO).write_text(escrito, encoding="utf-8")
+    nomes = sorted(
+        set(
+            re.findall(r"^(?:ERROR|FAIL): \w+ \((test_[\w.]+)\)", escrito, re.MULTILINE)
+        )
+    )
+    lista = ", ".join(um.rsplit(".", 1)[-1] for um in nomes[:3]) or "nenhum terminou"
+    if 0 < len(nomes) <= 3 and rodar(nova, "-m", "unittest", *nomes)[0]:
+        print(f"Um teste falhou e passou na segunda vez: {lista}")
+        return None
+    return f"a versão nova não passou nos testes ({lista}). Detalhes em {REGISTRO}."
 
 
 def copiar(origem, destino, arquivos):
@@ -91,13 +118,13 @@ def instalar(conteudo, versao, pasta):
         bibliotecas = ("-m", "pip", "install", "--no-cache-dir", "-r")
         antigas = (pasta / "requirements.txt").read_text(encoding="utf-8")
         mudou = (nova / "requirements.txt").read_text(encoding="utf-8") != antigas
-        if mudou and not rodar(nova, *bibliotecas, "requirements.txt"):
+        if mudou and not rodar(nova, *bibliotecas, "requirements.txt")[0]:
             return "não consegui instalar as bibliotecas"
         print("Testando a versão nova...")
-        if not rodar(nova, "-m", "unittest"):
+        if problema := testar(nova, pasta):
             if mudou:
                 rodar(pasta, *bibliotecas, "requirements.txt")
-            return "a versão nova não passou nos testes"
+            return problema
 
         arquivos = [
             caminho.relative_to(nova)

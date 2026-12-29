@@ -747,7 +747,9 @@ class TesteAtualizacao(unittest.TestCase):
     def ler(self, nome):
         return (self.pasta / nome).read_text(encoding="utf-8")
 
-    def instalar(self, passou=True, **outros):
+    def instalar(self, *respostas, **outros):
+        """Cada resposta é o que o Python devolve em uma chamada. A última se repete."""
+        respostas = list(respostas or [(True, "")])
         arquivos = {
             "versao.txt": self.NOVA,
             "requirements.txt": "biblioteca==1",
@@ -763,7 +765,12 @@ class TesteAtualizacao(unittest.TestCase):
             for nome, texto in arquivos.items():
                 pacote.writestr(f"projeto-{self.NOVA}/{nome}", texto)
         with (
-            mock.patch("atualizar.rodar", return_value=passou) as rodar,
+            mock.patch(
+                "atualizar.rodar",
+                side_effect=lambda *_: (
+                    respostas.pop(0) if len(respostas) > 1 else respostas[0]
+                ),
+            ) as rodar,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             problema = atualizar.instalar(memoria.getvalue(), self.NOVA, self.pasta)
@@ -782,12 +789,49 @@ class TesteAtualizacao(unittest.TestCase):
         self.assertEqual(self.ler("versao_anterior/tela.py"), "antigo")
 
     def test_versao_com_defeito_nao_entra(self):
-        problema, _ = self.instalar(passou=False)
-        self.assertIn("testes", problema)
+        falha = (
+            "FAIL: test_a (test_x.TesteX.test_a) [oi]\n---\nERROR: test_b (test_x.B)\n"
+        )
+        problema, usados = self.instalar((False, falha))
+        self.assertIn("testes (B, test_a)", problema)
+        self.assertEqual(
+            usados[1], ("-m", "unittest", "test_x.B", "test_x.TesteX.test_a")
+        )
+        self.assertIn("FAIL: test_a", self.ler("atualizacao.txt"))
+        # Muitas falhas, ou nenhum teste, não têm segunda chance.
+        muitas = "".join(f"FAIL: t{n} (test_x.T.t{n})\n" for n in range(4))
+        for escrito in (muitas, "SyntaxError"):
+            problema, usados = self.instalar((False, escrito), (True, ""))
+            self.assertIn("testes", problema)
+            self.assertEqual(len(usados), 1)
         problema, _ = self.instalar(**{"versao.txt": "c" * 40})
         self.assertIn("esperado", problema)
         self.assertEqual(self.ler("tela.py"), "antigo")
         self.assertEqual(self.ler("versao.txt"), self.ANTIGA)
+
+    def test_falha_de_um_instante_tem_segunda_chance(self):
+        falha = "ERROR: test_a (test_x.T.test_a)\n"
+        problema, usados = self.instalar((False, falha), (True, ""))
+        self.assertIsNone(problema)
+        self.assertEqual(usados[1], ("-m", "unittest", "test_x.T.test_a"))
+        self.assertEqual(self.ler("tela.py"), "novo")
+
+    def test_roda_testes_de_verdade(self):
+        """Um teste que falha só na primeira vez entra. Um que falha sempre, não."""
+        nova = self.pasta / "nova"
+        nova.mkdir()
+        for corpo, entra in (
+            ("import os; os.path.exists('x') or (open('x', 'w').close(), 1 / 0)", True),
+            ("1 / 0", False),
+        ):
+            (nova / "test_x.py").write_text(
+                "import unittest\nclass T(unittest.TestCase):\n"
+                f"    def test_a(self):\n        {corpo}\n"
+            )
+            with contextlib.redirect_stdout(io.StringIO()) as saida:
+                problema = atualizar.testar(nova, self.pasta)
+            self.assertEqual(problema is None, entra, problema)
+            self.assertIn("test_a", problema or saida.getvalue())
 
     def test_instala_bibliotecas_so_quando_mudam(self):
         _, comandos_usados = self.instalar(**{"requirements.txt": "biblioteca==2"})
