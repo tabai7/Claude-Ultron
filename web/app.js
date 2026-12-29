@@ -70,6 +70,56 @@ function mudarBotao() {
   $("falar").textContent = parar ? "Parar" : "Falar";
   $("falar").classList.toggle("parar", parar);
   $("enviar").hidden = !$("falar").hidden;
+  $("toque").hidden = !(parar || (voz.podeOuvir() && !ocupado));
+}
+
+const contarTarefas = (n) => (n === 1 ? "1 tarefa" : `${n} tarefas`);
+
+// O que aparece antes da primeira mensagem: o seu dia e alguns pedidos para experimentar.
+function mostrarInicio({ tarefas, painel }) {
+  const hora = new Date().getHours();
+  const ola = hora >= 4 && hora < 12 ? "Bom dia" : hora >= 12 && hora < 18 ? "Boa tarde" : "Boa noite";
+  const [atrasadas, hoje] = ["ATRASADA", "HOJE"].map((qual) => tarefas.filter((um) => um.situacao === qual).length);
+  const contas = [hoje && `${contarTarefas(hoje)} para hoje`, atrasadas && `${contarTarefas(atrasadas)} com atraso`];
+  const dia = contas.filter(Boolean).join(" e ") || "Nada para hoje";
+  const texto = [`${ola}.`, painel?.clima && `${painel.clima}.`, `${dia}.`].filter(Boolean).join("\n");
+  if ($("saudacao").textContent !== texto) $("saudacao").textContent = texto;
+  if ($("sugestoes").children.length) return;
+  const pedidos = SOZINHO ? ["Meu dia", "Ajuda"] : ["Meu dia", "Programas abertos", "Acelerar notebook"];
+  $("sugestoes").replaceChildren(...pedidos.map((pedido) => {
+    const botao = document.createElement("button");
+    botao.textContent = pedido;
+    botao.onclick = () => { if (!ocupado) enviarMensagem(pedido); };
+    return botao;
+  }));
+}
+
+// Memória, bateria e disco do notebook, medidos por ele. Sem o notebook, não há o que mostrar.
+function mostrarLeituras(painel) {
+  nucleo.marcarMemoria(painel?.memoria ? painel.memoria / 100 : null);
+  const { memoria, livre, bateria, tomada, disco, espaco } = painel || {};
+  const leituras = [
+    memoria != null && ["Memória", memoria, `${livre} livres`, memoria >= 90, "/desempenho"],
+    bateria != null && ["Bateria", bateria, tomada ? "na tomada" : "fora da tomada", bateria <= 20 && !tomada],
+    disco != null && ["Disco", disco, `${espaco} livres`, disco >= 90, "/armazenamento"],
+  ].filter(Boolean);
+  const retrato = JSON.stringify(leituras);
+  if ($("leituras").dataset.retrato === retrato) return;
+  $("leituras").dataset.retrato = retrato;
+  $("leituras").replaceChildren(...leituras.map(([nome, valor, nota, alerta, comando]) => {
+    const item = document.createElement("li");
+    item.dataset.situacao = alerta ? "ALERTA" : "";
+    const area = document.createElement(comando ? "button" : "div");
+    if (comando) area.onclick = () => enviar(comando);
+    for (const [tipo, texto] of [["span", nome], ["small", nota], ["b", `${valor}%`]]) {
+      const parte = document.createElement(tipo);
+      parte.textContent = texto;
+      area.append(parte, " ");
+    }
+    item.append(area);
+    return item;
+  }));
+  desenharFios();
 }
 
 function mostrarHora() {
@@ -260,37 +310,44 @@ function mostrarTarefas(tarefas) {
   desenharFios();
 }
 
-// Liga cada tarefa à borda do holograma, como as anotações de um projeto.
+// Liga cada tarefa e cada leitura à borda do holograma, como as anotações de um projeto.
 function desenharFios() {
   const criar = (nome, dados) => {
     const forma = document.createElementNS("http://www.w3.org/2000/svg", nome);
     Object.entries(dados).forEach(([campo, valor]) => forma.setAttribute(campo, valor));
     return forma;
   };
-  const lista = $("tarefas").getBoundingClientRect();
   const palco = $("palco").getBoundingClientRect();
   // 0.48 é a borda da casca interna do holograma, desenhada em nucleo.js.
   const [x, y, raio] = [palco.left + palco.width / 2, palco.top + palco.height / 2, palco.width * 0.24];
-  const itens = [...$("tarefas").children].filter((item) => {
-    const base = item.getBoundingClientRect().bottom;
-    return base > lista.top + 10 && base < lista.bottom + 14;
+  const itens = [$("tarefas"), $("leituras")].flatMap((lista) => {
+    const { top, bottom } = lista.getBoundingClientRect();
+    return [...lista.children].filter((item) => {
+      const base = item.getBoundingClientRect().bottom;
+      return base > top + 10 && base < bottom + 14;
+    });
   });
   $("fios").replaceChildren(...itens.map((item) => {
     const area = item.getBoundingClientRect();
     const base = Math.round(area.bottom) - 0.5;
     // Cada fio toca a esfera perto da própria altura e chega a ela em 45 graus.
     const altura = 0.93 * Math.tanh((base - y) / (raio * 1.5));
-    const fim = [x - Math.sqrt(1 - altura ** 2) * raio, y + altura * raio];
-    const dobra = Math.max(area.right, fim[0] - Math.abs(fim[1] - base));
+    // As tarefas chegam pela esquerda; as leituras, pela direita.
+    const lado = item.parentElement === $("tarefas") ? -1 : 1;
+    const [inicio, borda] = lado < 0 ? [area.left, area.right] : [area.right, area.left];
+    const fim = [x + lado * Math.sqrt(1 - altura ** 2) * raio, y + altura * raio];
+    const dobra = -lado * Math.max(-lado * borda, -lado * fim[0] - Math.abs(fim[1] - base));
     const fio = criar("g", { class: item.dataset.situacao });
     fio.append(
-      criar("path", { d: `M${area.left} ${base}H${dobra}L${fim[0]} ${fim[1]}` }),
+      criar("path", { pathLength: 1, d: `M${inicio} ${base}H${dobra}L${fim[0]} ${fim[1]}` }),
       criar("circle", { cx: fim[0], cy: fim[1], r: 2.5 }),
     );
     item.onpointerenter = () => fio.classList.add("aceso");
     item.onpointerleave = () => fio.classList.remove("aceso");
     return fio;
   }));
+  // Só na abertura os fios se desenham aos poucos.
+  if (itens.length) setTimeout(() => $("fios").classList.add("prontos"), 1600);
 }
 
 // Um código ou uma lista grande não cabe inteira. Sem isto, daria para autorizar sem ver.
@@ -460,6 +517,8 @@ async function atualizar() {
     mostrarFalas(estado.falas);
     mostrarAtualizacao(estado.aplicativo);
     mostrarTarefas(estado.tarefas);
+    mostrarLeituras(estado.painel);
+    mostrarInicio(estado);
     mostrarPedido(estado.pedido);
     mudarEstado();
     cuidarDosLembretes(estado.lembretes, estado.tarefas);
@@ -593,6 +652,9 @@ $("falar").onclick = () => {
   else if (!ocupado) ouvir();
 };
 
+// Arrastar gira o holograma. Só um toque curto conta como "Falar".
+$("toque").onclick = () => { if (!nucleo.arrastou()) $("falar").onclick(); };
+
 $("mensagem").onkeydown = (evento) => {
   if (evento.key === "Enter" && !evento.shiftKey && !evento.isComposing) {
     evento.preventDefault();
@@ -639,6 +701,8 @@ $("ver-tarefas").onclick = () => {
 
 $("tarefas").onscroll = desenharFios;
 addEventListener("resize", desenharFios);
+// O campo cresce, as leituras aparecem: o lugar delas muda, e os fios vão junto.
+new ResizeObserver(desenharFios).observe($("leituras"));
 document.fonts.ready.then(desenharFios);
 
 recuperarRascunho();

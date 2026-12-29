@@ -1217,6 +1217,7 @@ Sites, programas, arquivos, modos e som do notebook voltam quando ele voltar. O 
       },
       ocupado: false,
       falas: falas.filter((fala) => fala.id > desde),
+      painel: null, // as leituras são do notebook
       sessao: "celular",
       aplicativo: 0,
       enderecos: [],

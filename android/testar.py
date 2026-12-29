@@ -91,12 +91,12 @@ def textos():
 def reler_tela():
     """Faz o leitor de tela do Android simulado olhar de novo.
 
-    Com a página parada, ele às vezes guarda só um pedaço dela. A tela fica 2 pontos mais
+    Com a página parada, ele às vezes guarda só um pedaço dela. A tela fica um pouco mais
     baixa e volta, o que não recarrega nada. A foto mostra como estava antes disso.
     """
     print("aviso: o leitor de tela pode ter visto só um pedaço; olhando de novo")
     foto_no_registro()
-    adb("shell", "wm", "size", "720x1598")
+    adb("shell", "wm", "size", "720x1560")
     time.sleep(2)
     adb("shell", "wm", "size", "720x1600")
     time.sleep(2)
@@ -106,7 +106,7 @@ def esperar(procurado, tipo="", segundos=40):
     """Espera um texto (ou tipo) aparecer e devolve o elemento."""
     limite = time.time() + segundos
     nos = []
-    releu = False
+    vezes = 0
     while time.time() < limite:
         nos = elementos()
         for no in nos:
@@ -114,8 +114,8 @@ def esperar(procurado, tipo="", segundos=40):
             if procurado in texto and no.get("class", "").endswith(tipo):
                 return no
         do_ultron = any(no.get("package") == "app.ultron" for no in nos)
-        if do_ultron and not releu and time.time() > limite - segundos / 2:
-            releu = True
+        if do_ultron and vezes < 3 and time.time() > limite - segundos / 2:
+            vezes += 1
             reler_tela()
             limite = max(limite, time.time() + 15)
         time.sleep(1)
@@ -135,6 +135,16 @@ def esperar(procurado, tipo="", segundos=40):
 def tocar(no):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", no.get("bounds")))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    time.sleep(1)
+
+
+def tocar_no_globo():
+    """Toca no meio do holograma, que faz o mesmo que o botão "Falar"."""
+    pagina = next(n for n in elementos() if n.get("class", "").endswith("WebView"))
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", pagina.get("bounds")))
+    # O lugar do globo vem de "#palco", em estilo.css.
+    ponto = str((x1 + x2) // 2), str(y1 + (y2 - y1) * 32 // 100)
+    adb("shell", "input", "tap", *ponto)
     time.sleep(1)
 
 
@@ -992,13 +1002,14 @@ def main():
         esperar("Aplicativos, Google, Permissões")
         print("ok: explica quando o serviço de voz está sem o microfone")
         adb("shell", "pm grant app.vozfalsa android.permission.RECORD_AUDIO")
-        tocar(esperar("Falar", tipo="Button"))
+        esperar("Falar", tipo="Button")
+        tocar_no_globo()
         esperar("oi ultron")
         esperar("recusou a chave")  # É o que o Gemini responde à chave falsa.
         esperar_que(lambda: leu("recusou a chave"), "não leu a resposta em voz alta")
         esperar("Falar", tipo="Button")
         foto("4-voz")
-        print("ok: ouviu, respondeu em voz alta e parou depois do silêncio")
+        print("ok: tocou no globo, falou, ouviu a resposta e parou depois do silêncio")
 
         testar_escolha_da_voz()
 

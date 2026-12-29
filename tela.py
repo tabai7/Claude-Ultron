@@ -42,6 +42,7 @@ import conversa
 import copias
 import locutor
 import memorias
+import painel
 import permissoes
 import resumo
 import seguranca
@@ -108,6 +109,7 @@ class Assistente:
         # a resposta sai daqui, sem repetir a ação.
         self.feitas = deque(maxlen=50)
         self.enderecos = []
+        self.painel = painel.Painel()
         # Muda cada vez que o programa abre: é o sinal para as páginas recarregarem.
         self.sessao = secrets.token_hex(8)
 
@@ -290,6 +292,7 @@ class Assistente:
             quantidade = len(memorias.listar(dados))
             lembretes = resumo.com_lembretes(dados)
             em_casa = tarefas.em_casa(dados)
+            leituras = self.painel.ler(dados)
         pedido = self.pedido
         if pedido:
             pedido = {
@@ -304,6 +307,7 @@ class Assistente:
             "tarefas": lista,
             "lembretes": lembretes,
             "em_casa": em_casa,
+            "painel": leituras,
             "memorias": quantidade,
             "copia": copias.data_da_ultima(),
             "pedido": pedido,

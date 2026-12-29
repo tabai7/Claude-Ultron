@@ -18,6 +18,8 @@
   <canvas id="nucleo" aria-hidden="true"></canvas>
   <div id="palco" aria-hidden="true"></div>
   <svg id="fios" aria-hidden="true"></svg>
+  <!-- Tocar no holograma é o mesmo que tocar em "Falar". -->
+  <div id="toque" aria-hidden="true" hidden></div>
 
   <form id="entrada" class="entrada" hidden>
     <h1 data-nome>Ultron</h1>
@@ -33,9 +35,12 @@
         <h1 data-nome>Ultron</h1>
         <p id="estado" role="status">Em espera</p>
       </div>
-      <button id="reconectar" class="principal" hidden>Reconectar</button>
-      <button id="atualizar" class="principal" hidden>Atualizar aplicativo</button>
-      <button id="avisos" hidden>Ativar avisos</button>
+      <!-- Só aparecem quando fazem falta. No celular, ficam na linha do estado. -->
+      <div class="as-vezes">
+        <button id="reconectar" class="principal" hidden>Reconectar</button>
+        <button id="atualizar" class="principal" hidden>Atualizar aplicativo</button>
+        <button id="avisos" hidden>Ativar avisos</button>
+      </div>
       <button id="abrir-limites" hidden>Sem limites</button>
       <button id="voz" hidden>Voz</button>
       <button id="ver-tarefas" aria-expanded="false" aria-controls="painel">Tarefas <b id="total"></b></button>
@@ -57,7 +62,14 @@
     </aside>
 
     <main>
+      <!-- As leituras do notebook. Como as tarefas, elas se ligam ao holograma. -->
+      <ul id="leituras" aria-label="Notebook"></ul>
       <div id="falas" class="falas" aria-live="polite"></div>
+      <!-- Só aparece enquanto não há conversa. -->
+      <div id="inicio">
+        <p id="saudacao" class="resposta"></p>
+        <div id="sugestoes"></div>
+      </div>
       <form id="formulario">
         <div id="anexo" hidden>
           <canvas id="miniatura" role="img" aria-label="Foto escolhida"></canvas>

@@ -40,9 +40,17 @@ Para usar só o terminal, rode `iniciar.bat terminal` (ou `python terminal.py`) 
 digite `sair` para encerrar. No Linux ou macOS, a tela abre com `python tela.py`.
 
 O holograma mostra o estado: âmbar em espera, claro ao ouvir, azul enquanto pensa e
-vermelho quando aguarda a sua autorização, com a contagem em volta. Um fio liga cada
-tarefa a ele.
-Se o computador não tiver placa de vídeo, entra sozinho um modo mais leve.
+vermelho quando aguarda a sua autorização, com a contagem em volta.
+
+- No meio dele há uma rede viva, que cresce enquanto ele pensa.
+- O anel de barras é o som: a sua voz entra nele, e a do Ultron sai.
+- Toque no globo para falar ou parar. Arraste para girar, com o dedo ou com o mouse.
+- Um fio liga cada tarefa a ele e, do outro lado, a memória, a bateria e o disco do
+  notebook. São medidas de verdade: toque em **Memória** ou **Disco** para ver os detalhes.
+  Elas ficam vermelhas com 90% ou mais em uso, ou com 20% de bateria fora da tomada.
+- A régua em volta do globo acende até o tanto de memória em uso.
+
+Sem placa de vídeo, ou se ela não der conta, entra sozinho um modo mais leve.
 
 Se você clicar em "Ativar avisos", a tela também mostra lembretes e as tarefas do dia
 em avisos do Windows. Ela precisa estar aberta para isso.
@@ -688,3 +696,4 @@ conversar sem o notebook, no cofre do Android.
 - [x] 23. Partida leve: menos programas em segundo plano e mais memória livre
 - [x] 24. Janelas, ajustes e todos os arquivos do notebook; volume, brilho, fotos e mensagens
   do celular
+- [x] 25. Interface nova: rede viva, anel da voz, leituras do notebook e toque no globo
