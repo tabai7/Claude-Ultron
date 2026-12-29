@@ -31,6 +31,8 @@ public class Vigia extends JobService {
     private static final long TEMPO_FORA = 20 * 60_000;
     /** Ao entrar no Wi-Fi, a conexão pode levar alguns segundos para funcionar. */
     private static final int TENTATIVAS = 3;
+    /** A próxima olhada demora: um tropeço da rede não pode atrasar um aviso até lá. */
+    private static final int TENTATIVAS_COMUNS = 2;
 
     /** Começa a vigiar, se este celular já estiver ligado a um notebook. */
     static void ligar(Context contexto) {
@@ -68,7 +70,7 @@ public class Vigia extends JobService {
     @Override
     public boolean onStartJob(JobParameters pedido) {
         new Thread(() -> {
-            olhar(pedido.getJobId() == ENTROU_NO_WIFI ? TENTATIVAS : 1);
+            olhar(pedido.getJobId() == ENTROU_NO_WIFI ? TENTATIVAS : TENTATIVAS_COMUNS);
             jobFinished(pedido, false);
         }).start();
         return true;

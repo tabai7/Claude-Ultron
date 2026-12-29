@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -70,6 +71,8 @@ class Notebook {
             }
             return trocar(contexto, endereco, fila, segundos);
         } catch (IOException | GeneralSecurityException | JSONException semResposta) {
+            // Só o tipo do problema: o registro do Android não deve guardar endereços.
+            Log.i("app.ultron", "sem resposta do notebook: " + semResposta.getClass().getSimpleName());
             return false;
         }
     }
