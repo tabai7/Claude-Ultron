@@ -1205,6 +1205,32 @@ class TesteTela(unittest.TestCase):
         ):
             self.assertEqual(self.chamar(caminho)[0], 404)
 
+    def test_a_recusa_chega_inteira(self):
+        """Fechar a conexão sem ler o pedido faria o Windows jogar a resposta fora."""
+        tamanho = 300_000
+        inicio = f"Host: x\r\nContent-Length: {tamanho}\r\n\r\n".encode()
+        for caminho, codigo in (("janela", b"404"), ("mensagem", b"401")):
+            with socket.create_connection(("127.0.0.1", self.porta), 10) as conexao:
+                conexao.sendall(f"POST /api/{caminho} HTTP/1.1\r\n".encode() + inicio)
+                conexao.sendall(b"x" * (tamanho // 2))
+                recebido = conexao.recv(65536)
+                self.assertIn(codigo, recebido.split(b"\r\n")[0])
+                conexao.sendall(b"x" * (tamanho - tamanho // 2))
+                while pedaco := conexao.recv(65536):  # uma conexão cortada daria erro
+                    recebido += pedaco
+                self.assertTrue(recebido.endswith(b"}"))
+
+    def test_quem_nao_envia_o_resto_nao_prende_o_ultron(self):
+        with (
+            mock.patch.object(tela, "ESPERA_DESCARTE", 0.2),
+            socket.create_connection(("127.0.0.1", self.porta), 10) as conexao,
+        ):
+            conexao.sendall(b"POST /api/janela HTTP/1.1\r\nContent-Length: 9\r\n\r\n")
+            recebido = b""
+            while pedaco := conexao.recv(65536):
+                recebido += pedaco
+        self.assertIn(b"404", recebido)
+
     def test_pedidos_estranhos_nao_derrubam(self):
         for dados in ({}, [], {"texto": 5}, {"texto": " "}, {"texto": "x" * 30_000}):
             self.assertEqual(self.chamar("/api/mensagem", dados)[0], 400)

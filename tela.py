@@ -5,6 +5,7 @@ aos pedidos dela. Todo pedido precisa de uma chave de acesso.
 """
 
 import base64
+import contextlib
 import gzip
 import hashlib
 import hmac
@@ -56,6 +57,7 @@ FOTO_MAXIMA = 3_000_000  # a página já envia a foto reduzida
 ESPERA_PERMISSAO = 120  # segundos
 ESPERA_LONGA = 300  # para ler um pedido grande, como um código
 ESPERA_NOVIDADE = 240  # quanto o celular pode esperar, com a ligação aberta
+ESPERA_DESCARTE = 2  # segundos lendo o resto de um pedido recusado
 FILA_MAXIMA = 2_000_000  # letras, na entrega do que o celular fez sozinho
 TENTATIVAS = 5  # senhas erradas por minuto
 
@@ -345,7 +347,8 @@ class Atendente(BaseHTTPRequestHandler):
         if comprimir:
             self.send_header("Content-Encoding", "gzip")
         # O que não foi lido seria confundido com o próximo pedido: fecha a conexão.
-        if self.tem_corpo() and not self.leu_tudo:
+        sobrou = self.tem_corpo() and not self.leu_tudo
+        if sobrou:
             self.send_header("Connection", "close")
         self.leu_tudo = False
         self.send_header("Content-Type", f"{tipo}; charset=utf-8")
@@ -360,6 +363,25 @@ class Atendente(BaseHTTPRequestHandler):
         )
         self.end_headers()
         self.wfile.write(conteudo)
+        if sobrou:
+            self.descartar_corpo()
+
+    def descartar_corpo(self):
+        """Lê e joga fora o resto do pedido recusado, por pouco tempo.
+
+        Se a conexão fechasse antes, o Windows poderia jogar fora a resposta também.
+        """
+        tamanho = self.headers.get("Content-Length", "").strip()
+        falta = int(tamanho) if tamanho.isdecimal() and len(tamanho) < 12 else 0
+        fim = time.monotonic() + ESPERA_DESCARTE
+        with contextlib.suppress(OSError):
+            self.wfile.flush()
+            self.connection.settimeout(ESPERA_DESCARTE)
+            while falta > 0 and time.monotonic() < fim:
+                pedaco = self.rfile.read1(min(falta, 65536))
+                if not pedaco:
+                    break
+                falta -= len(pedaco)
 
     def tem_corpo(self):
         tamanho = self.headers.get("Content-Length", "0").strip()

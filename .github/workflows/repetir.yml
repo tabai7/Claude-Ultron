@@ -26,12 +26,22 @@ jobs:
       - shell: bash
         run: |
           git archive --prefix=x/ -o ../nova.zip HEAD
+          if [ ${{ matrix.copia }} -gt 2 ]; then
+            # Só a parte que falhou, muitas vezes.
+            fim=$((SECONDS + 480)); vez=0
+            while [ $SECONDS -lt $fim ]; do
+              vez=$((vez + 1))
+              if python -m unittest test_assistente.TesteTela > saida.txt 2>&1; then echo "VEZ $vez PASSOU"
+              else echo "VEZ $vez FALHOU"; cat saida.txt; fi
+            done
+            exit 0
+          fi
           python - <<'FIM' 2>&1 | tee ../saida.txt
           import tempfile, time, zipfile
           from pathlib import Path
           import atualizar
           # Igual à atualização: baixa, abre em uma pasta nova e testa logo em seguida.
-          fim = time.time() + 600
+          fim = time.time() + 480
           vez = 0
           while time.time() < fim:
               vez += 1
