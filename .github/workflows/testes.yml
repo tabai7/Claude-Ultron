@@ -221,22 +221,24 @@ jobs:
             Application.Run(f);
           } }""", encoding="utf-8")
           csc = Path(os.environ["SystemRoot"], "Microsoft.NET/Framework64/v4.0.30319/csc.exe")
-          for nome in ("Discord", "Teimoso"):
+          for nome in ("Discord", "Teimoso", "msedge"):
               subprocess.run([csc, "/nologo", "/target:winexe", "/r:System.Windows.Forms.dll",
                               f"/out:{nome}.exe", "janela.cs"], cwd=pasta, check=True)
-          normal = [subprocess.Popen([pasta / "Discord.exe", f"Conversa {n}"]) for n in (1, 2)]
+          # Outro programa também pode ter o nome do Ultron no título.
+          titulos = ("Conversa 1", "Ultron, conversa 2")
+          normal = [subprocess.Popen([pasta / "Discord.exe", um]) for um in titulos]
           teimoso = subprocess.Popen([pasta / "Teimoso.exe", "Texto", "sim"])
-          eu = subprocess.Popen([pasta / "Teimoso.exe", "Ultron"])
+          eu = subprocess.Popen([pasta / "msedge.exe", "Ultron"])  # a tela dele abre no Edge
           bloco = subprocess.Popen(["charmap.exe"])
           time.sleep(6)
           inicio = time.time()
           print(janelas.relatorio())
           print(f"em {time.time() - inicio:.2f} s;", janelas.resumir())
           abertas = {um.titulo: um for um in janelas.abertas()}
-          assert {"Conversa 1", "Conversa 2", "Texto"} <= set(abertas), abertas
+          assert {*titulos, "Texto"} <= set(abertas), abertas
           assert "Ultron" not in abertas and "Program Manager" not in abertas
           assert abertas["Conversa 1"].programa == "Discord"
-          assert "Conversa" not in janelas.resumir()
+          assert "onversa" not in janelas.resumir()
 
           pedidos = []
           def sim(*um):
