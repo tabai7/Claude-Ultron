@@ -4,6 +4,8 @@ import calendar
 import re
 from datetime import date, datetime, time, timedelta
 
+from atalhos import sem_acentos
+
 FREQUENCIAS = ("diaria", "semanal", "mensal")
 DIAS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 COLUNAS = "id, descricao, concluida, prazo, repete, hora"
@@ -18,6 +20,15 @@ LIMITE_LEMBRETES = 60
 
 # Quantas concluídas aparecem na lista. As outras continuam guardadas.
 CONCLUIDAS_VISIVEIS = 10
+ACHADAS = 20  # quantas aparecem ao procurar
+FILTROS = {
+    "hoje": "Nada para hoje.",
+    "amanha": "Nada para amanhã.",
+    "semana": "Nada até domingo.",
+    "atrasadas": "Nenhuma tarefa atrasada.",
+    "sem prazo": "Todas as tarefas têm prazo.",
+    "feitas hoje": "Nenhuma tarefa concluída hoje.",
+}
 ANOS = range(2000, 2101)
 
 
@@ -32,13 +43,20 @@ def criar_tabela(banco):
             prazo TEXT,
             repete TEXT,
             hora TEXT,
-            proxima INTEGER
+            proxima INTEGER,
+            concluida_em TEXT
         )
         """
     )
     # Bancos criados em etapas anteriores ainda não têm estas colunas.
     existentes = [coluna[1] for coluna in banco.execute("PRAGMA table_info(tarefas)")]
-    novas = {"prazo": "TEXT", "repete": "TEXT", "hora": "TEXT", "proxima": "INTEGER"}
+    novas = {
+        "prazo": "TEXT",
+        "repete": "TEXT",
+        "hora": "TEXT",
+        "proxima": "INTEGER",
+        "concluida_em": "TEXT",
+    }
     for coluna, tipo in novas.items():
         if coluna not in existentes:
             banco.execute(f"ALTER TABLE tarefas ADD COLUMN {coluna} {tipo}")
@@ -80,7 +98,8 @@ def listar(banco, concluidas=CONCLUIDAS_VISIVEIS):
     """Devolve as pendentes e só as últimas concluídas, na ordem de criação."""
     return banco.execute(
         f"SELECT {COLUNAS} FROM tarefas WHERE concluida = 0 OR id IN "
-        "(SELECT id FROM tarefas WHERE concluida = 1 ORDER BY id DESC LIMIT ?) "
+        "(SELECT id FROM tarefas WHERE concluida = 1 "
+        "ORDER BY COALESCE(concluida_em, '') DESC, id DESC LIMIT ?) "
         "ORDER BY id",
         (concluidas,),
     ).fetchall()
@@ -91,6 +110,46 @@ def concluidas_fora_da_lista(banco):
     consulta = "SELECT COUNT(*) FROM tarefas WHERE concluida = 1"
     (total,) = banco.execute(consulta).fetchone()
     return max(0, total - CONCLUIDAS_VISIVEIS)
+
+
+def feitas_em(banco, dia):
+    """Devolve o que foi concluído em um dia, na ordem em que foi feito."""
+    return banco.execute(
+        f"SELECT {COLUNAS} FROM tarefas WHERE concluida = 1 "
+        "AND substr(concluida_em, 1, 10) = ? ORDER BY concluida_em, id",
+        (dia.isoformat(),),
+    ).fetchall()
+
+
+def filtrar(banco, qual):
+    """Devolve só uma parte das tarefas. "qual" é um dos nomes de FILTROS."""
+    hoje = date.today()
+    if qual == "feitas hoje":
+        return feitas_em(banco, hoje)
+    pendentes = listar(banco, concluidas=0)
+    if qual == "sem prazo":
+        return [um for um in pendentes if not um[3]]
+    if qual == "atrasadas":
+        return [um for um in pendentes if situacao(um) == "ATRASADA"]
+    # O que atrasou também precisa ser feito: entra em hoje e na semana, mas não em amanhã.
+    amanha = (hoje + timedelta(days=1)).isoformat()
+    inicio, fim = {
+        "hoje": ("", hoje.isoformat()),
+        "amanha": (amanha, amanha),
+        "semana": ("", (hoje + timedelta(days=6 - hoje.weekday())).isoformat()),
+    }[qual]
+    escolhidas = [um for um in pendentes if um[3] and inicio <= um[3] <= fim]
+    return sorted(escolhidas, key=lambda um: (um[3], um[5] or "", um[0]))
+
+
+def procurar(banco, texto):
+    """Devolve as tarefas, feitas ou não, que têm todas as palavras do texto."""
+    palavras = sem_acentos(texto).split()
+    todas = banco.execute(f"SELECT {COLUNAS} FROM tarefas ORDER BY concluida, id DESC")
+    achadas = [
+        um for um in todas if all(p in sem_acentos(um[1]) for p in palavras)
+    ]
+    return achadas[:ACHADAS]
 
 
 def buscar(banco, numero):
@@ -139,7 +198,11 @@ def concluir(banco, numero, hoje=None):
 
     # As duas mudanças são salvas juntas: ou acontecem ambas, ou nenhuma.
     with banco:
-        banco.execute("UPDATE tarefas SET concluida = 1 WHERE id = ?", (numero,))
+        feita = hoje.isoformat() if hoje else datetime.now().isoformat("T", "seconds")
+        banco.execute(
+            "UPDATE tarefas SET concluida = 1, concluida_em = ? WHERE id = ?",
+            (feita, numero),
+        )
         if not (repete and prazo):
             return f"Tarefa {numero} concluída."
         proxima = proxima_data(date.fromisoformat(prazo), repete, hoje or date.today())
@@ -175,7 +238,8 @@ def reabrir(banco, numero):
         # Se você já mudou ou concluiu a repetição, ela fica, e só ela se repete.
         repete = tarefa[4] if saiu else None
         banco.execute(
-            "UPDATE tarefas SET concluida = 0, proxima = NULL, repete = ? WHERE id = ?",
+            "UPDATE tarefas SET concluida = 0, concluida_em = NULL, proxima = NULL, "
+            "repete = ? WHERE id = ?",
             (repete, numero),
         )
     if tarefa[4] and not saiu:

@@ -5,11 +5,13 @@ usar o Gemini, e "a tarefa do pão já foi" continua sendo uma conversa com ele.
 """
 
 import re
+from datetime import datetime
 
 import atalhos
 import automacoes
 import comandos
 import conexoes
+import datas
 import desempenho
 import downloads
 import gastos
@@ -254,6 +256,72 @@ def achar(banco, mensagem):
     return com_nome(banco, nome, resto, simples_resto)
 
 
+# Só o notebook entende estas, por enquanto. O celular conectado a ele também as usa.
+FILTRAR = {
+    r"(?:minhas |ver )?tarefas (?:de |para |pra )?(hoje|amanha)": None,
+    r"(?:minhas |ver )?tarefas (?:da |desta |dessa |para a )?(semana)": None,
+    r"(?:minhas |ver )?tarefas (atrasadas|sem prazo)": None,
+    r"(?:o que (?:eu )?(?:ja )?(?:fiz|conclui) hoje|tarefas (?:feitas|concluidas) hoje)\??": (
+        "feitas hoje"
+    ),
+}
+PROCURAR = re.compile(r"(?:procurar|procura|buscar|busca) (?:a )?tarefas? (.+)")
+LIMITE = re.compile(
+    r"(?:(?:meu )?limite de gastos|limite do mes)(?:(?: de| e|:)? (nunca|(?:r\$ ?)?"
+    r"[\d.,]+(?: reais)?))?"
+)
+LEMBRAR = re.compile(r"(?:tarefa:? |(?:me )?(?:lembra|lembre) de |me lembrar de )(.+)")
+MUDAR_DIA = re.compile(rf"(?:prazo (?:da )?{NUMERO}|adiar {NUMERO} (?:para|pra)) (.+)")
+# "Prova de", sem o resto, mostra que a data fazia parte da frase.
+INCOMPLETA = re.compile(r"\b(?:d?[aeo]s?|n[ao]s?|em|para|pra|com|que|ou)$")
+
+
+def com_data(banco, mensagem, voz=False):
+    """Entende as frases com data e os filtros. Devolve a resposta, ou None."""
+    texto = limpar(mensagem)
+    simples = atalhos.sem_acentos(texto)
+    if "\n" in texto or len(simples) != len(texto):
+        return None
+    simples = GENTILEZA.sub("", simples)
+    texto = texto[: len(simples)]
+    # Por voz, as listas ficam com o Gemini, que as conta em frases.
+    for frase, qual in () if voz else FILTRAR.items():
+        if partes := re.fullmatch(frase, simples):
+            return comandos.listar_tarefas(banco, qual or partes[1])
+    if not voz and (partes := PROCURAR.fullmatch(simples)):
+        return comandos.procurar_tarefa(banco, partes[1])
+    if partes := LIMITE.fullmatch(simples):
+        return comandos.limite_gastos(banco, partes[1] or "")
+    if partes := MUDAR_DIA.fullmatch(simples):
+        numero, quando = int(partes[1] or partes[2]), datas.ler(partes[3])
+        if quando is None:
+            return None
+        dia, hora = quando
+        resposta = tarefas.definir_prazo(banco, numero, dia)
+        if hora and tarefas.impedimento(tarefas.buscar(banco, numero), numero) == "":
+            resposta = tarefas.definir_hora(banco, numero, hora)
+        return resposta
+    if partes := LEMBRAR.fullmatch(simples):
+        return lembrar_com_data(banco, texto[partes.start(1) :], partes[1])
+    return None
+
+
+def lembrar_com_data(banco, texto, simples):
+    """Guarda "pagar a luz amanhã às 15h" com a data, se só houver um jeito de ler."""
+    achado = datas.separar(simples)
+    if achado is None:
+        return None
+    inicio, fim, dia, hora = achado
+    acao = simples[inicio:fim]
+    if not e_uma_acao(acao) or INCOMPLETA.search(acao):
+        return None
+    if hora and tarefas.momento(dia, hora) <= datetime.now():
+        return None  # "hoje às 8h", dito às 10h: o Gemini pergunta
+    numero = tarefas.adicionar(banco, texto[inicio:fim], dia, hora)
+    detalhes = tarefas.detalhes(tarefas.buscar(banco, numero))
+    return f"Tarefa {numero} adicionada: {texto[inicio:fim]} ({detalhes})"
+
+
 def saudacao(mensagem):
     """Devolve "bom dia" ou "boa noite", se a mensagem for só isso."""
     frase = re.sub(r"[,.!]", "", limpar(mensagem))
@@ -378,6 +446,8 @@ def detalhar(nome, texto):
 def executar(banco, mensagem, perguntar, celular=False, voz=False):
     """Faz o comando e devolve a resposta, ou None se a mensagem é para o Gemini."""
     achado = achar(banco, mensagem)
+    if achado is None and (feito := com_data(banco, mensagem, voz)):
+        return feito
     so_la = ("/abrir", "/timer")
     aqui = False
     if achado is None:

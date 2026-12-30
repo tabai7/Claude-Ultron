@@ -18,6 +18,7 @@ import automacoes
 import clima
 import conexoes
 import copias
+import datas
 import desempenho
 import downloads
 import gastos
@@ -37,10 +38,15 @@ AJUDA = """Escreva do seu jeito, como em uma conversa. Estes comandos são feito
 sem usar o Gemini, e não precisam de barra:
 
 tarefa comprar pão      adiciona uma tarefa
+tarefa pagar a luz amanhã às 15h
+                        já guarda com a data (ou: me lembra de pagar a luz sexta)
 tarefas                 mostra a lista
+tarefas de hoje         ou de amanhã, da semana, atrasadas, sem prazo
+o que eu fiz hoje       mostra as tarefas concluídas hoje
+procurar tarefa luz     procura nas tarefas, até nas concluídas
 concluir 1              marca a tarefa 1 como feita
 reabrir 1               desfaz a conclusão da tarefa 1
-prazo 1 27/12/2026      define o prazo da tarefa 1
+prazo 1 27/12/2026      define o prazo da tarefa 1 (ou prazo 1 sexta)
 tarefa regar as plantas ao chegar em casa
                         o celular avisa quando voltar ao Wi-Fi de casa
 hora 1 15:30            avisa nesse horário (hora 1 nunca tira o horário)
@@ -56,6 +62,7 @@ boa noite               passa o que ficou para amanhã e suspende o notebook,
 adiar 3                 passa a tarefa 3 para amanhã (adiar tudo passa todas)
 gastei 30 no mercado    anota um gasto (vale ontem no fim da frase)
 gastos                  mostra os totais (gastos da semana, do mês, de hoje)
+limite de gastos 1500   avisa quando o mês chegar perto (limite de gastos nunca)
 apagar gasto 1          apaga o gasto 1 de vez
 automações              mostra o que ele pode fazer sozinho: aviso de chuva e de
                         compromissos, pausas, Downloads em ordem e outras
@@ -127,10 +134,20 @@ def tarefa(banco, texto):
 
 
 def listar_tarefas(banco, texto):
+    if (qual := atalhos.sem_acentos(texto)) in tarefas.FILTROS:
+        achadas = tarefas.filtrar(banco, qual)
+        return "\n".join(map(tarefas.formatar, achadas)) or tarefas.FILTROS[qual]
     linhas = [tarefas.formatar(item) for item in tarefas.listar(banco)]
     if antigas := tarefas.concluidas_fora_da_lista(banco):
         linhas.append(f"Concluídas mais antigas, fora da lista: {antigas}")
     return "\n".join(linhas) or "Nenhuma tarefa ainda."
+
+
+def procurar_tarefa(banco, texto):
+    if not texto:
+        return "Informe parte do texto. Exemplo: procurar tarefa dentista"
+    achadas = tarefas.procurar(banco, texto)
+    return "\n".join(map(tarefas.formatar, achadas)) or "Nenhuma tarefa encontrada."
 
 
 def concluir(banco, texto):
@@ -150,8 +167,9 @@ def reabrir(banco, texto):
 def prazo(banco, texto):
     parte_numero, _, parte_data = texto.partition(" ")
     numero, data = ler_numero(parte_numero), tarefas.ler_data(parte_data.strip())
+    data = data or datas.ler_dia(atalhos.sem_acentos(parte_data))
     if numero is None or data is None:
-        return "Informe o número e a data. Exemplo: prazo 1 27/12/2026"
+        return "Informe o número e a data. Exemplo: prazo 1 27/12/2026, ou prazo 1 sexta"
     return tarefas.definir_prazo(banco, numero, data)
 
 
@@ -206,6 +224,17 @@ def ver_gastos(banco, texto):
     if nome not in gastos.PERIODOS:
         return f"Use um destes: {', '.join(gastos.PERIODOS)}. Exemplo: gastos semana"
     return gastos.contar(banco, nome)
+
+
+def limite_gastos(banco, texto):
+    if not texto:
+        return gastos.descrever_limite(banco)
+    if atalhos.sem_acentos(texto) == "nunca":
+        return gastos.definir_limite(banco, None)
+    valor = gastos.ler_valor(re.sub(r" ?reais$", "", texto.lower()))
+    if valor is None:
+        return "Informe o valor. Exemplo: limite de gastos 1500"
+    return gastos.definir_limite(banco, valor)
 
 
 def apagar_gasto(banco, texto):
@@ -451,6 +480,7 @@ COMANDOS = {
     "/ajuda": ajuda,
     "/tarefa": tarefa,
     "/tarefas": listar_tarefas,
+    "/procurar-tarefa": procurar_tarefa,
     "/concluir": concluir,
     "/reabrir": reabrir,
     "/prazo": prazo,
@@ -461,6 +491,7 @@ COMANDOS = {
     "/adiar": adiar,
     "/gasto": gasto,
     "/gastos": ver_gastos,
+    "/limite-gastos": limite_gastos,
     "/apagar-gasto": apagar_gasto,
     "/automacoes": ver_automacoes,
     "/ligar": ligar,

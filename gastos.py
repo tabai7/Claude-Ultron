@@ -8,9 +8,11 @@ import re
 from datetime import date, timedelta
 
 import atalhos
+import resumo
 
 MAIOR = 100_000_000  # centavos: um milhão de reais
 MOSTRAR = 5
+PERTO = 80  # % do limite do mês em que ele começa a avisar
 SEM_NOME = "sem descrição"
 PERIODOS = {
     "hoje": "Hoje",
@@ -99,10 +101,49 @@ def confirmar(banco, numero):
     _, dia, valor, descricao = buscar(banco, numero)
     total = somar(entre(banco, *periodo("semana")))
     quando = "" if dia == date.today().isoformat() else f" em {por_extenso(dia)}"
-    return (
+    texto = (
         f"Gasto anotado: {dinheiro(valor)}, {descricao}{quando}. "
         f"Nesta semana: {dinheiro(total)}."
     )
+    deste_mes = dia >= periodo("mes")[0].isoformat()
+    aviso = aviso_do_limite(banco) if deste_mes else ""
+    return f"{texto} {aviso}".rstrip()
+
+
+def limite(banco):
+    """Devolve o limite do mês, em centavos, ou None se não houver."""
+    guardado = resumo.ler_ajuste(banco, "limite_gastos")
+    return int(guardado) if guardado else None
+
+
+def definir_limite(banco, valor):
+    resumo.guardar_ajuste(banco, "limite_gastos", str(valor) if valor else None)
+    if valor is None:
+        return "Os gastos não têm mais limite."
+    return f"Limite do mês: {dinheiro(valor)}. {descrever_limite(banco)}"
+
+
+def descrever_limite(banco):
+    """Diz quanto ainda cabe no mês."""
+    maximo = limite(banco)
+    if maximo is None:
+        return "Os gastos não têm limite. Exemplo: limite de gastos 1500"
+    usado = somar(entre(banco, *periodo("mes")))
+    if usado > maximo:
+        return f"Você passou {dinheiro(usado - maximo)} do limite do mês."
+    return (
+        f"Você usou {usado * 100 // maximo}% do limite do mês. "
+        f"Ainda cabem {dinheiro(maximo - usado)}."
+    )
+
+
+def aviso_do_limite(banco):
+    """Só fala do limite quando ele está perto ou já passou."""
+    maximo = limite(banco)
+    if maximo is None:
+        return ""
+    usado = somar(entre(banco, *periodo("mes")))
+    return descrever_limite(banco) if usado * 100 >= maximo * PERTO else ""
 
 
 def buscar(banco, numero):
@@ -189,6 +230,8 @@ def relatorio(banco):
         f"{PERIODOS[nome]}: {dinheiro(somar(entre(banco, *periodo(nome))))}"
         for nome in ("hoje", "semana", "mes")
     ]
+    if limite(banco):
+        linhas.append(descrever_limite(banco))
     if maiores := por_descricao(entre(banco, *periodo("mes")))[:MOSTRAR]:
         linhas += ["", "Neste mês, por nome:"]
         linhas += [f"{nome}: {dinheiro(total)}" for nome, total in maiores]

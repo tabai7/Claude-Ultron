@@ -33,6 +33,11 @@ def copiar(banco):
     provisorio = destino.with_suffix(".parcial")
     with closing(sqlite3.connect(provisorio)) as copia:
         banco.backup(copia)
+        (estado,) = copia.execute("PRAGMA quick_check(1)").fetchone()
+    if estado != "ok":
+        # Uma cópia estragada não pode tomar o lugar das boas.
+        provisorio.unlink()
+        raise sqlite3.DatabaseError(f"o dados.db está com defeito: {estado}")
     os.replace(provisorio, destino)
 
     for antiga in listar()[:-QUANTIDADE]:

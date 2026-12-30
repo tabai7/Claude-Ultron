@@ -240,6 +240,14 @@ as pendentes e só as 10 últimas concluídas; as outras continuam guardadas.
 Concluiu por engano? Toque em "Desfazer", ao lado do aviso, ou use `reabrir`. Se a
 tarefa era repetida, a próxima vez que tinha sido criada sai da lista.
 
+**Com data, na hora e sem o Gemini:** "tarefa pagar a luz amanhã às 15h", "me lembra de ligar
+para a Ana sexta", "me lembra de tirar o bolo daqui a 20 minutos", "prazo 1 sexta" e "adiar 3
+para dia 10". Se a data tiver mais de um sentido, como "próxima sexta", quem responde é o Gemini.
+Longe do notebook, o celular ainda usa o Gemini para estas frases.
+
+**Só uma parte da lista:** "tarefas de hoje", "de amanhã", "da semana", "atrasadas" ou "sem
+prazo", "o que eu fiz hoje" e "procurar tarefa dentista".
+
 ## Foto vira tarefa
 
 Toque em **Foto**, escolha ou tire uma foto de um bilhete, convite ou receita e envie. O
@@ -314,7 +322,7 @@ o pedido, contando o que você levou para autorizar, e "Voz" é o tempo para ger
 ## Cópias de segurança
 
 Uma vez por dia, o Ultron copia o `dados.db` para a pasta `copias` e
-guarda as 7 mais novas. Use `cópia` para copiar na hora. Para se proteger também
+guarda as 7 mais novas. Uma cópia com defeito é recusada, para não tomar o lugar das boas. Use `cópia` para copiar na hora. Para se proteger também
 de perda ou defeito do notebook, coloque em `PASTA_COPIAS`, no `.env`, uma pasta do
 OneDrive ou do Google Drive.
 
@@ -565,6 +573,9 @@ Diga ou escreva `gastei 30 no mercado` ou `gastei 12,50 com lanche ontem`. Para 
 gasto 3` pede permissão. Funciona também no celular sem o notebook, com os gastos deste mês e
 do passado. Os gastos só vão para o Gemini se você perguntar sobre eles de outro jeito e
 autorizar.
+
+**Limite do mês:** com "limite de gastos 1500", ele avisa, ao anotar um gasto, quando você passa
+de 80% do valor. "limite de gastos" mostra quanto falta, e "limite de gastos nunca" tira.
 
 ## Avisos do notebook
 
