@@ -94,6 +94,19 @@ class TesteJanelas(ComNotebook):
         self.assertIn("Google Chrome (2 janelas); Word (1 janela)", resumo)
         self.assertNotIn("Exame", resumo)
 
+    def test_outro_programa_com_ultron_no_titulo_aparece_e_fecha(self):
+        self.preparar(
+            janela(1, "Ultron no notebook - Claude", "claude.exe"),
+            janela(2, "Ultron.docx - Word", "winword.exe"),
+            janela(3, "Ultron", "msedge.exe"),
+            janela(4, "Ultron", "windowsterminal.exe"),
+            janela(5, "Ultron: permissão", "python.exe"),
+            janela(6, "Ultron", ""),
+        )
+        self.assertEqual([um.codigo for um in janelas.abertas()], [1, 2])
+        texto = janelas.fechar("claude", self.autorizar(True))
+        self.assertEqual(texto, "Fechei: Claude.")
+
     def test_acha_pelo_programa_antes_do_titulo(self):
         lista = [
             janela(1, "Como usar o Word - Google Chrome", "chrome.exe"),

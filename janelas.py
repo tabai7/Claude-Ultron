@@ -55,6 +55,30 @@ ACOES = {
 }
 
 
+# Os programas em que uma janela do próprio Ultron pode estar: navegadores e a janela preta.
+CASAS = {
+    f"{um}.exe"
+    for um in [
+        "msedge",
+        "chrome",
+        "firefox",
+        "brave",
+        "opera",
+        "vivaldi",
+        "iexplore",
+        "windowsterminal",
+        "openconsole",
+        "conhost",
+        "cmd",
+        "powershell",
+        "pwsh",
+        "python",
+        "pythonw",
+        "py",
+    ]
+}
+
+
 @dataclass
 class Janela:
     codigo: int
@@ -182,8 +206,17 @@ def todas():
     return lista
 
 
+def do_ultron(janela):
+    """A tela dele, a janela preta ou uma permissão.
+
+    Só o título não basta: a janela do Claude mostra o nome da conversa, e um documento
+    também pode se chamar Ultron. Sem saber de qual programa é, na dúvida, poupa.
+    """
+    return maos.do_ultron(janela.titulo) and (not janela.exe or janela.exe in CASAS)
+
+
 def abertas():
-    return [um for um in todas() if not maos.do_ultron(um.titulo)]
+    return [um for um in todas() if not do_ultron(um)]
 
 
 def por_programa(lista):
@@ -317,11 +350,11 @@ def pedir_para_fechar(lista):
 
 def encerrar(donos):
     """Encerra processos à força. Os do Windows e os do Ultron ficam de fora."""
-    do_ultron = {um.dono for um in todas() if maos.do_ultron(um.titulo)}
+    poupados = {um.dono for um in todas() if do_ultron(um)}
     for processo in processos.listar():
         if (
             processo.numero in donos
-            and processo.numero not in do_ultron
+            and processo.numero not in poupados
             and processo.nome not in DO_WINDOWS
         ):
             processos.encerrar(processo)
