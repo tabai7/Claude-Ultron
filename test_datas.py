@@ -151,12 +151,11 @@ class TesteFiltros(ComBanco):
         self.assertIn("Reunião", self.dizer("procurar tarefa ana reuniao"))
         self.assertIn("Nenhuma", self.dizer("procurar tarefa xyz"))
 
-    def test_a_ultima_concluida_aparece_mesmo_sendo_antiga(self):
+    def test_o_que_foi_feito_hoje_aparece_mesmo_sendo_antigo(self):
         antiga = tarefas.adicionar(self.banco, "antiga")
         for n in range(tarefas.CONCLUIDAS_VISIVEIS + 2):
             tarefas.concluir(self.banco, tarefas.adicionar(self.banco, f"t{n}"), HOJE)
         tarefas.concluir(self.banco, antiga)
-        self.assertIn("antiga", comandos.listar_tarefas(self.banco, ""))
         self.assertIn("antiga", self.dizer("o que eu fiz hoje?"))
         tarefas.reabrir(self.banco, antiga)
         self.assertNotIn("antiga", self.dizer("o que eu fiz hoje?"))

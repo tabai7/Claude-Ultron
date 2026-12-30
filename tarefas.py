@@ -98,8 +98,7 @@ def listar(banco, concluidas=CONCLUIDAS_VISIVEIS):
     """Devolve as pendentes e só as últimas concluídas, na ordem de criação."""
     return banco.execute(
         f"SELECT {COLUNAS} FROM tarefas WHERE concluida = 0 OR id IN "
-        "(SELECT id FROM tarefas WHERE concluida = 1 "
-        "ORDER BY COALESCE(concluida_em, '') DESC, id DESC LIMIT ?) "
+        "(SELECT id FROM tarefas WHERE concluida = 1 ORDER BY id DESC LIMIT ?) "
         "ORDER BY id",
         (concluidas,),
     ).fetchall()

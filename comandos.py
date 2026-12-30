@@ -169,7 +169,7 @@ def prazo(banco, texto):
     numero, data = ler_numero(parte_numero), tarefas.ler_data(parte_data.strip())
     data = data or datas.ler_dia(atalhos.sem_acentos(parte_data))
     if numero is None or data is None:
-        return "Informe o número e a data. Exemplo: prazo 1 27/12/2026, ou prazo 1 sexta"
+        return "Informe o número e a data. Exemplo: prazo 1 27/12/2026"
     return tarefas.definir_prazo(banco, numero, data)
 
 
